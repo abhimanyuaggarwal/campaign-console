@@ -1,0 +1,79 @@
+/* ═════ mock/index.js — the one seam between the console and a real backend. ═════
+
+   Everything invented lives under this folder. The rest of the API imports behaviour from
+   store/availability/reporting and never reaches for a fixture; the day a real backend exists, this
+   folder and the three routes below are what gets deleted.
+
+   loadScenario() is also the QA primitive. Resetting to a named world takes milliseconds, so a test
+   can start from a known state instead of inheriting whatever the test before it booked. Ids are
+   re-issued from the same counter every time, which keeps records addressable (cr_1011 is always the
+   Arena banner) and keeps delivery deterministic — the RNG is seeded from the campaign id.         */
+
+import { db, resetIds, normaliseTargeting, normaliseCreatives, normaliseExposure, deriveStatus } from '../store.js';
+import { describeCampaign } from '../describe.js';
+import { check } from '../formats.js';
+import { seedDelivery } from '../reporting.js';
+import { ensureArtwork } from './artwork.js';
+import { SCENARIOS, scenarioById } from './scenarios.js';
+
+export { SCENARIOS, scenarioById };
+
+/* Control routes are for the mock. A build pointed at a real backend must not be able to wipe it. */
+export const MOCK_CONTROL = process.env.STREAMADS_MOCK !== '0';
+
+let current = null;
+
+export const currentScenario = () => current;
+
+export function loadScenario(id = 'demo', { uploads } = {}) {
+  const s = scenarioById(id);
+  if (!s) return null;
+
+  for (const k of Object.keys(db)) db[k].length = 0;
+  resetIds();
+
+  const w = s.build();
+  for (const k of Object.keys(w)) db[k].push(...w[k]);
+
+  for (const c of db.campaigns) {
+    c.targeting = normaliseTargeting(c.targeting);
+    c.creatives = normaliseCreatives(c);
+    c.exposure = normaliseExposure(c);
+    c.rotation = c.rotation || 'even';
+    // a fixture may not claim a state the platform would never produce
+    if (c.status !== 'draft' && c.status !== 'paused') c.status = deriveStatus(c);
+    c.owns = describeCampaign(c);
+    c.history ||= [{ at: c.created_at, by: c.owner || 'abhimanyu.aggarwal', changes: ['Campaign booked'] }];
+  }
+  if (uploads) ensureArtwork(db.creatives, uploads, check);
+  seedDelivery();
+
+  current = s.id;
+  return summary();
+}
+
+export const summary = () => ({
+  scenario: current,
+  counts: {
+    advertisers: db.advertisers.length, deals: db.agreements.length,
+    campaigns: db.campaigns.length, creatives: db.creatives.length, reports: db.reports.length,
+  },
+});
+
+/* Three routes, all of them about the fixtures rather than the product. */
+export function mockRoutes(app, { uploads } = {}) {
+  if (!MOCK_CONTROL) return;
+
+  app.get('/v2/mock/scenarios', (_req, res) => res.json({
+    current, scenarios: SCENARIOS.map(({ id, name, what }) => ({ id, name, what })),
+  }));
+
+  app.get('/v2/mock/state', (_req, res) => res.json(summary()));
+
+  app.post('/v2/mock/reset', (req, res) => {
+    const id = req.body?.scenario || 'demo';
+    const out = loadScenario(id, { uploads });
+    return out ? res.json(out)
+      : res.status(422).json({ error: 'SCENARIO_UNKNOWN', hint: SCENARIOS.map(s => s.id).join(', ') });
+  });
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamAds</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%93%BA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="loadbar"></div>
+
+<aside id="nav">
+  <div class="brand">Stream<span>Ads</span></div>
+  <nav>
+    <button data-view="agreements" class="on">Deals</button>
+    <button data-view="creatives">Creatives</button>
+    <button data-view="reporting">Reports</button>
+  </nav>
+  <div class="navfoot">
+    <button class="btn primary block" id="newDeal">New deal</button>
+    <div class="who"><span class="av">AA</span><span>abhimanyu.aggarwal</span></div>
+  </div>
+</aside>
+
+<main id="main"></main>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="modal" class="scrim" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
+
+<div id="cdrawer" class="drawerwrap" hidden>
+  <div class="drawerscrim" onclick="closeCampaignDrawer()"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-label="Campaign" id="cdrawerBody"></aside>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/uploader.js"></script>
+<script src="js/dealform.js"></script>
+<script src="js/builder.js"></script>
+<script src="js/builder-where.js"></script>
+<script src="js/builder-creative.js"></script>
+<script src="js/views-deals.js"></script>
+<script src="js/views-creatives.js"></script>
+<script src="js/reports.js"></script>
+<script src="js/main.js"></script>
+<script>boot();</script>
+</body>
+</html>

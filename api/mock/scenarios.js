@@ -1,0 +1,177 @@
+/* ═════ mock/scenarios.js — named worlds the platform can be put into. ═════
+
+   A scenario is a starting state with a point to make. QA does not want "a database"; it wants the
+   moment before the interesting thing happens — the zone already promised to someone else, the two
+   campaigns that have to share, the goal nobody can hit. Each one is a pure function that returns a
+   world; the loader clears the store and installs it.
+
+   Adding one is three lines of data and an entry in SCENARIOS. Nothing else in the platform knows
+   these exist, which is the point: this file is the only thing to delete on the day the real
+   backend arrives.                                                                                 */
+
+import { today, addDays, normaliseTargeting } from '../store.js';
+import { advertisers, deal, campaign, creativeRecord, sampleCreatives, reports, OWNER } from './fixtures.js';
+
+const world = () => ({ advertisers: [], agreements: [], campaigns: [], creatives: [], reports: [] });
+
+const attach = (c, cr) => { c.creatives = [{ creative_id: cr.id, share: null, properties: [], platforms: [], starts: null, ends: null }]; };
+
+/* Part-way through a flight, so there is a trend to read rather than a flat line. */
+const RUN = () => ({ starts: addDays(today(), -11), ends: addDays(today(), 16) });
+
+/* ---------- the world the demo opens on ---------- */
+
+function demo() {
+  const w = world();
+  w.advertisers = advertisers();
+  const [maruti, tata, fresh] = w.advertisers;
+  const { starts, ends } = RUN();
+
+  // one live exclusivity deal, so the availability block has something to find
+  const ag1 = deal({ advertiser_id: fresh.id, name: 'Freshfizz — cricket evenings',
+    starts, ends, value: 3200000, contact: 'media@freshfizz.example', contact_name: 'Rhea Menon',
+    agency: 'Madison Media', po_number: 'FF/2026/0814', payment_terms: 'Net 45', rate_type: 'sponsorship',
+    status: 'live', created_at: Date.now() - 6 * 864e5 });
+  w.agreements.push(ag1);
+  const cmp1 = campaign({ agreement_id: ag1.id, name: 'L-band through the cricket',
+    format: 'lband', deal_type: 'exclusivity', goal: null, placement: 'around',
+    exposure: { hold_s: 20, gap_s: 480 },
+    targeting: normaliseTargeting({ properties: ['cb', 'toi'], streams: ['special'],
+      special: { events: ['indaus'] }, daypart: 'prime' }),
+    flight: { starts, ends }, delivered: 41200, status: 'live', created_at: Date.now() - 6 * 864e5 });
+  w.campaigns.push(cmp1);
+
+  const ag2 = deal({ advertiser_id: maruti.id, name: 'Arena — August push',
+    starts, ends, value: 5000000, contact: 'planning@agency.example', contact_name: 'Karan Shah',
+    agency: 'GroupM', po_number: 'MSIL/AUG/4471', payment_terms: 'Net 30', rate_type: 'cpm',
+    status: 'live', created_at: Date.now() - 2 * 864e5 });
+  w.agreements.push(ag2);
+  const cmp2 = campaign({ agreement_id: ag2.id, name: 'Arena banner — news and business',
+    format: 'band', goal: 2000000, freq_cap: 3, placement: 'over',
+    exposure: { hold_s: 10, gap_s: 300 },
+    targeting: normaliseTargeting({ properties: ['toi', 'et'], streams: ['fast'], countries: ['India'] }),
+    flight: { starts, ends }, delivered: 486000, status: 'live', created_at: Date.now() - 2 * 864e5 });
+  w.campaigns.push(cmp2);
+
+  w.agreements.push(deal({ advertiser_id: tata.id, name: 'Tata Punch — teaser',
+    starts: addDays(today(), 2), ends: addDays(today(), 16), value: 1800000,
+    agency: 'Dentsu', status: 'draft', created_at: Date.now() - 864e5 }));
+
+  w.reports = reports();
+
+  const banner = creativeRecord({ format: 'band', name: 'arena_banner', advertiser_id: maruti.id,
+    trackers: [{ event: 'impression', url: 'https://tps.doubleverify.example/visit.jpg?ctx=1' }],
+    file: { name: 'arena_banner.png', type: 'image/png', bytes: 96_000, width: 1920, height: 320 },
+    created_at: Date.now() - 3 * 864e5 });
+  const ticker = creativeRecord({ format: 'ticker', name: 'Arena — 0% interest', advertiser_id: maruti.id,
+    file: { text: 'Maruti Arena. 0% interest till September. Book at your nearest showroom.' },
+    created_at: Date.now() - 2 * 864e5 });
+  const lband = creativeRecord({ format: 'lband', name: 'freshfizz_lband', advertiser_id: fresh.id,
+    file: { name: 'freshfizz_lband.png', type: 'image/png', bytes: 218_000, width: 1920, height: 1080 },
+    created_at: Date.now() - 5 * 864e5 });
+  w.creatives.push(banner, ticker, lband);
+
+  // a live campaign delivering with nothing attached is not a state the platform would ever allow
+  attach(cmp1, lband);
+  attach(cmp2, banner);
+
+  w.creatives.push(...sampleCreatives(w.advertisers));
+
+  cmp2.history = [{ at: cmp2.created_at, by: OWNER, changes: ['Campaign booked'] },
+    { at: Date.now() - 36 * 36e5, by: OWNER, changes: ['Goal 15,00,000 → 20,00,000', 'Targeting changed'] }];
+  return w;
+}
+
+/* ---------- nothing sold yet ---------- */
+
+function empty() {
+  const w = world();
+  w.advertisers = advertisers();
+  w.creatives = sampleCreatives(w.advertisers);
+  return w;
+}
+
+/* ---------- one holder owns a zone outright ---------- */
+
+function exclusiveHold() {
+  const w = world();
+  w.advertisers = advertisers();
+  const fresh = w.advertisers[2];
+  const { starts, ends } = RUN();
+  const ag = deal({ advertiser_id: fresh.id, name: 'Freshfizz — India–Australia',
+    starts, ends, value: 4000000, agency: 'Madison Media', rate_type: 'sponsorship',
+    status: 'live', created_at: Date.now() - 6 * 864e5 });
+  w.agreements.push(ag);
+  w.campaigns.push(campaign({ agreement_id: ag.id, name: 'Exclusive through the series',
+    format: 'lband', deal_type: 'exclusivity', goal: null, placement: 'around',
+    exposure: { hold_s: 20, gap_s: 480 },
+    targeting: normaliseTargeting({ properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } }),
+    flight: { starts, ends }, delivered: 62000, status: 'live', created_at: Date.now() - 6 * 864e5 }));
+  // somebody else who wants the same series — exclusivity only means anything against another deal
+  w.agreements.push(deal({ advertiser_id: w.advertisers[0].id, name: 'Arena — wants the same series',
+    starts, ends, value: 2500000, agency: 'GroupM', status: 'draft', created_at: Date.now() - 864e5 }));
+  w.creatives = sampleCreatives(w.advertisers);
+  return w;
+}
+
+/* ---------- two non-exclusive campaigns on one zone, both reachable ---------- */
+
+function contended() {
+  return shared(400000, 300000, 'Shared zone');
+}
+
+/* ---------- the same zone, asked for more than it has ---------- */
+
+function overbooked() {
+  return shared(60000000, 45000000, 'Overbooked zone');
+}
+
+function shared(goalA, goalB, label) {
+  const w = world();
+  w.advertisers = advertisers();
+  const [maruti, tata] = w.advertisers;
+  const { starts, ends } = RUN();
+  const zone = () => normaliseTargeting({ properties: ['toi', 'et'], streams: ['fast'] });
+  for (const [adv, goal, name] of [[maruti, goalA, 'Arena — always on'], [tata, goalB, 'Punch — always on']]) {
+    const ag = deal({ advertiser_id: adv.id, name: `${adv.name} — ${label.toLowerCase()}`,
+      starts, ends, value: 5000000, agency: 'GroupM', status: 'live', created_at: Date.now() - 4 * 864e5 });
+    w.agreements.push(ag);
+    w.campaigns.push(campaign({ agreement_id: ag.id, name, goal,
+      targeting: zone(), flight: { starts, ends }, status: 'live', created_at: Date.now() - 4 * 864e5 }));
+  }
+  w.creatives = sampleCreatives(w.advertisers);
+  for (let i = 0; i < w.campaigns.length; i++) {
+    const cr = w.creatives.find(c => c.format === 'band' && c.advertiser_id === w.advertisers[i].id)
+      || w.creatives.find(c => c.format === 'band');
+    if (cr) attach(w.campaigns[i], cr);
+  }
+  return w;
+}
+
+/* ---------- live, booked, and nothing to run ---------- */
+
+function noCreative() {
+  const w = world();
+  w.advertisers = advertisers();
+  const maruti = w.advertisers[0];
+  const { starts, ends } = RUN();
+  const ag = deal({ advertiser_id: maruti.id, name: 'Arena — awaiting artwork',
+    starts, ends, value: 2000000, agency: 'GroupM', status: 'live', created_at: Date.now() - 3 * 864e5 });
+  w.agreements.push(ag);
+  w.campaigns.push(campaign({ agreement_id: ag.id, name: 'Banner with nothing attached',
+    goal: 1000000, targeting: normaliseTargeting({ properties: ['toi'], streams: ['fast'] }),
+    flight: { starts, ends }, status: 'live', created_at: Date.now() - 3 * 864e5 }));
+  w.creatives = sampleCreatives(w.advertisers);
+  return w;
+}
+
+export const SCENARIOS = [
+  { id: 'demo', name: 'Demo world', what: 'Three advertisers, two live campaigns, the full creative gallery. What the console opens on.', build: demo },
+  { id: 'empty', name: 'Nothing sold yet', what: 'Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states.', build: empty },
+  { id: 'exclusive-hold', name: 'Zone already promised', what: 'One exclusivity campaign owns India–Australia. Every booking into it must be refused.', build: exclusiveHold },
+  { id: 'contended', name: 'Two campaigns, one zone', what: 'Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order.', build: contended },
+  { id: 'overbooked', name: 'Overbooked zone', what: 'The same zone with goals far past capacity, so both run visibly behind.', build: overbooked },
+  { id: 'no-creative', name: 'Live with no artwork', what: 'A live campaign with nothing attached — the “no creative” status and its gate.', build: noCreative },
+];
+
+export const scenarioById = id => SCENARIOS.find(s => s.id === id);

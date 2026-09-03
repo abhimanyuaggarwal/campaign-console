@@ -1,0 +1,23 @@
+{
+  "name": "streamads-v2",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StreamAds v2 — direct-partner ad platform (mock API on :4100 + console). Self-contained: run everything from this folder.",
+  "type": "module",
+  "scripts": {
+    "start": "node api/server.js",
+    "test": "node test/run.js",
+    "test:api": "node test/run.js --surface api",
+    "test:ui": "node test/run.js --surface ui",
+    "test:smoke": "node test/run.js --tag smoke",
+    "test:doc": "node test/docs.js",
+    "scenario": "node api/mock/cli.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^24.43.1"
+  }
+}

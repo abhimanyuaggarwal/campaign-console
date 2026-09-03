@@ -1,0 +1,158 @@
+# Test cases
+
+Generated from `v2/test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
+
+62 cases across 6 journeys. 23 run over HTTP alone (about half a second for the lot); 39 drive the console in headless Chrome.
+
+## How to run
+
+```
+npm run v2                 # the server must be up — the suite talks to a real one
+npm test                   # everything
+npm run test:api           # rules only, no browser
+npm run test:smoke         # the set that must be green before a demo
+npm test -- --grep AV-02   # one case
+npm test -- --headed       # watch it happen
+```
+
+A failing UI case leaves a screenshot in `v2/test/failures/<id>.png`.
+
+## Starting states
+
+Each case names the world it needs. The runner loads it before the case runs, so no case 
+inherits what the one before it booked.
+
+| Scenario | What it is | Cases |
+|---|---|---|
+| `demo` | Three advertisers, two live campaigns, the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, INV-01, INV-02, DEAL-01, DEAL-02, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05 |
+| `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states. | AV-01, DL-04, RP-04 |
+| `exclusive-hold` | One exclusivity campaign owns India–Australia. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
+| `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order. | BK-07, AV-04, AV-06, CAP-01, DEL-02 |
+| `overbooked` | The same zone with goals far past capacity, so both run visibly behind. | BK-08, AV-07 |
+| `no-creative` | A live campaign with nothing attached — the “no creative” status and its gate. | CV-11 |
+
+## Booking a campaign
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **BK-01** | A goal is a number and a unit, never a typed shorthand | A new campaign on a draft deal | The goal is set to 5 Million | The stored goal is 5,000,000 and the units offered are Actual, Thousand and Million | `demo` | Console |
+| **BK-02** | Targeting is properties first, then viewing — and nothing else | A campaign at step two | The targeting step is shown | There are exactly two headings, Properties and Viewing | `demo` | Console |
+| **BK-03** | The availability answer sits in view, not below the fold | A campaign targeting a zone somebody else holds | The check comes back blocked | The verdict card is on screen without scrolling | `demo` | Console |
+| **BK-04** | An option the platform would refuse greys out where it sits, with the reason | A campaign at step two | The Special Live bucket is opened | The held event is disabled in place rather than offered and then refused | `demo` | Console |
+| **BK-05** | No availability answer means no Continue | A campaign whose zone is already promised | Continue is examined | It is disabled and the reason is named rather than left to be guessed | `demo` | Console |
+| **BK-06** | A clear zone books end to end | A campaign narrowed to a zone nobody holds | It is taken through review and booked | The deal comes back carrying one campaign | `demo` | Console |
+| **BK-07** | Sharing a zone is allowed, and the split is stated rather than configured | Two campaigns already share FAST on TOI and ET | A third campaign asks for the same zone | The answer is clear, the incumbents are named, and there is no share control to set | `contended` | Console |
+| **BK-08** | A shortfall says what does not fit and offers levers, without blocking | A zone promised more than it can deliver | Another campaign asks for a large goal on it | The fit card says it does not all fit and Continue stays available | `overbooked` | Console |
+| **BK-09** | Leaving a half-built campaign asks in our own dialog | A campaign part-way through | The seller navigates away | Our own confirmation appears — never the browser one | `demo` | Console |
+
+## Contract — what the platform promises
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **INV-01** | Inventory is properties, viewing and time — never people | The demo world | The inventory is fetched | It offers properties, channels, events, loops and dayparts, and carries nothing about who is watching | `demo` | HTTP |
+| **INV-02** | Screens are reported, never sold | The demo world | A format is asked what it reaches | Platforms come back as measurement, and no targeting field accepts them | `demo` | HTTP |
+| **DEAL-01** | A deal keeps the billing facts an insertion order carries | The demo world | A deal is created with agency, PO, terms and rate type | All four come back on the record | `demo` | HTTP |
+| **DEAL-02** | A deal without an advertiser is refused in words | The demo world | A deal is posted with no advertiser | It is refused 422 with a machine-readable reason and a hint a seller can act on | `demo` | HTTP |
+| **AV-01** | An open zone answers clear, and says it has no history rather than guessing | Nothing sold yet | Availability is asked about FAST on Times of India | The verdict is clear and the capacity block reports zero counted days instead of a forecast | `empty` | HTTP |
+| **AV-02** | A promised zone refuses another deal, and names who holds it until when | Freshfizz holds India–Australia exclusively | A different deal books a banner into the same zone | It is refused 409 ZONE_ALREADY_PROMISED, naming the holder, the date it frees up, and what they own | `exclusive-hold` | HTTP |
+| **AV-03** | Exclusivity blocks every format, not only its own | The holder owns the zone with an L-band | A banner — a different format entirely — is booked into it | It is still refused: a holder owns the zone, not a slot in it | `exclusive-hold` | HTTP |
+| **AV-04** | Exclusivity cannot be promised over inventory already sold | Two non-exclusive campaigns already run on FAST across TOI and ET | A third campaign asks for exclusivity on the same zone | It is refused — the rule runs in both directions | `contended` | HTTP |
+| **AV-05** | A holder is not blocked by itself | Freshfizz holds the zone | Freshfizz books a second campaign into it from the same deal | It goes through — exclusivity is against other advertisers, not against yourself | `exclusive-hold` | HTTP |
+| **AV-06** | Non-exclusive campaigns share, and the furthest behind goes first | Two campaigns already share FAST on TOI and ET | A third asks for the same zone | The answer is clear, lists both incumbents, and orders the queue by how far behind each one is | `contended` | HTTP |
+| **AV-07** | A capacity shortfall warns — it never blocks the booking | The zone is already promised more than it can deliver | One more campaign is booked into it | The booking succeeds and the availability answer says plainly that it does not all fit | `overbooked` | HTTP |
+| **AV-08** | A draft reserves nothing, so activation re-runs the clash check | A draft saved into a zone somebody else holds | The draft is activated | Activation is refused — a draft never held the zone in the first place | `exclusive-hold` | HTTP |
+| **CAP-01** | Capacity is arithmetic on counted days, and says how many it counted | A zone with delivery history | Availability is asked about it | Supply, committed and free are consistent, and the answer names the number of counted days behind them | `contended` | HTTP |
+| **DEL-01** | Counted delivery is deterministic — a reset never moves history | The demo world | The world is reset and the same campaign is read again | Its delivered figure is identical, so a fact from yesterday still reads the same today | `demo` | HTTP |
+| **DEL-02** | Overbooking shows up as under-delivery, not as a rounder number | The same zone, once within capacity and once far past it | Each campaign is asked how it is pacing | The contended one is on track and the overbooked one is behind | `contended` | HTTP |
+| **CR-01** | A file that cannot air is refused, and every failing check is named | The demo world | A 40-second, 86 MB, 640×360 video is offered as an L-band | The preview refuses it and each failure is listed separately, not summarised | `demo` | HTTP |
+| **CR-02** | Status follows the checks, both ways | The demo world | A conforming file and a failing file are both saved | The first is ready and the second is refused — status is derived, never set by hand | `demo` | HTTP |
+| **CR-03** | A creative that is running somewhere cannot be deleted | cr_1011 is attached to a live campaign | Someone deletes it | It is refused with CREATIVE_IN_USE and told what to do first | `demo` | HTTP |
+| **REP-01** | Reporting splits by what we sell and by where it was measured | The demo world | The reporting schema is fetched | Partner is a dimension; platform, country and what-was-playing are not | `demo` | HTTP |
+| **REP-02** | A split adds up to the unsplit total | The demo world | The same window is run once flat and once split by partner | The parts sum to the whole — reporting splits, it never blends | `demo` | HTTP |
+| **MOCK-01** | Every scenario loads, and each one is a different world | A running server | Each named scenario is loaded in turn | All of them load, and their record counts differ as documented | `demo` | HTTP |
+| **MOCK-02** | A reset re-issues the same ids, so a test can address a record by name | Any scenario | The demo world is loaded twice with bookings in between | cr_1011 is the Arena banner both times | `demo` | HTTP |
+| **MOCK-03** | An unknown scenario is refused, and lists the ones that exist | A running server | A scenario nobody defined is requested | It is refused 422 and the hint names every real scenario | `demo` | HTTP |
+
+## Creatives
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **CV-01** | The list carries what a seller sorts by, and nothing they do not | The demo world | The creatives list is opened | Added is a column and the raw file size is not | `demo` | Console |
+| **CV-02** | Filtering by ad type shows exactly the ones of that type | The demo world | The list is filtered to L-band | The visible rows match the number of L-bands on file | `demo` | Console |
+| **CV-03** | Upload asks what kind of file it is before asking for the file | The upload page | An L-band is chosen | Image, GIF and Video are offered and no drop zone appears until one is picked | `demo` | Console |
+| **CV-04** | Each kind brings only its own rules and accepts only its own files | An L-band being uploaded | Video is chosen, then Image | The file picker and the printed rules change with the kind | `demo` | Console |
+| **CV-05** | A format with only one kind does not ask the question | The upload page | A ticker is chosen | The kind step is skipped and the drop zone appears straight away | `demo` | Console |
+| **CV-06** | A passing sample can be downloaded from the page that rejects the wrong file | An L-band video being uploaded | The rules are shown | A sample that clears every check is offered for download | `demo` | Console |
+| **CV-07** | The preview is our own surface: light, split, with the advertiser stated first | The demo world | A creative is previewed | The player sits on one side and a record on the other, opening with the advertiser | `demo` | Console |
+| **CV-08** | The one action the preview exists for is never out of reach | A creative preview | The sheet is measured | The call to action is on screen and Delete is not offered at all | `demo` | Console |
+| **CV-09** | Putting a creative into a campaign happens in the sheet you are already in | A creative preview | Use in a campaign is pressed | The deal picker replaces the panel in place — no second modal opens | `demo` | Console |
+| **CV-10** | A video creative previews as video, cropped to the shape it will air in | The demo world | An L-band video is previewed | A video element is on the stage with the L-band window cut out of it | `demo` | Console |
+| **CV-11** | A live campaign with nothing attached says so where it is seen | A live campaign with no artwork | The deal is opened | Its state reads "No creative" rather than Live | `no-creative` | Console |
+
+## Deals
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **DL-01** | The list shows every deal with its dates and its state | The demo world | The console opens | Three deals are listed, and the columns carry the dates a seller sorts by | `demo` | Console |
+| **DL-02** | Typing narrows the list without losing the caret | The demo world | An agency name is typed into the search box | The list narrows to one and the box still has focus | `demo` | Console |
+| **DL-03** | The date filter answers "what is running now" | The demo world | The running-now preset is chosen | Only the deals live today remain, the chip lights up, and Clear appears | `demo` | Console |
+| **DL-04** | With nothing sold, the list says so instead of showing an empty grid | Nothing sold yet | The console opens | An empty state is shown rather than a table with no rows | `empty` | Console |
+| **DL-05** | New deal uses our own controls throughout | The demo world | The new-deal sheet is opened | There is not a single native select in it, and the value field is a number with a unit beside it | `demo` | Console |
+| **DL-06** | A value is entered as a number and a unit, and read back in full | The new-deal sheet | 25 is typed with Lakh chosen | The exact figure is spelled out, and the deal stores 25,00,000 rather than the string | `demo` | Console |
+| **DL-07** | Dates come from the one range calendar, not a second date control | The new-deal sheet | The date picker is opened and a tentpole is chosen | The shared range calendar opens and sets both ends of the flight | `demo` | Console |
+| **DL-08** | The deal dossier states the commercial facts, not the schema | The demo world | A deal is peeked at | It says who it is bought through and how each campaign is sold, in seller words | `demo` | Console |
+
+## Across the console
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **PL-01** | Every screen paints without a console error | The demo world | Deals, a deal, creatives and reports are each opened | Nothing is logged as an error and nothing throws | `demo` | Console |
+| **PL-02** | The console never uses a browser dialog | The demo world | A destructive action is started from a listing | Our own dialog appears and the browser is never asked to confirm | `demo` | Console |
+| **PL-03** | Every date range in the product goes through the one calendar | The demo world | A date range is opened in the deal sheet and again in a listing filter | Both are the same control, and no native date input exists anywhere | `demo` | Console |
+| **PL-04** | Screens speak to the backend only through the API layer | The demo world | The transport is stood in front of and the console is driven | Every request passes through it — no screen reaches for a URL of its own | `demo` | Console |
+| **PL-05** | Big numbers are said the way a seller says them, with the exact figure on hover | The demo world | A deal value is read from the list | It is shown in lakh or crore shorthand and carries the exact number in its title | `demo` | Console |
+| **PL-06** | A scenario swap changes the console without a restart | The demo world on screen | The world is reset to the empty scenario and the page reloaded | The console reflects the new world immediately | `demo` | Console |
+
+## Reports
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **RP-01** | Saved reports open with delivery already on screen | The demo world | Reports is opened | The saved reports are listed, delivery by day among them | `demo` | Console |
+| **RP-02** | Distribution partners are reportable; screens and countries are not | The reports screen | The available splits are read | Partner is offered, and platform, country and what-was-playing are absent | `demo` | Console |
+| **RP-03** | The date range lives on the report, not among the filters | The reports screen | The filter row is inspected | There is no second date control competing with the range at the top | `demo` | Console |
+| **RP-04** | With nothing delivered, reporting says so rather than showing zeroes | Nothing sold yet | Reports is opened | An empty state appears instead of a grid of noughts | `empty` | Console |
+| **RP-05** | Export carries the report you are looking at | A report on screen | The export link is built | It carries the same window and the same splits, through the one API layer | `demo` | Console |
+
+## The smoke set
+
+29 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+
+- **BK-01** — A goal is a number and a unit, never a typed shorthand
+- **BK-02** — Targeting is properties first, then viewing — and nothing else
+- **BK-03** — The availability answer sits in view, not below the fold
+- **BK-05** — No availability answer means no Continue
+- **BK-06** — A clear zone books end to end
+- **INV-01** — Inventory is properties, viewing and time — never people
+- **DEAL-01** — A deal keeps the billing facts an insertion order carries
+- **AV-01** — An open zone answers clear, and says it has no history rather than guessing
+- **AV-02** — A promised zone refuses another deal, and names who holds it until when
+- **AV-04** — Exclusivity cannot be promised over inventory already sold
+- **AV-07** — A capacity shortfall warns — it never blocks the booking
+- **DEL-01** — Counted delivery is deterministic — a reset never moves history
+- **CR-01** — A file that cannot air is refused, and every failing check is named
+- **CR-03** — A creative that is running somewhere cannot be deleted
+- **REP-01** — Reporting splits by what we sell and by where it was measured
+- **MOCK-01** — Every scenario loads, and each one is a different world
+- **CV-01** — The list carries what a seller sorts by, and nothing they do not
+- **CV-03** — Upload asks what kind of file it is before asking for the file
+- **CV-04** — Each kind brings only its own rules and accepts only its own files
+- **CV-07** — The preview is our own surface: light, split, with the advertiser stated first
+- **CV-08** — The one action the preview exists for is never out of reach
+- **DL-01** — The list shows every deal with its dates and its state
+- **DL-05** — New deal uses our own controls throughout
+- **PL-01** — Every screen paints without a console error
+- **PL-02** — The console never uses a browser dialog
+- **PL-03** — Every date range in the product goes through the one calendar
+- **PL-04** — Screens speak to the backend only through the API layer
+- **RP-01** — Saved reports open with delivery already on screen
+- **RP-02** — Distribution partners are reportable; screens and countries are not
