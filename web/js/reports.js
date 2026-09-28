@@ -129,9 +129,9 @@ function paintBuilder() {
               <span class="ord">${i + 1}</span>
               <span class="nm">${esc(dimName(d))}</span>
               <span class="qtools">
-                <button onclick="moveDim(${i},-1)" ${i === 0 ? 'disabled' : ''} title="Move up">${I_UP}</button>
-                <button onclick="moveDim(${i},1)" ${i === q.dims.length - 1 ? 'disabled' : ''} title="Move down">${I_DN}</button>
-                <button class="rm" onclick="dropDim('${d}')" title="Remove">${I_X}</button>
+                <button onclick="moveDim(${i},-1)" ${i === 0 ? 'disabled' : ''}>${I_UP}</button>
+                <button onclick="moveDim(${i},1)" ${i === q.dims.length - 1 ? 'disabled' : ''}>${I_DN}</button>
+                <button class="rm" onclick="dropDim('${d}')">${I_X}</button>
               </span>
             </div>`).join('') || '<div class="smallnote">Pick at least one.</div>'}</div>
           ${unused.length ? `<span class="qadd">${pickerHtml('pkDim', '＋ Add a row', 0, 'Search',
@@ -141,7 +141,7 @@ function paintBuilder() {
         <div class="qsec">
           <h3>Columns</h3>
           <div class="qmets">${sch.metrics.map(m => `
-            <button class="qmet ${q.mets.includes(m.id) ? 'on' : ''}" onclick="toggleMet('${m.id}')" title="${esc(m.what || '')}">
+            <button class="qmet ${q.mets.includes(m.id) ? 'on' : ''}" onclick="toggleMet('${m.id}')">
               ${esc(m.name)}<i>${m.kind === 'derived' ? 'derived' : 'counted'}</i></button>`).join('')}</div>
         </div>
 
@@ -150,10 +150,9 @@ function paintBuilder() {
           ${Object.keys(q.filters).length ? Object.entries(q.filters).map(([d, vals]) => `
             <div class="qfilter">
               <div class="fh"><span>${esc(dimName(d))}</span>
-                <button class="rm" onclick="dropFilter('${d}')" title="Remove this filter">${I_X}</button></div>
+                <button class="rm" onclick="dropFilter('${d}')">${I_X}</button></div>
               <div class="fvals">
-                ${vals.map(v => `<button class="fval" onclick="dropFilterValue('${d}','${esc(v)}')"
-                  title="Remove">${esc(labelOfValue(d, v))}${I_X}</button>`).join('')}
+                ${vals.map(v => `<button class="fval" onclick="dropFilterValue('${d}','${esc(v)}')">${esc(labelOfValue(d, v))}${I_X}</button>`).join('')}
                 ${pickerHtml(`pkF_${d}`, vals.length ? '＋' : 'Choose values…', 0, 'Search',
                   (RP.values[d] || []).filter(x => !vals.includes(x.value))
                     .map(x => `<button class="opt" onclick="addFilterValue('${d}','${esc(x.value)}')"><span class="nm">${esc(x.label)}</span></button>`).join('')

@@ -8,6 +8,12 @@ import { test } from '../harness.js';
 
 const J = 'Contract — what the platform promises';
 
+// The scenarios anchor every hold to a rolling window around today (RUN() in
+// api/mock/scenarios.js: −11 to +16 days), so a booked flight has to roll with it —
+// a fixed date drifts out of the hold as the calendar moves and the clash goes quiet.
+const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const FLIGHT = () => ({ starts: day(1), ends: day(12) });
+
 /* ---------- what we have to sell ---------- */
 
 test({
@@ -111,7 +117,7 @@ test({
     const r = await api.post('/v2/agreements/ag_1006/campaigns', {
       name: 'QA — into the hold', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
       targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(409);
     expect(r.body.error, 'error').toBe('ZONE_ALREADY_PROMISED');
@@ -132,7 +138,7 @@ test({
     const r = await api.post('/v2/agreements/ag_1006/campaigns', {
       name: 'QA — other format', format: 'ticker', placement: 'crawl', deal_type: 'impressions', goal: 50000,
       targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(409);
   },
@@ -148,7 +154,7 @@ test({
     const r = await api.post('/v2/agreements/ag_1004/campaigns', {
       name: 'QA — exclusive over sold', format: 'lband', placement: 'around', deal_type: 'exclusivity',
       targeting: { properties: ['toi'], streams: ['fast'] },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(409);
     expect(r.body.error, 'error').toBe('ZONE_ALREADY_PROMISED');
@@ -165,7 +171,7 @@ test({
     const r = await api.post('/v2/agreements/ag_1004/campaigns', {
       name: 'QA — the holder again', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
       targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(201);
   },
@@ -180,7 +186,7 @@ test({
   async run({ api, expect }) {
     const r = await api.post('/v2/availability', {
       targeting: { properties: ['toi', 'et'], streams: ['fast'] },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' }, deal_type: 'impressions', goal: 100000, placement: 'over',
+      flight: FLIGHT(), deal_type: 'impressions', goal: 100000, placement: 'over',
     });
     expect(r.body.verdict, 'verdict').toBe('clear');
     expect(r.body.sharing.others.length, 'incumbents listed').toBe(2);
@@ -198,14 +204,14 @@ test({
   async run({ api, expect }) {
     const av = await api.post('/v2/availability', {
       targeting: { properties: ['toi', 'et'], streams: ['fast'] },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' }, deal_type: 'impressions', goal: 5000000, placement: 'over',
+      flight: FLIGHT(), deal_type: 'impressions', goal: 5000000, placement: 'over',
     });
     expect(av.body.capacity.fit, 'fit').toBe('short');
     expect(av.body.capacity.short_by, 'the number it falls short by').toBeAtLeast(1);
     const r = await api.post('/v2/agreements/ag_1004/campaigns', {
       name: 'QA — booked anyway', format: 'band', placement: 'over', deal_type: 'impressions', goal: 5000000,
       targeting: { properties: ['toi', 'et'], streams: ['fast'] },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(r.status, 'still booked').toBe(201);
   },
@@ -223,7 +229,7 @@ test({
       draft: true, name: 'QA — draft into the hold', format: 'band', placement: 'over',
       deal_type: 'impressions', goal: 100000,
       targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' },
+      flight: FLIGHT(),
     });
     expect(draft.status, 'draft saved').toBe(201);
     const id = (draft.body.campaign || draft.body).id;
@@ -245,7 +251,7 @@ test({
   async run({ api, expect }) {
     const r = await api.post('/v2/availability', {
       targeting: { properties: ['toi', 'et'], streams: ['fast'] },
-      flight: { starts: '2026-08-14', ends: '2026-08-25' }, deal_type: 'impressions', goal: 100000, placement: 'over',
+      flight: FLIGHT(), deal_type: 'impressions', goal: 100000, placement: 'over',
     });
     const c = r.body.capacity;
     expect(c.history_days, 'counted days').toBeAtLeast(1);

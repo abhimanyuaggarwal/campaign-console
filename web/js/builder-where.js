@@ -228,8 +228,7 @@ function zoneRows() {
       : custom ? (n ? `${n} of ${mine.length} picked` : 'pick at least one')
       : m.count(mine);
     return `<div class="vacc ${on ? 'on' : ''} ${can ? '' : 'dis'}">
-      <button class="vh" ${can ? `onclick="toggleStream('${st.id}')"` : 'disabled'}
-        title="${on ? 'Click to leave this kind of viewing out' : can ? 'Click to include it' : 'This format cannot run here'}">
+      <button class="vh" ${can ? `onclick="toggleStream('${st.id}')"` : 'disabled title="This format cannot run here"'}>
         <i class="vt">${on ? '✓' : ''}</i>
         <span class="vtx"><b>${esc(st.name)}</b><small>${esc(m.what)}</small></span>
         <em class="vstate">${esc(state)}</em>
@@ -253,7 +252,7 @@ function zoneRows() {
 
   const pchips = B.propMode === 'pick' ? B.t.properties.map(id => {
     const p = inv.properties.find(x => x.id === id);
-    return p ? `<button class="pchip" onclick="toggleProp('${id}')" title="Remove ${esc(p.name)}">
+    return p ? `<button class="pchip" onclick="toggleProp('${id}')">
       <i class="mk" style="background:${p.colour}">${esc(p.short)}</i>${esc(p.name)}<em>✕</em></button>` : '';
   }).join('') : '';
 

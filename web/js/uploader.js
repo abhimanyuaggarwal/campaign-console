@@ -322,7 +322,6 @@ async function upSave(id) {
   }
   u.busy = false;
   await refresh();
-  toast('Creative cleared to air');
   u.onSaved ? u.onSaved(r.body) : (go('creatives'), peekCreative(r.body.id));
 }
 

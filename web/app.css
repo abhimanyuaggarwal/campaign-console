@@ -400,11 +400,19 @@ body.has-actbar #main { padding-bottom:104px; }
 
 /* ---------- toasts ---------- */
 /* A toast must never swallow a click. It sits above the action bar and lets pointers through. */
-#toasts { position:fixed; right:18px; bottom:76px; display:flex; flex-direction:column; gap:8px;
-  z-index:80; pointer-events:none; }
-.toast { background:var(--ink); color:#fff; border-radius:8px; padding:10px 14px; font-size:var(--t-sm);
-  box-shadow:0 8px 24px rgba(16,24,40,.24); max-width:320px; pointer-events:none; }
-.toast.bad { background:var(--red); }
+/* THE RECEIPT (7 Sep, user call — the corner stack read as noise): one pill, bottom
+   centre, one at a time. Quiet paper for a receipt; only the dot and a soft tint say
+   which kind. Anything the screen already shows in place fires no toast at all. */
+#toasts { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:80; pointer-events:none; }
+.toast { display:flex; align-items:flex-start; gap:9px;
+  background:var(--panel); color:var(--ink); border:1px solid var(--line);
+  border-radius:12px; padding:9px 15px 9px 13px; font-size:var(--t-sm); line-height:1.45;
+  box-shadow:0 6px 20px rgba(16,24,40,.12); max-width:min(560px, calc(100vw - 40px));
+  white-space:pre-line; pointer-events:none; animation:toast-in .16s ease-out; }
+.toast .tdot { flex:none; width:6px; height:6px; border-radius:50%; background:var(--green); margin-top:6px; }
+.toast.bad { background:var(--red-soft); border-color:#ecc9c4; }
+.toast.bad .tdot { background:var(--red); }
+@keyframes toast-in { from { opacity:0; transform:translateY(6px); } }
 
 @media (max-width:900px) {
   body { display:block; }

@@ -168,7 +168,7 @@ function renderRail() {
         <div class="herohd">Preview
           <button class="link tune ${B.ribbonOpen ? 'on' : ''}" onclick="toggleRibbon()">
             ${B.ribbonOpen ? 'Done' : 'Tune ▾'}</button></div>
-        <div class="hero click" id="heroPrev" onclick="toggleRibbon()" title="${B.ribbonOpen ? '' : 'Click to tune'}"></div>
+        <div class="hero click" id="heroPrev" onclick="toggleRibbon()"></div>
         ${B.ribbonOpen ? ribbonHtml() : `<div class="herocap">${e ? `<b>${scheduleLine(B)}</b>` : ''}</div>`}
       </div>
       <div id="sharingBox">${sharingHtml()}</div>
@@ -422,20 +422,17 @@ function capacityHtml() { return fitCardHtml(true); }
 function trimAsk(n) {
   B.goal = String(n);
   renderRail(); runAvailability(); syncNext();
-  toast(`Ask trimmed to ${num(n)}`);
 }
 
 function extendWindow(days) {
   B.flight = { starts: B.flight.starts, ends: addDays(B.flight.starts, days - 1) };
   renderRail(); runAvailability();
-  toast(`Window extended to ${days} days`);
 }
 
 function moveFlight(from) {
   const days = Math.round((Date.parse(B.flight.ends + 'T00:00:00Z') - Date.parse(B.flight.starts + 'T00:00:00Z')) / 864e5);
   B.flight = { starts: from, ends: addDays(from, days) };
   stepWhere(); runAvailability();
-  toast('Flight moved');
 }
 
 /* ---------- step 3: creatives ----------
@@ -494,7 +491,7 @@ async function saveDraft() {
   B.left = true;   // finishing, not abandoning
   go('agreement', { id: B.agreement.id });
   openCampaignDrawer((r.body.campaign || r.body).id);
-  toast('Saved as a draft — it holds no inventory until you activate it');
+  toast('Draft saved');
 }
 
 function campaignBody() {

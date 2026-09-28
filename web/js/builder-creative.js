@@ -8,7 +8,7 @@ function setDial(k, v) {
     const n = Math.round(Number(v));
     if (!Number.isFinite(n)) return;
     next = Math.min(spec.max, Math.max(spec.min, n));
-    if (next !== n) toast(`${d.name} can be ${spec.min} to ${spec.max} seconds`);
+    if (next !== n) toast(`${spec.min}–${spec.max} seconds only`);
   }
   B.exposure = { ...B.exposure, [k]: next };
   closePickers();
@@ -37,15 +37,15 @@ function filmItem(a, i) {
      in a set split the percentage IS the button that edits it — never a setting hidden elsewhere. */
   let badge = '';
   if (many && B.rotation === 'order') badge = `<span class="fnum">
-      <i class="fmv" title="Earlier in the turn" onclick="event.stopPropagation();moveAttach('${a.creative_id}',-1)">‹</i>${i + 1}<i class="fmv" title="Later in the turn" onclick="event.stopPropagation();moveAttach('${a.creative_id}',1)">›</i></span>`;
-  else if (many && B.rotation === 'share') badge = `<span class="fshare edit" title="Set this creative’s share"
+      <i class="fmv" onclick="event.stopPropagation();moveAttach('${a.creative_id}',-1)">‹</i>${i + 1}<i class="fmv" onclick="event.stopPropagation();moveAttach('${a.creative_id}',1)">›</i></span>`;
+  else if (many && B.rotation === 'share') badge = `<span class="fshare edit"
       onclick="event.stopPropagation();editAttach('${a.creative_id}')">${sharePct(a)}% ✎</span>`;
   else if (many) badge = `<span class="fshare">${evenPct()}</span>`;
   return `<button class="filmcard ${sel ? 'sel' : ''}" onclick="selectPreview('${a.creative_id}')">
     <span class="fprev" id="cp-${a.creative_id}"></span>
     ${badge}
     <span class="fname ell">${esc(c.name)}</span>
-    <span class="fx" title="Remove" onclick="event.stopPropagation();dropAttach('${a.creative_id}')">✕</span>
+    <span class="fx" onclick="event.stopPropagation();dropAttach('${a.creative_id}')">✕</span>
   </button>`;
 }
 
@@ -277,7 +277,7 @@ function ribbonHtml() {
       const locked = d.group === 'where' && settled;
       const val = locked ? (settled.values[d.id] ?? e[d.id]) : e[d.id];
       return `<button class="rbt ${locked ? 'lk' : ''}"
-        ${locked ? `title="Set by ${esc(settled.locked_by.advertiser)} for this feed"` : `onclick="cycleDial('${d.id}')" title="Click for the next option"`}>
+        ${locked ? `title="Set by ${esc(settled.locked_by.advertiser)} for this feed"` : `onclick="cycleDial('${d.id}')"`}>
         <i>${esc(d.name)}</i><b>${esc(dialLabel(d, val))}${locked ? ' 🔒' : ''}</b></button>`;
     }).join('')}
     <span class="rbnote">click a pill · the player shows it</span>

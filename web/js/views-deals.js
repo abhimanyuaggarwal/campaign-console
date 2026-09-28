@@ -156,7 +156,7 @@ async function paintCampaignDrawer() {
      and a picture. Everything else is reference, below the fold. */
   $('cdrawerBody').innerHTML = `
     <div class="dhero split">
-      <button class="dx dark" onclick="closeCampaignDrawer()" title="Close (Esc)">✕</button>
+      <button class="dx dark" onclick="closeCampaignDrawer()">✕</button>
       <div class="dinfo">
         <b>${esc(c.name)}</b>
         <span class="dmeta">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</span>
@@ -239,7 +239,7 @@ async function activateCampaign(id) {
   if (!r.ok) {
     if (r.body?.availability?.verdict === 'blocked') {
       const b = r.body.availability.blockers[0];
-      return toast(`${b.advertiser} took this zone while it was a draft — free from ${fmtDate(r.body.availability.free_from)}`, true);
+      return toast(`${b.advertiser} holds it until ${fmtDate(r.body.availability.free_from)}`, true);
     }
     return toast(r.body?.hint || 'Could not activate it', true);
   }
@@ -249,7 +249,7 @@ async function activateCampaign(id) {
 async function pauseCampaign(id, action) {
   const r = await API.campaigns[action](id);
   if (!r.ok) return toast(r.body?.hint || 'Could not do that', true);
-  await refresh(); render(); await paintCampaignDrawer(); toast(action === 'pause' ? 'Campaign paused' : 'Campaign resumed');
+  await refresh(); render(); await paintCampaignDrawer(); // the status pill says it in place
 }
 
 /* Plain-English read-back of a targeting object — used in tables and in the builder. */
@@ -320,8 +320,7 @@ async function peekDeal(id) {
     <div class="dhead"><div class="top">
       <h2>${esc(d.name)}<div class="sub">${esc(d.advertiser)} · ${fmtDate(d.starts)} – ${fmtDate(d.ends)}</div></h2>
       ${statusPill(d.status)}
-      <button class="btn sm" title="Edit the deal or add campaigns to it"
-        onclick="closeCampaignDrawer();go('agreement',{id:'${d.id}'})">Manage</button>
+      <button class="btn sm" onclick="closeCampaignDrawer();go('agreement',{id:'${d.id}'})">Manage</button>
       <button class="dx" onclick="closeCampaignDrawer()">✕</button></div></div>
     <div class="dbody">
       <div class="pfacts">

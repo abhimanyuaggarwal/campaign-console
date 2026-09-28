@@ -216,7 +216,7 @@ function dateFilterHtml(key, kind) {
   </div>`;
   return `<span class="fchip ${cur ? 'on' : ''}" id="chip-${key}-dates">${
     pickerHtml(`d-${key}`, dateLabel(cur), 0, null, rangeCalHtml(ctx), foot)}
-    <button class="fx" title="Clear dates" onclick="setDatePreset('${key}','')">${I_X}</button>
+    <button class="fx" onclick="setDatePreset('${key}','')">${I_X}</button>
   </span>`;
 }
 
@@ -261,15 +261,14 @@ function toolbarHtml(key, cfg) {
   return `<div class="tbar">
     <span class="tsearch">
       ${I_SEARCH}<input id="q-${key}" value="${esc(FL[key].q)}" autocomplete="off"
-        placeholder="Search" title="${esc(cfg.placeholder)}" oninput="setFilter('${key}','q',this.value)">
+        placeholder="Search" oninput="setFilter('${key}','q',this.value)">
       <button class="tclear" id="qx-${key}" hidden tabindex="-1"
         onclick="$('q-${key}').value='';setFilter('${key}','q','');$('q-${key}').focus()">${I_X}</button>
     </span>
     ${cfg.fields.map(f => `<span class="fchip ${FL[key][f.k] ? 'on' : ''}" id="chip-${key}-${f.k}">${
       selectHtml(`f-${key}-${f.k}`, f.options, { value: FL[key][f.k], name: f.name,
         onPick: v => setFilter(key, f.k, v) })}
-      <button class="fx" title="Clear ${esc(f.name.toLowerCase())}"
-        onclick="pickOption('f-${key}-${f.k}','',true);setFilter('${key}','${f.k}','')">${I_X}</button>
+      <button class="fx" onclick="pickOption('f-${key}-${f.k}','',true);setFilter('${key}','${f.k}','')">${I_X}</button>
     </span>`).join('')}
     ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>

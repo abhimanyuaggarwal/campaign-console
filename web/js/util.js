@@ -75,10 +75,17 @@ async function api(path, opts) {
   }
 }
 
+/* ONE quiet pill, bottom centre — a new message replaces the old, never a stack.
+   Reserved for what the screen cannot show where the user is looking: refusals and
+   server writes with off-screen effects. A click whose result is visible in place
+   gets NO toast — the repaint is the feedback. */
 function toast(msg, bad) {
-  const t = el(`<div class="toast${bad ? ' bad' : ''}">${esc(msg)}</div>`);
-  $('toasts').append(t);
-  setTimeout(() => t.remove(), 3600);
+  const box = $('toasts');
+  box.textContent = '';
+  const t = el(`<div class="toast${bad ? ' bad' : ''}"><i class="tdot"></i>${esc(msg)}</div>`);
+  box.append(t);
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.remove(), bad ? 6000 : 2200);
 }
 
 /* A gallery needs more room than a form. */
