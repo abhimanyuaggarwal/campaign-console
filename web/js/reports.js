@@ -36,10 +36,11 @@ async function viewReporting() {
 async function paintReportList() {
   const r = await API.reports.list();
   RP.saved = r.ok ? r.body.reports : [];
+  S.reports = RP.saved; paintNav();
   const dimName = id => RP.schema.dimensions.find(d => d.id === id)?.name || id;
   const metName = id => RP.schema.metrics.find(m => m.id === id)?.name || id;
   $('main').innerHTML = `
-    <div class="head"><h1 class="grow">Reports</h1>
+    <div class="page-head"><h1>Reports</h1>
       <button class="btn primary" onclick="newReport()">New report</button></div>
     <div class="card">${RP.saved.length ? `
       <table><thead><tr><th>Report</th><th>Rows</th><th>Columns</th><th>Range</th><th></th></tr></thead>
@@ -106,9 +107,10 @@ function paintBuilder() {
   const I_DN = '<svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 4 4 4-4"/></svg>';
 
   $('main').innerHTML = `
-    <div class="head"><button class="back" onclick="RP.page='list';go('reporting')">← Reports</button></div>
-    <div class="head">
-      <h1 class="grow">${RP.id ? esc(RP.name) : 'New report'}</h1>
+    <div class="ehead">
+      <button class="eh-back" onclick="RP.page='list';go('reporting')">←</button>
+      <h1>${RP.id ? esc(RP.name) : 'New report'}</h1>
+      <span class="eh-gap"></span>
       <button class="btn" onclick="saveThisReport()">${RP.id ? 'Save changes' : 'Save report'}</button>
       <button class="btn" onclick="exportThisReport()" ${RP.result ? '' : 'disabled'}>Export CSV</button>
       <button class="btn primary" onclick="runReport()" ${RP.busy || !q.dims.length ? 'disabled' : ''}>

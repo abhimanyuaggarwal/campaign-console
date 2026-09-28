@@ -337,8 +337,7 @@ function renderUpload() {
   // this view enters without going through render(), so it reserves its own room for the sticky bar
   document.body.classList.add('has-actbar');
   $('main').innerHTML = `
-    <div class="head"><button class="back" onclick="go('creatives')">← Creatives</button></div>
-    <div class="head"><h1 class="grow">Upload a creative</h1></div>
+    <div class="ehead"><button class="eh-back" onclick="go('creatives')">←</button><h1>Upload a creative</h1></div>
     <div id="up-page"></div>`;
   upRender(u);
 }

@@ -1,0 +1,355 @@
+/* ═════ 01-base.css — the house: tokens, the header band, and every control a screen is made of.
+   The Deals Console wears the Player Console's grammar (design system "Player Console", 24 Sep;
+   restyled 28 Sep): one dark band, three inks on white, one accent for every act and selection,
+   state colours in pairs, hairlines not boxes, dialogs on a three-frame ladder (440 · 620 · 860).
+   02-screens.css holds the screens and loads after this file — later rules win, so KEEP THE ORDER. ═════ */
+
+:root {
+  /* the palette, as the Player Console names it */
+  --bg:#f5f6f8; --panel:#ffffff; --panel-2:#fafbfc;
+  --ink:#1a2233; --ink-soft:#5b6474; --ink-faint:#8a92a3;
+  --line:#e6e9f0; --line-strong:#d4d9e3; --line-soft:#eef0f5;
+  --accent:#2456e6; --accent-ink:#1c4fd6; --accent-soft:#eaf0ff; --accent-line:#c4d4ff;
+  --ring:rgba(36,86,230,.14);
+  --good:#1e8e4e; --good-soft:#e6f5ec;
+  --warn:#b26a00; --warn-soft:#fdf3e2;
+  --bad:#c23434; --bad-soft:#fbeaea;
+  --chg:#d99a1f;                                   /* unsaved, at every scale */
+  --pending-ink:#8a6d1f; --pending-soft:#fdf8e8; --pending-line:#f0e3bd;   /* saved, waiting */
+  --band:#10182b; --band-ink:#d5dbe8; --band-faint:#8b96ad; --band-nav:#aeb8cc;
+  --shadow-1:0 1px 2px rgba(16,24,43,.05); --shadow-2:0 4px 14px rgba(16,24,43,.08);
+  --shadow-3:0 18px 50px rgba(16,24,43,.3); --shadow-menu:0 8px 28px rgba(20,30,50,.12);
+  --radius:10px; --r:10px;
+  /* the names this console's screens were written against, mapped onto the palette above —
+     three inks, not four: what used to be a fourth grey reads as ink-soft now */
+  --page:var(--bg); --ink2:var(--ink-soft); --muted:var(--ink-soft); --faint:var(--ink-faint);
+  --line2:var(--line-soft);
+  --red:var(--bad); --red-soft:var(--bad-soft); --green:var(--good); --green-soft:var(--good-soft);
+  --amber:var(--warn); --amber-soft:var(--warn-soft);
+  --t-lg:21px; --t-md:13.5px; --t-sm:12.5px; --t-xs:11px;
+  font-size:15px;
+}
+
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }   /* an author display rule otherwise beats the UA rule */
+html { scrollbar-gutter:stable; }
+html, body { min-height:100%; }
+body {
+  margin:0; background:var(--bg); color:var(--ink);
+  font:var(--t-md)/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button, input, select, textarea { font:inherit; color:inherit; }
+h1,h2,h3 { margin:0; font-weight:650; letter-spacing:-.01em; }
+h1 { font-size:var(--t-lg); font-weight:700; letter-spacing:-.35px; }
+h2 { font-size:15px; }
+h3 { font-size:var(--t-md); }
+a { color:var(--accent); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ---------- THE HEADER BAND — brand · the three rooms · who is signed in ----------
+   The one dark surface. It carries no primary act: each room's own is in its page head. */
+.shell { display:flex; flex-direction:column; min-height:100vh; }
+.topbar {
+  position:sticky; top:0; z-index:50; background:var(--band); color:var(--band-ink);
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+.tb-in { display:flex; align-items:center; gap:18px; padding:0 26px; height:56px; max-width:1760px; margin:0 auto; }
+.tb-gap { flex:1; }
+.brand { display:flex; align-items:center; gap:8px; font-size:15.5px; font-weight:700; color:#fff;
+  letter-spacing:.2px; white-space:nowrap; }
+/* The mark rides transparent on the band — an inline SVG, never a boxed image. */
+.brand-mark { width:22px; height:22px; flex:0 0 22px; display:block; }
+#nav { display:flex; flex-direction:row; gap:2px; }
+#nav a {
+  display:flex; align-items:center; gap:8px; margin:0; padding:0 12px; height:56px;
+  color:var(--band-nav); text-decoration:none; font-size:13px; font-weight:600;
+  border-bottom:2px solid transparent;
+}
+#nav a:hover { background:rgba(255,255,255,.05); color:#fff; }
+#nav a.on { border-bottom-color:var(--accent); color:#fff; }
+.nav-ico { font-size:12px; opacity:.85; }
+.nav-count { font-size:11.5px; color:#7c88a3; background:rgba(255,255,255,.08); border-radius:10px;
+  padding:1px 8px; font-variant-numeric:tabular-nums; }
+.nav-count:empty { display:none; }
+#nav a.on .nav-count { color:#cdd8ff; }
+
+/* THE PROFILE MENU: initials in a soft circle, the name beside them, one small chevron saying it
+   opens. The menu is white paper hanging off the dark band, so it re-states the page's ink. */
+.me { position:relative; display:flex; align-items:center; flex:0 0 auto; align-self:stretch; }
+.me-btn {
+  display:flex; align-items:center; gap:9px; cursor:pointer; font-family:inherit;
+  background:transparent; border:1px solid transparent; border-radius:9px;
+  padding:4px 8px 4px 4px; color:inherit; text-align:left; transition:background .12s, border-color .12s;
+}
+.me-btn:hover { background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.14); }
+.me.open .me-btn { background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.2); }
+.me-av {
+  flex:0 0 30px; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,.13); border:1px solid rgba(255,255,255,.16);
+  color:#fff; font-size:11.5px; font-weight:700; letter-spacing:.3px;
+}
+.me-who { display:flex; flex-direction:column; line-height:1.15; min-width:0; }
+.me-name { font-size:12.5px; font-weight:600; color:#fff; white-space:nowrap; }
+.me-role { font-size:10.5px; color:var(--band-faint); white-space:nowrap; }
+.me-chev { font-size:9px; color:var(--band-faint); flex:0 0 auto; }
+.me-menu { right:0; top:calc(100% + 4px); min-width:230px; color:var(--ink); }
+.me.open .me-menu { display:block; }
+.me-head { display:flex; flex-direction:column; gap:1px; padding:8px 10px 9px; margin:-5px -5px 4px;
+  border-bottom:1px solid var(--line); }
+.me-hname { font-size:12.5px; font-weight:700; color:var(--ink); }
+.me-hmail { font-size:11.5px; color:var(--ink-faint); }
+.me-prof { display:flex; flex-direction:column; gap:2px; }
+.me-prow { display:flex; gap:14px; align-items:baseline; font-size:13px; color:var(--ink); }
+.me-plab { flex:0 0 68px; font-size:10.5px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:var(--ink-faint); }
+
+/* ONE MENU GRAMMAR — the ⋯ menus, the profile menu: white paper, quiet items, danger in red. */
+.eh-menu {
+  display:none; position:absolute; right:0; top:calc(100% + 6px); z-index:40;
+  min-width:230px; background:#fff; border:1px solid var(--line); border-radius:9px;
+  box-shadow:var(--shadow-menu); padding:5px;
+}
+.eh-item {
+  padding:8px 10px; border-radius:6px; font-size:12.5px; cursor:pointer;
+  display:flex; align-items:center; gap:10px; justify-content:space-between; white-space:nowrap;
+}
+.eh-item:hover { background:#f2f5fa; }
+.eh-item.dim { color:var(--ink-faint); cursor:default; }
+.eh-item.dim:hover { background:transparent; }
+.eh-item.danger:not(.dim) { color:var(--bad); }
+
+/* ---------- the page ---------- */
+#main { flex:1; min-width:0; width:100%; max-width:1760px; margin:0 auto; padding:24px 26px 60px; }
+.page-head { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
+.page-head h1 { flex:1; min-width:0; font-size:21px; font-weight:700; letter-spacing:-.2px; }
+.page-sub { color:var(--ink-soft); font-size:13px; margin-top:4px; }
+
+/* THE EDITOR HEADER — one line: back · name · state · the acts. Fixed under the band, full-bleed
+   inside main, its own background and hairline so content passes beneath it. */
+.ehead {
+  display:flex; align-items:center; gap:12px; position:sticky; top:56px; z-index:40;
+  background:var(--bg); border-bottom:1px solid var(--line);
+  margin:-24px -26px 18px; padding:14px 26px;
+}
+.eh-back {
+  flex:0 0 auto; width:28px; height:28px; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink-soft); cursor:pointer;
+  padding:0; font-size:14px; line-height:1; transition:border-color .12s, color .12s;
+}
+.eh-back:hover { border-color:var(--accent); color:var(--accent); }
+.ehead h1 { font-size:18px; font-weight:650; letter-spacing:-.1px; }
+.eh-title { min-width:0; display:flex; flex-direction:column; gap:1px; }
+.eh-title h1 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.eh-sub { font-size:12px; color:var(--ink-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.eh-gap { flex:1; }
+.eyebrow { font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-faint); }
+
+/* Content sits on panel cards: 1px line, the house radius, the quiet shadow. `overflow:clip`
+   rounds the corners without becoming a scroll container, so a sticky box inside still sticks. */
+.card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  box-shadow:var(--shadow-1); overflow:clip; }
+.card + .card { margin-top:14px; }
+.pad { padding:16px 18px; }
+.rowsplit { display:flex; align-items:center; gap:12px; }
+.grow { flex:1; min-width:0; }
+.stack { display:flex; flex-direction:column; gap:14px; }
+.gap8 { display:flex; gap:8px; flex-wrap:wrap; }
+.smallnote { font-size:11.5px; color:var(--ink-faint); line-height:1.5; }
+.smallnote.ell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52ch; }
+
+/* ---------- buttons — the accent is the act; everything else is an outline ---------- */
+.btn {
+  border:1px solid var(--line); background:var(--panel); color:var(--ink-soft);
+  border-radius:9px; padding:8px 15px; font-size:13px; font-weight:600; cursor:pointer;
+  white-space:nowrap; transition:border-color .12s, color .12s, background .12s, box-shadow .12s, filter .12s;
+}
+.btn:hover { border-color:var(--ink-faint); color:var(--ink); }
+.btn:active { transform:translateY(1px); }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff;
+  box-shadow:0 1px 3px rgba(36,86,230,.3); }
+.btn.primary:hover { filter:brightness(1.07); border-color:var(--accent); color:#fff;
+  box-shadow:0 2px 6px rgba(36,86,230,.35); }
+.btn.block { width:100%; }
+.btn:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+.btn:disabled:hover { border-color:var(--line); color:var(--ink-soft); filter:none; }
+.btn.primary:disabled:hover { border-color:var(--accent); color:#fff; }
+.btn.quiet { border-color:transparent; background:none; color:var(--accent); padding:7px 8px; }
+.btn.quiet:hover { background:var(--accent-soft); border-color:transparent; color:var(--accent-ink); }
+.btn.ghost { background:none; }
+.btn.danger { color:var(--bad); border-color:#eecccc; }
+.btn.danger:hover { background:var(--bad-soft); border-color:#eecccc; color:var(--bad); }
+.btn.danger.solid { background:var(--bad); border-color:var(--bad); color:#fff; }
+.btn.danger.solid:hover { filter:brightness(1.06); background:var(--bad); }
+.btn.sm { padding:5px 11px; font-size:12px; border-radius:7px; }
+.link { background:none; border:0; padding:0; color:var(--accent); font-size:var(--t-sm);
+  font-weight:600; cursor:pointer; }
+.link:hover { text-decoration:underline; }
+
+/* ---------- tables — a flat console grid ---------- */
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { text-align:left; font-size:12px; font-weight:600; letter-spacing:0; text-transform:none;
+  color:var(--ink-soft); padding:9px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+td { padding:10px 14px; border-bottom:1px solid var(--line-soft); font-size:13px; vertical-align:middle; }
+tbody tr:last-child td { border-bottom:0; }
+tr.click { cursor:pointer; }
+tr.click:hover td { background:#f5f7fa; }
+td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+/* the row's name is the door, and reads as one */
+tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600; color:var(--accent-ink); }
+
+/* ---------- state: a dot and a word, never a pill ----------
+   The norm needs no ink; amber is the one state the console wants noticed (saved, waiting;
+   paused; nothing to play), and it wears the pending chip. A fact chip ("Exclusive") is not a state. */
+.pill { display:inline-flex; align-items:center; gap:6px; padding:0; font-size:12.5px; font-weight:600;
+  color:var(--ink-faint); white-space:nowrap; }
+.pill .dot { width:7px; height:7px; }
+.pill.green { color:var(--good); }
+.pill.red { color:var(--bad); }
+.pill.amber { color:var(--pending-ink); background:var(--pending-soft); border:1px solid var(--pending-line);
+  border-radius:5px; padding:1px 7px; font-size:11.5px; }
+.pill.amber .dot { display:none; }
+.pill.teal { color:var(--accent); background:var(--accent-soft); border-radius:6px; padding:2px 8px; font-size:11.5px; }
+.pill.teal .dot { display:none; }
+.dot { width:6px; height:6px; border-radius:50%; background:currentColor; flex:0 0 auto; }
+
+/* ---------- empty ---------- */
+.empty { padding:42px 20px; text-align:center; color:var(--ink-faint); font-size:13.5px; }
+.empty b { display:block; color:var(--ink); font-size:14px; margin-bottom:4px; }
+
+/* ---------- forms — label 12.5/500 over a 32px control ---------- */
+.field { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.field > label { display:flex; align-items:baseline; gap:8px; font-size:12.5px; font-weight:500; color:var(--ink-soft); }
+.field input, .field select, .field textarea {
+  border:1px solid var(--line); border-radius:9px; padding:5px 10px; height:32px; background:var(--panel);
+  font-size:13px; width:100%; color:var(--ink); transition:border-color .12s, box-shadow .12s;
+}
+.field textarea { height:auto; min-height:64px; padding:8px 10px; }
+.field input:hover, .field select:hover, .field textarea:hover { border-color:var(--line-strong); }
+.field input:focus, .field select:focus, .field textarea:focus { border-color:var(--accent); outline:none;
+  box-shadow:0 0 0 3px var(--ring); }
+.field .hint { font-size:11.5px; color:var(--ink-faint); }
+.field .err { font-size:11.5px; color:var(--bad); }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.cols3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.inline { display:flex; align-items:center; gap:8px; }
+.inline input[type=number] { width:110px; }
+
+/* ---------- chips ---------- */
+.chips { display:flex; gap:7px; flex-wrap:wrap; align-items:center; }
+.xsep { color:var(--ink-faint); font-size:var(--t-sm); }
+.chip { border:1px solid var(--line); background:var(--panel); border-radius:7px; padding:5px 11px;
+  cursor:pointer; font-size:12.5px; font-weight:600; color:var(--ink-soft);
+  transition:border-color .12s, color .12s, background .12s; }
+.chip:hover { border-color:var(--line-strong); color:var(--ink); }
+.chip.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); }
+.chip.off { opacity:.4; cursor:not-allowed; text-decoration:line-through; }
+
+/* ---------- THE LIST HEADER — a search pill and filter pills above the table card ----------
+   Painted once; only the rows repaint. A set filter is an accented token "Name · Value ✕";
+   the count always says what it is counting. */
+.tbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:0 0 14px; }
+.tbar svg { flex:0 0 auto; }
+.tsearch { display:inline-flex; align-items:center; gap:8px; height:34px; width:300px;
+  border:1px solid var(--line); border-radius:20px; padding:0 10px 0 13px; background:#fff;
+  color:var(--ink-faint); box-shadow:var(--shadow-1); transition:border-color .12s, box-shadow .12s, width .15s ease; }
+.tsearch:hover { border-color:var(--line-strong); }
+.tsearch:focus-within { width:340px; border-color:var(--accent); color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+.tsearch input { flex:1; min-width:0; border:0; background:none; font-size:13px; color:var(--ink); padding:0; height:100%; }
+.tsearch input:focus { outline:none; }
+.tsearch .tclear { display:grid; place-items:center; width:18px; height:18px; border:0; border-radius:50%;
+  background:var(--line-soft); color:var(--ink-soft); cursor:pointer; padding:0; }
+.tsearch .tclear:hover { background:var(--ink-faint); color:#fff; }
+.fchip { display:inline-flex; align-items:stretch; height:34px; border-radius:20px; overflow:hidden; }
+.fchip .picker { display:inline-flex; }
+.fchip .pickbtn { min-width:0; height:34px; padding:0 11px 0 13px; border-radius:20px;
+  font-size:12.5px; font-weight:600; color:var(--ink-soft); background:#fff;
+  border:1px solid var(--line); display:inline-flex; align-items:center; gap:7px; box-shadow:var(--shadow-1); }
+.fchip .pickbtn:hover { border-color:var(--line-strong); color:var(--ink); }
+.fchip .pickbtn .ch { display:grid; color:var(--ink-faint); }
+.fchip .fx { display:none; place-items:center; width:26px; border:1px solid var(--accent-line);
+  border-left:0; border-radius:0 20px 20px 0; background:var(--accent-soft); color:var(--accent);
+  cursor:pointer; padding:0; }
+.fchip .fx:hover { background:var(--accent); color:#fff; }
+.fchip.on .fx { display:grid; }
+.fchip.on .pickbtn { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent);
+  font-weight:700; border-radius:20px 0 0 20px; }
+.fchip.on .pickbtn .ch { color:var(--accent); }
+.clearall { border:0; background:none; cursor:pointer; font-size:12px; font-weight:650;
+  color:var(--ink-soft); padding:0 4px; height:34px; }
+.clearall:hover { color:var(--bad); }
+.lcount { margin-left:auto; font-size:12px; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tbar.filtered .lcount { color:var(--accent); font-weight:650; }
+
+/* ---------- the sticky action bar (the builder, the uploader) ---------- */
+.actbar { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; align-items:center; gap:10px;
+  padding:12px max(26px, calc((100vw - 1760px) / 2 + 26px)); background:var(--panel);
+  border-top:1px solid var(--line); box-shadow:0 -4px 14px rgba(16,24,43,.06); }
+.actbar .grow { flex:1; }
+.actbar .ctx { font-size:12px; color:var(--ink-soft); }
+body.has-actbar #main { padding-bottom:104px; }
+
+/* ---------- THE DIALOG LADDER — 440 for a question, 620 for a form, 860 for cards ----------
+   Never give the scrim a display of its own: an author `display` beats the UA rule for [hidden]. */
+.scrim { position:fixed; inset:0; z-index:60; background:rgba(16,24,43,.45);
+  display:flex; align-items:center; justify-content:center; padding:40px 20px; overflow-y:auto; }
+.scrim[hidden] { display:none; }
+.sheet { background:var(--panel); border-radius:14px; box-shadow:var(--shadow-3);
+  width:min(620px,100%); max-height:calc(100vh - 80px); display:flex; flex-direction:column; overflow:hidden; }
+.sheet.wide, .sheet.cwide { width:min(860px,100%); }
+.sheet > .sh { display:flex; align-items:center; gap:12px; padding:22px 24px 12px; }
+.sheet > .sh h2 { flex:1; min-width:0; font-size:17px; font-weight:650; letter-spacing:-.3px; line-height:1.3; }
+.x { background:none; border:0; cursor:pointer; color:var(--ink-faint); font-size:15px;
+  padding:3px 6px; border-radius:6px; flex:0 0 auto; line-height:1; }
+.x:hover { background:var(--line-soft); color:var(--ink); }
+.sb { padding:6px 24px 18px; overflow-y:auto; display:flex; flex-direction:column; gap:13px; }
+.sf { padding:14px 24px 20px; display:flex; justify-content:flex-end; gap:10px; }
+.tw { overflow-x:auto; }
+
+/* our own confirm — stacks over whatever is open, names its own buttons */
+.askwrap { position:fixed; inset:0; z-index:80; background:rgba(16,24,43,.45);
+  display:flex; align-items:center; justify-content:center; padding:20px; }
+.askcard { background:#fff; border-radius:14px; width:440px; max-width:calc(100vw - 40px);
+  box-shadow:var(--shadow-3); padding:22px 24px; display:flex; flex-direction:column; gap:10px; }
+.askcard h3 { font-size:15.5px; font-weight:650; }
+.askcard p { font-size:13.5px; line-height:1.55; color:var(--ink-soft); margin:0; }
+.askcard .asklbl { font-size:12.5px; font-weight:500; color:var(--ink-soft); margin-top:2px; }
+.askcard input { padding:5px 11px; height:34px; border:1px solid var(--line); border-radius:9px;
+  font-size:13.5px; background:#fff; color:var(--ink); }
+.askcard input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+.askways { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
+
+/* ---------- THE RECEIPT — one quiet pill, bottom centre, one at a time ---------- */
+#toasts { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:80; pointer-events:none; }
+.toast { display:flex; align-items:center; gap:9px; background:var(--panel); color:var(--ink);
+  border:1px solid var(--line); padding:9px 15px 9px 13px; border-radius:12px; font-size:12.5px; line-height:1.45;
+  box-shadow:var(--shadow-2); max-width:min(440px, calc(100vw - 40px)); pointer-events:none;
+  animation:toast-in .16s ease-out; }
+.toast .tdot { flex:none; width:6px; height:6px; border-radius:50%; background:var(--good); }
+.toast.bad { background:var(--bad-soft); border-color:#eec6c6; }
+.toast.bad .tdot { background:var(--bad); }
+@keyframes toast-in { from { opacity:0; transform:translateY(6px); } }
+
+/* ---------- motion between screens — a 2px accent bar at the top edge, and the new screen rises ---------- */
+#loadbar { position:fixed; top:0; left:0; right:0; height:2px; z-index:100; pointer-events:none;
+  opacity:0; background:linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size:40% 100%; background-repeat:no-repeat; }
+#loadbar.on { opacity:1; animation:lb 1s ease-in-out infinite; }
+@keyframes lb { from { background-position:-40% 0; } to { background-position:140% 0; } }
+#main.swap > * { animation:rise .18s ease-out; }
+@keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+@media (max-width:900px) {
+  .tb-in { gap:10px; padding:0 14px; }
+  #nav a { padding:0 9px; }
+  .me-who { display:none; }
+  #main { padding:16px 16px 60px; }
+  .ehead { margin:-16px -16px 14px; padding:12px 16px; }
+  .cols, .cols3 { grid-template-columns:1fr; }
+  .btn.block { width:auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+  * { transition:none !important; }
+  #main.swap > * { animation:none; }
+  #loadbar.on { animation:none; background:var(--accent); background-size:100% 100%; }
+  .toast { animation:none; }
+}

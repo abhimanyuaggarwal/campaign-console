@@ -2,10 +2,11 @@
 
 function viewAgreements() {
   $('main').innerHTML = `
-    <div class="head"><h1>Deals</h1></div>
+    <div class="page-head"><h1>Deals</h1>
+      <button class="btn primary" onclick="newAgreement()">New deal</button></div>
+    ${toolbarHtml('deals', { placeholder: 'Search deals, advertisers, agencies, PO…', dates: 'flight',
+      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) }] })}
     <div class="card">
-      ${toolbarHtml('deals', { placeholder: 'Search deals, advertisers, agencies, PO…', dates: 'flight',
-        fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) }] })}
       <div id="list-deals"></div>
     </div>`;
   REPAINT.deals = paintDeals;
@@ -47,21 +48,20 @@ async function viewAgreement() {
   if (!r.ok) { go('agreements'); return; }
   const a = r.body, cs = a.campaign_list;
   $('main').innerHTML = `
-    <div class="head">
-      <button class="back" onclick="go('agreements')">← Deals</button>
-    </div>
-    <div class="head">
-      <div class="grow">
+    <div class="ehead">
+      <button class="eh-back" onclick="go('agreements')">←</button>
+      <div class="eh-title">
         <h1>${esc(a.name)}</h1>
-        <div class="smallnote">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ${money(a.value)} · ${esc(a.owner)}</div>
+        <div class="eh-sub">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ${money(a.value)} · ${esc(a.owner)}</div>
       </div>
       ${statusPill(a.status)}
+      <span class="eh-gap"></span>
       <button class="btn" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
       <button class="btn primary" onclick="buildCampaign('${a.id}')">Add campaign</button>
     </div>
+    ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
+      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative']) }] }) : ''}
     <div class="card">
-      ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
-        fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative']) }] }) : ''}
       <div id="list-campaigns"></div>
     </div>`;
   CAMPS = cs;

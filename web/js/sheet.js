@@ -4,7 +4,8 @@ function openSheet(html, wide) {
   $('sheet').classList.toggle('wide', !!wide);
   $('sheet').innerHTML = html;
   $('modal').hidden = false;
-  const first = $('sheet').querySelector('input, select, textarea, button');
+  // the first thing to type into or choose — never the ✕, which would open every sheet on a focus ring
+  const first = $('sheet').querySelector('input, select, textarea, .pickbtn, button:not(.x)');
   if (first) first.focus();
 }
 

@@ -124,8 +124,10 @@ function viewBuild() { renderBuild(); }
 function renderBuild() {
   const steps = ['What they bought', 'Where it runs', 'How it runs', 'Review'];
   $('main').innerHTML = `
-    <div class="head"><button class="back" onclick="go('agreement',{id:'${B.agreement.id}'})">← ${esc(B.agreement.name)}</button></div>
-    <div class="head"><h1 class="grow">${B.editing ? 'Edit campaign' : 'Add campaign'}</h1>
+    <div class="ehead">
+      <button class="eh-back" onclick="go('agreement',{id:'${B.agreement.id}'})">←</button>
+      <div class="eh-title"><h1>${B.editing ? 'Edit campaign' : 'Add campaign'}</h1>
+        <div class="eh-sub">${esc(B.agreement.name)}</div></div>
       ${B.editing ? `<span class="pill">${esc(statusWord())}</span>` : ''}</div>
     <div class="steprail">${steps.map((t, i) => `
       ${i ? '<span class="bar"></span>' : ''}

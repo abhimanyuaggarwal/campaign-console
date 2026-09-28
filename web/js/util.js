@@ -5,8 +5,14 @@
 const S = {
   view: 'agreements', params: {},
   inv: null, formats: [], placements: [],
-  agreements: [], creatives: [], advertisers: [],
+  agreements: [], creatives: [], advertisers: [], reports: [],
 };
+
+/* Who this console speaks for. There is no session yet: every request carries this one name, and
+   the band says so — and offers nothing it could not honour (no log out, because nothing signed
+   anyone in). The real identity exchange lands here, once. */
+const USER = 'abhimanyu.aggarwal';
+const USER_EMAIL = USER + '@timesinternet.in';
 
 const $ = id => document.getElementById(id);
 
@@ -65,7 +71,7 @@ async function api(path, opts) {
   try {
     const r = await fetch(path, {
       ...opts,
-      headers: { 'content-type': 'application/json', 'x-user': 'abhimanyu.aggarwal', ...(opts?.headers || {}) },
+      headers: { 'content-type': 'application/json', 'x-user': USER, ...(opts?.headers || {}) },
     });
     let body = null;
     try { body = await r.json(); } catch { /* empty body is fine */ }

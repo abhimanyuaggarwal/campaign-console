@@ -12,22 +12,52 @@ function go(view, params = {}) {
     return;
   }
   S.view = view; S.params = params;
-  document.querySelectorAll('#nav nav button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  // the room tab stays lit through its own pages: a deal and the builder are Deals, the uploader is Creatives
+  const room = { agreement: 'agreements', build: 'agreements', upload: 'creatives' }[view] || view;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === room));
   render();
 }
-document.querySelectorAll('#nav nav button').forEach(b => b.onclick = () => {
-  if (b.dataset.view === 'reporting') RP.page = 'list';   // the nav item means the list, not wherever you were
-  go(b.dataset.view);
+document.querySelectorAll('#nav a').forEach(a => a.onclick = e => {
+  e.preventDefault();
+  if (a.dataset.view === 'reporting') RP.page = 'list';   // the room means the list, not wherever you were
+  go(a.dataset.view);
 });
-$('newDeal').onclick = () => newAgreement();
+// the profile menu is pure DOM state; any click outside it closes it
+document.addEventListener('click', e => { if (!e.target.closest('#me')) $('me')?.classList.remove('open'); });
+
+/* THE BAND'S COUNTS — each room says how much it holds. */
+function paintNav() {
+  const set = (id, n) => { const el = $(id); if (el) el.textContent = n ? String(n) : ''; };
+  set('nav-agreements', S.agreements.length);
+  set('nav-creatives', S.creatives.length);
+  set('nav-reporting', S.reports.length);
+}
+
+/* WHO IS SIGNED IN — initials, the name, and a menu that states the identity and no more. */
+function renderMe() {
+  const el = $('me');
+  if (!el) return;
+  el.innerHTML = `
+    <button type="button" class="me-btn" onclick="event.stopPropagation();$('me').classList.toggle('open')" aria-haspopup="true">
+      <span class="me-av">${esc(initials(USER))}</span>
+      <span class="me-who"><span class="me-name">${esc(USER)}</span></span>
+      <span class="me-chev">\u25be</span>
+    </button>
+    <div class="eh-menu me-menu">
+      <div class="me-head"><span class="me-hname">${esc(USER)}</span><span class="me-hmail">${esc(USER_EMAIL)}</span></div>
+      <div class="eh-item dim">Sign-in is managed outside this console</div>
+    </div>`;
+}
 
 async function refresh() {
-  const [ags, crs, advs] = await Promise.all([
-    API.deals.list(), API.creatives.list(), API.advertisers.list(),
+  const [ags, crs, advs, reps] = await Promise.all([
+    API.deals.list(), API.creatives.list(), API.advertisers.list(), API.reports.list(),
   ]);
   if (ags.ok) S.agreements = ags.body.agreements;
   if (crs.ok) S.creatives = crs.body.creatives;
   if (advs.ok) S.advertisers = advs.body.advertisers;
+  if (reps.ok) S.reports = reps.body.reports;
+  paintNav();
 }
 
 function render() {
@@ -53,6 +83,7 @@ async function boot() {
   S.dials = fmts.body.dials || [];
   S.dialGroups = fmts.body.dial_groups || [];
   S.trackEvents = fmts.body.track_events || [];
+  renderMe();
   await refresh();
   render();
 }

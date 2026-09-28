@@ -2,16 +2,16 @@
 
 function viewCreatives() {
   $('main').innerHTML = `
-    <div class="head"><h1 class="grow">Creatives</h1>
+    <div class="page-head"><h1>Creatives</h1>
       <button class="btn primary" onclick="uploadCreative()">Upload</button></div>
-    <div class="card">
-      ${toolbarHtml('creatives', { placeholder: 'Search creatives, advertisers, file names…', dates: 'added',
+    ${toolbarHtml('creatives', { placeholder: 'Search creatives, advertisers, file names…', dates: 'added',
         fields: [
           { k: 'format', name: 'Format', options: [{ value: '', label: 'Any format' },
             ...(S.formats || []).map(f => ({ value: f.id, label: f.name }))] },
           { k: 'use', name: 'In use', options: [{ value: '', label: 'Used or not' },
             { value: 'yes', label: 'In use' }, { value: 'no', label: 'Not used' }] },
         ] })}
+    <div class="card">
       <div id="list-creatives"></div>
     </div>`;
   REPAINT.creatives = paintCreatives;
