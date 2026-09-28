@@ -1,8 +1,8 @@
 {
-  "name": "streamads-v2",
+  "name": "deals-console",
   "version": "1.0.0",
   "private": true,
-  "description": "StreamAds v2 — direct-partner ad platform (mock API on :4100 + console). Self-contained: run everything from this folder.",
+  "description": "Deals Console — direct deals on live streams: booking, availability, creatives, reporting (mock API on :4100 + console). Self-contained: run everything from this folder.",
   "type": "module",
   "scripts": {
     "start": "node api/server.js",

@@ -1,4 +1,4 @@
-# StreamAds v2 — engineering notes
+# Deals Console — engineering notes
 
 Everything the code enforces, why it enforces it, and the edges that will bite if you move them.
 Read `README.md` first for the product model; this is the layer underneath.
@@ -294,10 +294,10 @@ it. Fixtures also cannot lie — `loadScenario` re-derives every campaign's stat
 
 ## 11. Testing
 
-`v2/test/` — no framework, no config, one dependency (`puppeteer-core`). 62 cases, two surfaces.
+`test/` — no framework, no config, one dependency (`puppeteer-core`). 62 cases, two surfaces.
 
 ```
-npm run v2                 the suite talks to a real server; start it first
+npm start                  the suite talks to a real server; start it first
 npm test                   everything — about two minutes
 npm run test:api           rules only, no browser — about half a second
 npm run test:smoke         the set that must be green before a demo
@@ -312,7 +312,7 @@ where the *rules* belong (what must be refused, which numbers may exist, what a 
 over HTTP, check it there; the fast lane is the one people actually run while working.
 
 **A case is a record, not just a function.** It carries an id, its journey, and given/when/then in
-review English, so `npm run test:doc` prints `v2/TEST-CASES.md` from the same source that runs. The
+review English, so `npm run test:doc` prints `TEST-CASES.md` from the same source that runs. The
 plan cannot drift from the suite.
 
 ```js
@@ -332,7 +332,7 @@ Runner behaviour worth knowing:
 - Every case names a `scenario`; the runner loads it first. Full isolation, no ordering assumptions.
 - A UI case fails if **anything** reached the console error log during it — no separate assertion
   needed, and it catches the class of bug that used to ship silently.
-- A UI failure leaves `v2/test/failures/<id>.png`.
+- A UI failure leaves `test/failures/<id>.png`.
 - A hung case fails at 45s (`--timeout`) instead of stalling the suite. UI helpers must not `await`
   a function that waits on a dialog — return `undefined` from the `evaluate` and assert the dialog.
 - The runner leaves the world on `demo` when it finishes, so the browser tab is usable after.

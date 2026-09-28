@@ -22,7 +22,7 @@ const out = [];
 
 out.push('# Test cases');
 out.push('');
-out.push('Generated from `v2/test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.');
+out.push('Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.');
 out.push('');
 out.push(`${all.length} cases across ${journeys.length} journeys. ` +
   `${all.filter(c => c.surface === 'api').length} run over HTTP alone (about half a second for the lot); ` +

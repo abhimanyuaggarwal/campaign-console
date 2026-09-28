@@ -1,8 +1,8 @@
-# StreamAds v2 — API
+# Deals Console — API
 
-Mock in-memory Express server (`v2/api/server.js`, port 4100). Every invented record lives behind
-`v2/api/mock/` — fixtures, named scenarios, and the artwork drawn for seeded creatives; the sample
-gallery is `v2/api/sample-creatives.json`, files served from `/samples`. Nothing outside that folder
+Mock in-memory Express server (`api/server.js`, port 4100). Every invented record lives behind
+`api/mock/` — fixtures, named scenarios, and the artwork drawn for seeded creatives; the sample
+gallery is `api/sample-creatives.json`, files served from `/samples`. Nothing outside that folder
 holds a fixture, so it is what gets deleted when a real backend arrives.
 
 Conventions: JSON in/out · validation errors are `422 { error, hint }` where `error` is a
@@ -55,7 +55,7 @@ required.
 | `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |
 | `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast) |
 
-Statuses (documented fully in `v2/README.md`): campaign `draft | live | no creative | paused |
+Statuses (documented fully in `README.md`): campaign `draft | live | no creative | paused |
 complete`, creative `ready | refused`, deal `draft | live | complete | cancelled`.
 
 ## Availability — the selling brain

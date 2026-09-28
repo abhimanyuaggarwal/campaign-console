@@ -1,9 +1,11 @@
-# StreamAds v2 — direct
+# Deals Console
 
-Built fresh for one job: a direct partner buying impressions on our properties, with targeting.
-Nothing is carried over from v1 except the principles.
+The direct-deals side of the ad platform, built fresh for one job: a direct partner buying impressions
+on our live properties, with targeting. Its sibling is the **Player Console** (`../panel/`), which is how
+the player asks for ads — and the room through which a deal booked here will reach a viewer
+(see `docs/LIVE-GAP-ANALYSIS.md`). Until 28 Sep 2026 this was "StreamAds v2 — direct".
 
-    npm run v2            →  http://localhost:4100
+    npm start             →  http://localhost:4100
     npm test              →  62 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
@@ -40,8 +42,9 @@ and count as one impression.
     api/store.js         in-memory stores, seed data, the measured run-rate
     api/availability.js  zone overlap, the clash rule, the free-to-promise ledger
     api/server.js        routes, and the file store behind /uploads
-    web/app.js           shell, router, the two list screens
-    web/journeys.js      creative intake and the campaign builder
+    web/css/01-base.css  the house — tokens, the band, every shared control (the Player Console's grammar)
+    web/css/02-screens.css  the screens
+    web/js/              one concern per file — the layout table is at the foot of this document
 
 ## The two journeys are one
 
@@ -50,7 +53,7 @@ two ways: as its own page, and inline inside step 3 of the builder with the form
 Saving there attaches the file and leaves you exactly where you were. From the other side, a cleared
 creative offers **Use in a campaign**, which opens the builder with the deal, format and creative set.
 
-We keep the uploaded bytes (`v2/uploads`, served at `/uploads`), so every screen can show a creative
+We keep the uploaded bytes (`uploads/`, served at `/uploads`), so every screen can show a creative
 in place — the list, the builder tiles, the review step — not only the session that uploaded it.
 
 ## The file is not the placement
@@ -141,7 +144,18 @@ says so on screen.
 
 ## Not built yet
 
-Reporting. Delivery simulation. Editing a campaign after booking.
+A serving path (nothing booked here is asked for by any player yet), counting from real beacons, and
+a live inventory adapter. The gap analysis and the rescope are in `docs/LIVE-GAP-ANALYSIS.md`.
+
+## Design
+
+Since 28 Sep 2026 the console wears the Player Console's design system (the "Player Console" system in
+Claude Design): one dark band carrying the three rooms and who is signed in, page heads that own the
+room's primary act, a sticky editor header on detail pages, three inks on white, one accent for every act
+and selection, state as a dot and a word, the search pill and filter pills above the table card, and a
+three-frame dialog ladder (440 confirm · 620 sheet · 860 wide). The stylesheet is split the way the
+panel's is — `web/css/01-base.css` is the house, `02-screens.css` the screens; later rules win, so keep
+the order.
 
 ## Status — what each value means
 
@@ -218,7 +232,7 @@ Server side, one concern per file too: `server.js` (routes), `store.js` (shape +
 `inventory.js` / `formats.js` (what we sell), `availability.js` (the selling brain),
 `reporting.js` (facts + the report engine), `describe.js` (records into sentences) — and
 `mock/` holding every invented record, which is what gets deleted when a real backend arrives.
-`v2/test/` is the suite; `v2/TEST-CASES.md` is generated from it.
+`test/` is the suite; `TEST-CASES.md` is generated from it.
 
 The calendar rule: **every date range in the product goes through `rangeCalHtml(ctx)`** — booking
 flights, deal terms, per-creative windows, listing filters, report ranges. A context supplies where

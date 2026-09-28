@@ -1,6 +1,6 @@
 # Test cases
 
-Generated from `v2/test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
+Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
 62 cases across 6 journeys. 23 run over HTTP alone (about half a second for the lot); 39 drive the console in headless Chrome.
 
