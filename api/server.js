@@ -673,4 +673,4 @@ mockRoutes(app, { uploads: UPLOADS });
 loadScenario(process.env.SCENARIO || 'demo', { uploads: UPLOADS });
 
 const PORT = process.env.PORT || 4100;
-app.listen(PORT, () => console.log(`Deals Console → http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Campaign Console → http://localhost:${PORT}`));

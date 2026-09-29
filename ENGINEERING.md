@@ -1,4 +1,4 @@
-# Deals Console — engineering notes
+# Campaign Console — engineering notes
 
 Everything the code enforces, why it enforces it, and the edges that will bite if you move them.
 Read `README.md` first for the product model; this is the layer underneath.

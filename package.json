@@ -1,8 +1,8 @@
 {
-  "name": "deals-console",
+  "name": "campaign-console",
   "version": "1.0.0",
   "private": true,
-  "description": "Deals Console — direct deals on live streams: booking, availability, creatives, reporting (mock API on :4100 + console). Self-contained: run everything from this folder.",
+  "description": "Campaign Console — direct and indirect campaigns on live streams: booking, availability, creatives, reporting (mock API on :4100 + console). Self-contained: run everything from this folder.",
   "type": "module",
   "scripts": {
     "start": "node api/server.js",

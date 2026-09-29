@@ -1,12 +1,12 @@
-# Deals Console × live streams — gap analysis and rescope
+# Campaign Console × live streams — gap analysis and rescope
 
 **Date** 28 Sep 2026 · **For** product, ad ops and the player team · **Status** proposal, for review
-**Written against** Deals Console (this repo, 62 cases green after today's revive + restyle) · Player Console
+**Written against** Campaign Console (this repo, 62 cases green after today's revive + restyle) · Player Console
 (`panel/`, 220 cases, branch `Ui/UX_Changes`) · Slike analytics (Pulse, 28 Aug – 27 Sep 2026).
 
-The question this document answers: **what has to be true for a deal booked in the Deals Console to
+The question this document answers: **what has to be true for a deal booked in the Campaign Console to
 play in a real live stream and be counted honestly — and what of the console's present scope stands in
-the way.** It reads the Deals Console from the Player Console's side, because the Player Console is the
+the way.** It reads the Campaign Console from the Player Console's side, because the Player Console is the
 only thing that already reaches a real player.
 
 Every number below is counted. Where a number is a first read of an analytics feed, it says so.
@@ -15,7 +15,7 @@ Every number below is counted. Where a number is a first read of an analytics fe
 
 ## 1. Where the two consoles stand
 
-| | Deals Console (was "StreamAds v2 — direct") | Player Console (`panel/`) |
+| | Campaign Console (was "StreamAds v2 — direct") | Player Console (`panel/`) |
 |---|---|---|
 | Job | A direct partner buys impressions or exclusivity on our live inventory, with targeting; creatives are checked and hosted; delivery is reported | How a publisher's video player asks for ads: integrations (property × platform), ad setups (placements, breaks, ladders), templates; nothing serves until published |
 | Reaches a player? | **No.** Nothing it books is served anywhere. Delivery facts are simulated (deterministic, seeded) | **Yes, by contract.** `GET /panel/live/:apiKey` is the player's JSON; the wire boundary speaks the player's legacy keys |
@@ -79,7 +79,7 @@ Today there is no path. The shortest honest one runs through the Player Console'
 was built for exactly this and is fed by nobody:
 
 ```
-  Deals Console                          Player Console                     the player (Slike)
+  Campaign Console                          Player Console                     the player (Slike)
   ─────────────                          ──────────────                     ──────────────────
   deal → campaign → creative (ready)     ad setup · placement · pre-roll    GET /panel/live/:apiKey
         │                                     │                                    │
@@ -96,7 +96,7 @@ was built for exactly this and is fed by nobody:
 
 Five pieces, and the two consoles already own the two ends:
 
-1. **The Deals Console answers a request.** A campaign gets a URL. When the player asks it, the
+1. **The Campaign Console answers a request.** A campaign gets a URL. When the player asks it, the
    console decides — is this session inside the campaign's targeting (property, viewing bucket,
    daypart, day, country from the request), is the campaign live, is it under its goal, whose turn is
    it if two campaigns share the zone — and answers a VAST document naming the hosted creative and the
@@ -116,10 +116,10 @@ its shape. The gap is a serving path and a counting path, not a new product.
 
 ## 4. Pending scope, read from the Player Console's side
 
-"Pending" here means: what the Deals Console must gain (or shed) for §3 to be true on real traffic.
+"Pending" here means: what the Campaign Console must gain (or shed) for §3 to be true on real traffic.
 Severity: ● blocks the first rupee · ◐ blocks the promise the console already makes · ○ later.
 
-| # | Area | Deals Console today | What the seam needs | Sev. |
+| # | Area | Campaign Console today | What the seam needs | Sev. |
 |---|---|---|---|---|
 | P1 | **Serving** | No decision endpoint. Nothing it books is ever asked for | `GET /v2/serve/:campaignId` answering VAST (inline linear, one MediaFile, tracking URLs) or an empty VAST; deadline-bound (the player's `tagTimeoutMs`, 1.5 s by default) | ● |
 | P2 | **Counting** | Facts are seeded per campaign by a deterministic RNG | A beacon endpoint writing fact rows (impression at start, quartiles, complete) with the request's property/platform/country; the simulated source stays for the mock world and is never mixed in | ● |
@@ -141,7 +141,7 @@ Severity: ● blocks the first rupee · ◐ blocks the promise the console alrea
 These are not gaps to fill but places where the two products say different things, and one of them
 has to give.
 
-| # | The conflict | Deals Console says | Player Console says | Resolution |
+| # | The conflict | Campaign Console says | Player Console says | Resolution |
 |---|---|---|---|---|
 | C1 | **One deal per break vs sharing** | Two non-exclusive campaigns may always share a zone; the split follows the goals | A break carries **ONE** direct deal, uncapped, tried first | The direct rung points at the **console**, not at a campaign: one URL per surface × break, and the console decides which campaign answers. Sharing lives in P1/P7. The "one deal" rule holds on the wire and the console's rule holds in the answer |
 | C2 | **Screens are measured, never sold** vs **configuration is per platform** | Platform is a reporting dimension; there is no way to buy it | Every integration IS a property × platform; a line placed on the Android integration serves Android only | Keep the principle at booking: a campaign targets a property, and placement means *every* live surface of that property. The console shows placement coverage (P5) and refuses to call a campaign fully placed while a live surface of its property has no line |
@@ -149,21 +149,22 @@ has to give.
 | C4 | **Formats** | Five formats, four of them overlays | Video and display units only | Phase 1 sells **video film** only. Overlays stay bookable as drafts? No — a format the player cannot render must grey out with the reason (principle 5), not sit in the tiles as if it could air. Rescope: the format tiles show video film; the overlay formats return with a player renderer (P11) |
 | C5 | **Video creative rules** | Muted, ≤ 15 s, loops | An in-stream ad is a film with sound at a fixed length | P3. The overlay video rules are right for overlays and wrong for in-stream; they are format-specific checks already, so this is a new format's checks, not a change to the old ones |
 | C6 | **Status vocabulary** | `draft · live · no creative · paused · complete` | `Unpublished · On air · Off air · Changes not on air` | Different objects, different words — keep both. Add `no placement` (P5) beside `no creative` so a booked campaign that nobody placed does not read as delivering |
-| C7 | **Language** | Seller-facing, no engineering words | Ops-facing; the record notes it *"inverts the StreamAds language rule"* | Fine across two rooms. The one shared object must have one name in both: the Player Console calls it a **sold line**; the Deals Console calls it the campaign's **line**. "Tag", "VAST" and "CAN" never appear in the Deals Console |
-| C8 | **The word "direct"** | The product's name until today | The tier a break tries first | Renamed to **Deals Console** today so the word means one thing: the tier |
-| C9 | **Two shells** | Sidebar, teal accent, its own tokens | Header band, blue accent, the design system | Resolved today: the Deals Console wears the Player Console's grammar (band, tabs, tokens, controls, dialog ladder). Component code stays per repo; a shared `console-base.css` is a later extraction, not a coupling to do now |
+| C7 | **Language** | Seller-facing, no engineering words | Ops-facing; the record notes it *"inverts the StreamAds language rule"* | Fine across two rooms. The one shared object must have one name in both: the Player Console calls it a **sold line**; the Campaign Console calls it the campaign's **line**. "Tag", "VAST" and "CAN" never appear in the Campaign Console |
+| C8 | **The word "direct"** | The product's name until 28 Sep | The tier a break tries first | Renamed **Campaign Console** (29 Sep) so "direct" means one thing, the tier, and so the name still holds when indirect campaigns arrive (C11) |
+| C11 | **Indirect ads** (29 Sep, user call) | This console will hold indirect campaigns as well as direct deals | Ad setups already own every indirect wire: GAM units, the waterfall, header bidding, templates | Split by job, not by demand type. This console holds the commercial record of an indirect campaign: programmatic deal, partner, deal ID, floor, flight, and what it delivered and earned. The Player Console keeps where and in what order it is asked. Neither edits the other's half, and nothing indirect grows a second ladder here |
+| C9 | **Two shells** | Sidebar, teal accent, its own tokens | Header band, blue accent, the design system | Resolved today: the Campaign Console wears the Player Console's grammar (band, tabs, tokens, controls, dialog ladder). Component code stays per repo; a shared `console-base.css` is a later extraction, not a coupling to do now |
 | C10 | **Counted vs configured numbers** | Every number counted or arithmetic | Every number counted or arithmetic | No conflict — the one principle both keep. It is why the seam must count beacons rather than trust "placed" |
 
 ## 6. Rescope — three phases, the first one small
 
 **Phase 0 — done today.** Revived (server, 62 cases green), restyled to the Player Console's design
-system, renamed Deals Console, in its own git repository.
+system, renamed Campaign Console, in its own git repository.
 
 **Phase 1 — the first rupee on live: video pre-roll, direct deals, counted.**
-Deals Console: P1 serving · P2 counting · P3 in-stream video film · P4 inventory adapter · P5 placement
+Campaign Console: P1 serving · P2 counting · P3 in-stream video film · P4 inventory adapter · P5 placement
 status · P6 counted capacity · P7 turn-taking at request time · P8 session frequency. Formats other than
 video film grey out with their reason (C4). Player Console: `deals` as an ad provider word; a CAN unit
-that points at the Deals Console wears `Sold · <deal>` and refuses reorder/delete by name (Q7, August).
+that points at the Campaign Console wears `Sold · <deal>` and refuses reorder/delete by name (Q7, August).
 Player: no change. Out of phase 1: overlays, mid-roll, FAST carrier share, CTV, auth, persistence
 (the last two are shared with the Player Console and land once for both).
 
@@ -178,7 +179,10 @@ carrier share. Nothing in phase 1 has to be undone for it: the decision endpoint
 pre-roll answers a pod when a stitcher asks.
 
 **Unchanged:** no identity or demographic targeting; screens measured, never sold; page display out;
-no programmatic; counted or arithmetic, never invented.
+counted or arithmetic, never invented.
+
+**Widened 29 Sep:** indirect campaigns are now in scope for this console (the 3 Aug cut was direct
+only). They are not in phase 1; where they stop and the Player Console starts is C11.
 
 ## 7. Decisions needed
 
@@ -195,12 +199,16 @@ no programmatic; counted or arithmetic, never invented.
 5. **Who owns the beacon pipeline** — the console's own endpoint, or Slike's existing ad-funnel
    collection with the campaign id carried on the request. (Either counts; one has to be named.)
 6. **One front door for both consoles**, the Player Console's, with roles (sales · ad ops · product).
-7. **The name.** "Deals Console" beside "Player Console". Change it in `package.json`, the band and the
-   README title if another word is wanted; nothing on the wire carries it.
+7. **The name — settled 29 Sep: Campaign Console.** A campaign is what a seller makes here whether the
+   demand is direct or indirect, and the Player Console already calls its direct tier "special
+   campaigns". "Demand Console" was considered and dropped: the Player Console already uses "demand" for
+   an ad setup. Nothing on the wire carries the name.
+8. **Where indirect lives** (C11). Recommended: the commercial record here, the wiring in the Player
+   Console. Indirect is not in phase 1; the decision is needed before its data model is drawn.
 
 ## 8. Rules that do not move
 
-Carried unchanged from the Deals Console's principles, and now read against real traffic:
+Carried unchanged from the Campaign Console's principles, and now read against real traffic:
 
 - **Counted or arithmetic, never invented.** A placed line is not delivery; a beacon is.
 - **Exclusivity owns the whole zone** — within what we control, and the copy says what that is.
@@ -209,7 +217,7 @@ Carried unchanged from the Deals Console's principles, and now read against real
 - **Screens are measured, never sold.** Placement coverage is the console's job, not a targeting knob.
 - **Seller-facing language.** The seam's vocabulary on this side is *line · placed · on air on N
   surfaces · counted*; never tag, VAST, rung or CAN.
-- **One control per concept.** The Player Console keeps its rooms; the Deals Console keeps its
+- **One control per concept.** The Player Console keeps its rooms; the Campaign Console keeps its
   booking. Neither grows a copy of the other.
 
 ## Appendix — what changed today (28 Sep 2026)
@@ -220,6 +228,7 @@ Carried unchanged from the Deals Console's principles, and now read against real
   panel's tokens (blue accent, three inks, state pairs); dot-and-word status; search pill + filter
   pills above the table card; 620 / 860 sheet frames and the 440 confirm; the receipt toast. The
   stylesheet is split like the panel's: `web/css/01-base.css` (the house) then `02-screens.css`.
-- **Renamed** to Deals Console: package, band, docs. The HTTP prefix `/v2/…` stays as the wire until
+- **Renamed** to Deals Console on 28 Sep, then **Campaign Console** on 29 Sep (C8, C11): package, band,
+  mark, docs. The HTTP prefix `/v2/…` stays as the wire until
   a real backend replaces the mock — renaming a prefix buys nothing a seller can see.
-- **Its own repository.** `git` history preserved; remote to be created as `deals-console`.
+- **Its own repository.** `git` history preserved; remote to be created as `campaign-console`.

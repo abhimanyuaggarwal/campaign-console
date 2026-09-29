@@ -1,5 +1,5 @@
 /* ═════ 01-base.css — the house: tokens, the header band, and every control a screen is made of.
-   The Deals Console wears the Player Console's grammar (design system "Player Console", 24 Sep;
+   The Campaign Console wears the Player Console's grammar (design system "Player Console", 24 Sep;
    restyled 28 Sep): one dark band, three inks on white, one accent for every act and selection,
    state colours in pairs, hairlines not boxes, dialogs on a three-frame ladder (440 · 620 · 860).
    02-screens.css holds the screens and loads after this file — later rules win, so KEEP THE ORDER. ═════ */

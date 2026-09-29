@@ -1,4 +1,4 @@
-# Deals Console — API
+# Campaign Console — API
 
 Mock in-memory Express server (`api/server.js`, port 4100). Every invented record lives behind
 `api/mock/` — fixtures, named scenarios, and the artwork drawn for seeded creatives; the sample

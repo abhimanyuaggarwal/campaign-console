@@ -1,9 +1,10 @@
-# Deals Console
+# Campaign Console
 
-The direct-deals side of the ad platform, built fresh for one job: a direct partner buying impressions
-on our live properties, with targeting. Its sibling is the **Player Console** (`../panel/`), which is how
+The campaigns side of the ad platform: direct deals today, indirect campaigns next. It was built fresh
+for one job first: a direct partner buying impressions on our live properties, with targeting. Its sibling is the **Player Console** (`../panel/`), which is how
 the player asks for ads — and the room through which a deal booked here will reach a viewer
-(see `docs/LIVE-GAP-ANALYSIS.md`). Until 28 Sep 2026 this was "StreamAds v2 — direct".
+(see `docs/LIVE-GAP-ANALYSIS.md`). Until 28 Sep 2026 this was "StreamAds v2 — direct", and for a day "Deals Console"; the name changed
+again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
     npm test              →  62 automated cases (npm run test:api for the fast lane)
