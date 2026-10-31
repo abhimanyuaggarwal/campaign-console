@@ -3,6 +3,9 @@
 **Date** 28 Sep 2026 · **For** product, ad ops and the player team · **Status** proposal, for review
 **Written against** Campaign Console (this repo, 62 cases green after today's revive + restyle) · Player Console
 (`panel/`, 220 cases, branch `Ui/UX_Changes`) · Slike analytics (Pulse, 28 Aug – 27 Sep 2026).
+**Superseded in phase order (27 Oct 2026)** by `OVERLAYS-ON-LIVE-GAP-ANALYSIS.md`: the initial use case
+is L-bands and tickers on live streams, so overlays are phase 1 and video pre-roll phase 2. §1–§5 and
+§8 below still stand; §6–§7 read through the newer document.
 
 The question this document answers: **what has to be true for a deal booked in the Campaign Console to
 play in a real live stream and be counted honestly — and what of the console's present scope stands in
