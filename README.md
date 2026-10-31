@@ -146,7 +146,10 @@ says so on screen.
 ## Not built yet
 
 A serving path (nothing booked here is asked for by any player yet), counting from real beacons, and
-a live inventory adapter. The gap analysis and the rescope are in `docs/LIVE-GAP-ANALYSIS.md`.
+a live inventory adapter. The gap analysis and the rescope are in `docs/LIVE-GAP-ANALYSIS.md`. The
+initial use case is **L-bands and tickers on live streams**, landing in the Player Console's Special
+slot: the overlay-first re-cut is `docs/OVERLAYS-ON-LIVE-GAP-ANALYSIS.md` (27 Oct 2026), and the
+design-system conformance audit against the Player Console is `docs/DESIGN-SYSTEM-AUDIT.md`.
 
 ## Design
 
@@ -156,7 +159,11 @@ room's primary act, a sticky editor header on detail pages, three inks on white,
 and selection, state as a dot and a word, the search pill and filter pills above the table card, and a
 three-frame dialog ladder (440 confirm · 620 sheet · 860 wide). The stylesheet is split the way the
 panel's is — `web/css/01-base.css` is the house, `02-screens.css` the screens; later rules win, so keep
-the order.
+the order. The control layer was brought to the panel's on 31 Oct 2026 (`docs/DESIGN-SYSTEM-AUDIT.md` §4): the
+same select (no boxes outside a checklist, ring while open, menu the trigger's width), one segmented
+control, tracked uppercase table heads, 36 px fields, `.btn` = the accent act and `.btn.ghost` the outline,
+the pager past ten rows, settings as label-and-control rows — and a campaign is a page under its deal,
+not a drawer.
 
 ## Status — what each value means
 
@@ -224,7 +231,7 @@ handful of consts read at load time.
 | `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
 | `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |
 | `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review |
-| `js/views-deals.js` | Deals listing, deal page, campaign drawer, deal peek |
+| `js/views-deals.js` | Deals listing, deal page, campaign page (`go('campaign')`), deal peek (a sheet) |
 | `js/views-creatives.js` | Creatives listing + the creative sheet |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |

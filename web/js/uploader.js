@@ -154,7 +154,7 @@ function uploaderHtml(u) {
     <span class="grow"></span>
     <span class="ctx">${canSave ? 'Saved to the library — then you can place it on a campaign'
       : 'Choose the advertiser to save it'}</span>
-    <button class="btn primary" id="save-${u.id}" onclick="upSave('${u.id}')"
+    <button class="btn" id="save-${u.id}" onclick="upSave('${u.id}')"
       ${u.busy || !canSave ? 'disabled' : ''}>${u.busy ? 'Saving…' : 'Save creative'}</button>
   </div>` : ''}`;
 }
@@ -205,8 +205,8 @@ function upRender(u) {
   const foot = $('up-foot');
   if (foot && u.minimal) {
     const ready = u.checks && u.checks.every(c => c.ok);
-    foot.innerHTML = `<button class="btn" onclick="upCancel('${u.id}')">Cancel</button>
-      <button class="btn primary" onclick="upSave('${u.id}')" ${u.busy || !ready ? 'disabled' : ''}>
+    foot.innerHTML = `<button class="btn ghost" onclick="upCancel('${u.id}')">Cancel</button>
+      <button class="btn" onclick="upSave('${u.id}')" ${u.busy || !ready ? 'disabled' : ''}>
         ${u.busy ? 'Saving…' : 'Add to campaign'}</button>`;
   }
 }

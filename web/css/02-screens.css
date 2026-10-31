@@ -37,20 +37,25 @@
 .grouplabel { font-size:var(--t-xs); font-weight:650; letter-spacing:.05em; text-transform:uppercase;
   color:var(--faint); margin-bottom:6px; }
 
-/* ---------- dropdown picker ---------- */
+/* ---------- dropdown picker — the Player Console's select: the trigger takes the accent ring while open,
+   the menu is the trigger's own width (320 only when it carries a search), the chosen option is accent +
+   bold, and a box appears only in a checklist ---------- */
 .picker { position:relative; display:inline-block; }
-.pickbtn { display:inline-flex; align-items:center; gap:9px; min-width:230px; max-width:100%;
-  border:1px solid var(--line); background:var(--panel); border-radius:7px; padding:8px 11px;
-  font-size:var(--t-sm); font-weight:600; cursor:pointer; text-align:left; }
-.pickbtn:hover { border-color:var(--faint); }
+.pickbtn { display:inline-flex; align-items:center; gap:9px; min-width:210px; max-width:100%;
+  border:1px solid var(--line); background:var(--panel); border-radius:9px; padding:8px 12px;
+  font-size:13px; font-weight:600; color:var(--ink); cursor:pointer; text-align:left;
+  transition:border-color .12s, box-shadow .12s; }
+.pickbtn:hover { border-color:#d4d9e3; }
+.picker.open .pickbtn { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
 .pickbtn .lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pickbtn .cv { font-size:var(--t-xs); font-weight:700; color:var(--accent); background:var(--accent-soft);
   border-radius:20px; padding:1px 7px; flex:0 0 auto; }
-.pickbtn .ch { color:var(--muted); font-size:10px; flex:0 0 auto; }
-.pickpanel { display:none; position:fixed; z-index:60; width:320px; max-width:92vw;
-  background:var(--panel); border:1px solid var(--line); border-radius:12px;
-  box-shadow:0 16px 44px rgba(16,24,40,.18), 0 2px 8px rgba(16,24,40,.06); overflow:hidden;
+.pickbtn .ch { color:var(--ink-faint); font-size:10px; flex:0 0 auto; }
+.pickpanel { display:none; position:fixed; z-index:60; min-width:180px; max-width:92vw;
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  box-shadow:var(--shadow-2); overflow:hidden;
   flex-direction:column; max-height:min(360px, 70vh); }
+.pickpanel:has(.phead) { width:320px; }
 .picker.open .pickpanel { display:flex; }
 
 .pickpanel .phead { padding:8px; border-bottom:1px solid var(--line2); flex:0 0 auto; }
@@ -60,14 +65,19 @@
 .pnone { padding:16px 10px; text-align:center; font-size:var(--t-sm); color:var(--muted); }
 .pickpanel .plist { flex:1 1 auto; min-height:0; overflow-y:auto; padding:5px; }
 .pickpanel .pfoot { border-top:1px solid var(--line2); padding:8px 12px; display:flex; gap:10px; align-items:center; flex:0 0 auto; }
-.opt { display:flex; align-items:center; gap:9px; width:100%; border:0; background:none; cursor:pointer;
-  padding:7px 8px; border-radius:6px; text-align:left; font-size:var(--t-sm); }
-.opt:hover { background:var(--line2); }
+.opt { display:flex; align-items:center; gap:12px; width:100%; border:0; background:none; cursor:pointer;
+  padding:8px 10px; border-radius:7px; text-align:left; font-size:13px; font-weight:500; color:var(--ink); }
+.opt:hover { background:var(--accent-soft); }
+.opt.on { font-weight:700; color:var(--accent); }
+/* the box belongs to a checklist only — a picker where several may be ticked (properties, streams) */
 .opt .bx { width:15px; height:15px; border-radius:4px; border:1.5px solid var(--line); flex:0 0 auto;
   display:grid; place-items:center; font-size:9px; font-weight:800; color:transparent; }
 .opt.on .bx { background:var(--accent); border-color:var(--accent); color:#fff; }
-.opt .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550; }
-.opt .kd { font-size:var(--t-xs); color:var(--faint); }
+.opt:has(.bx).on { color:var(--ink); font-weight:600; }
+.opt .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* a tail is a fact about the option, not a second label: quiet, right-aligned */
+.opt .kd { flex:0 1 auto; max-width:56%; font-size:11.5px; font-weight:500; color:var(--ink-faint);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .opt .mk { width:22px; height:22px; border-radius:5px; display:grid; place-items:center; flex:0 0 auto;
   font-size:9px; font-weight:800; color:#fff; }
 .optgroup { display:flex; align-items:center; gap:8px; padding:8px 8px 5px; }
@@ -241,26 +251,7 @@
 .rawfile img { max-width:100%; display:block; margin:0 auto; }
 .stagebar { padding-top:8px; font-size:var(--t-xs); color:var(--muted); }
 
-/* ---------- right-hand sheet ---------- */
-.drawerwrap { position:fixed; inset:0; z-index:50; }
-.drawerscrim { position:absolute; inset:0; background:rgba(16,20,26,.3); animation:scrimin .16s ease-out; }
-@keyframes scrimin { from { opacity:0; } to { opacity:1; } }
-.drawer { position:absolute; right:0; top:0; bottom:0; width:min(560px,94vw); background:var(--panel);
-  border-left:1px solid var(--line); box-shadow:-10px 0 34px rgba(16,24,40,.14);
-  display:flex; flex-direction:column; animation:slidein .16s ease-out; }
-@keyframes slidein { from { transform:translateX(16px); opacity:.6; } to { transform:none; opacity:1; } }
-@media (prefers-reduced-motion:reduce) { .drawer { animation:none; } }
-.dhead { padding:18px 22px 14px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:12px; }
-.dhead .top { display:flex; align-items:flex-start; gap:10px; }
-/* the action cluster rides the title's first line, whatever the sub does below it */
-.dhead .top > .pill, .dhead .top > .btn.sm { align-self:flex-start; margin-top:2px; flex:0 0 auto; }
-.dhead .top > .dx { margin-top:1px; }
-.dhead h2 { font-size:18px; font-weight:700; letter-spacing:-.01em; line-height:1.25; flex:1; min-width:0; }
-.dhead .sub { font-size:var(--t-xs); color:var(--muted); margin-top:4px; }
-.dx { background:none; border:0; cursor:pointer; color:var(--muted); font-size:16px; padding:2px 4px;
-  border-radius:6px; flex:0 0 auto; }
-.dx:hover { background:var(--line2); color:var(--ink); }
-.dbody { flex:1; overflow-y:auto; padding:4px 22px 26px; }
+/* ---------- a section inside a sheet (the deal peek) ---------- */
 .dsec { padding:16px 0; border-bottom:1px solid var(--line2); display:flex; flex-direction:column; gap:10px; }
 .dsec:last-child { border-bottom:0; }
 .dsec > h3 { font-size:var(--t-xs); font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
@@ -703,14 +694,8 @@
 .pchip em { font-style:normal; color:var(--muted); font-size:10px; }
 .pchip:hover { border-color:var(--red); } .pchip:hover em { color:var(--red); }
 
-/* when-in-the-day: one joined segmented control, hours only where they matter */
+/* when-in-the-day: the one segmented control (01-base), hours only on the chosen tab */
 .vrow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.dpseg { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
-.dpseg button { border:0; background:none; cursor:pointer; padding:6px 12px; font-size:var(--t-xs);
-  font-weight:600; color:var(--muted); white-space:nowrap; }
-.dpseg button + button { border-left:1px solid var(--line); }
-.dpseg button.on { background:var(--accent-soft); color:var(--accent); }
-.dpseg button i { font-style:normal; font-weight:500; opacity:.75; margin-left:5px; font-size:10px; }
 
 /* a feed list you can hunt in: search past 8, scroll past a screenful */
 .feeds { display:flex; flex-direction:column; gap:8px; }
@@ -738,13 +723,6 @@
 .vacc.on .vstate { color:var(--accent); font-weight:600; }
 .vbody { padding:2px 16px 14px 48px; display:flex; flex-direction:column; gap:11px;
   border-top:1px dashed var(--line2); margin-top:-1px; padding-top:12px; }
-.vseg { display:inline-flex; gap:0; border:1px solid var(--line); border-radius:9px; overflow:hidden;
-  align-self:flex-start; }
-.vseg button { border:0; background:none; cursor:pointer; padding:6px 14px; font-size:var(--t-xs);
-  font-weight:600; color:var(--muted); }
-.vseg button + button { border-left:1px solid var(--line); }
-.vseg button.on { background:var(--accent-soft); color:var(--accent); }
-.vseg button i { font-style:normal; font-weight:500; opacity:.7; margin-left:4px; }
 .vday { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .vdl { font-size:var(--t-xs); font-weight:600; color:var(--muted); white-space:nowrap; }
 .oc.more { border:1px dashed var(--line); background:none; color:var(--accent); cursor:pointer; }
@@ -780,7 +758,6 @@
   text-transform:lowercase; }
 .numwords.bad { color:var(--red); }
 /* one line that opens the paperwork — booking never waits on it */
-.segrow .seg { white-space:nowrap; }
 .morelink { align-self:flex-start; border:0; background:none; cursor:pointer; padding:4px 0;
   font-size:var(--t-xs); font-weight:650; color:var(--accent); }
 .morelink:hover { text-decoration:underline; }
@@ -929,11 +906,6 @@
 
 
 .cvrline { display:flex; flex-direction:column; gap:6px; }
-.segrow { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; align-self:flex-start; }
-.seg { background:var(--panel); border:0; border-right:1px solid var(--line); padding:8px 15px;
-  font-size:var(--t-sm); font-weight:550; color:var(--ink2); cursor:pointer; }
-.seg:last-child { border-right:0; }
-.seg.on { background:var(--accent); color:#fff; font-weight:650; }
 
 /* the hero preview in the rail */
 .herobox { border:1px solid var(--line); border-radius:var(--r); background:var(--panel-2);
@@ -948,28 +920,20 @@
 .builder.b3 .sharing { gap:4px; }
 .builder.b3 .shrow { padding:2px 0; }
 
-/* ---------- rhythm as a sentence ---------- */
-.rsentence { font-size:15px; line-height:2; color:var(--ink2); margin:0; max-width:52ch; }
-/* inline value tokens: the picker button, dressed as a pill inside the sentence */
-.rsentence .picker, .mini .picker { display:inline-block; }
-.mini .pickbtn { padding:5px 11px; }
-.rsentence .pickbtn, .mini .pickbtn {
-  display:inline-flex; min-width:0; width:auto; gap:5px; padding:3px 10px; border-radius:20px;
-  border:1.5px solid transparent; background:var(--accent-soft); color:var(--accent);
-  font-weight:650; font-size:14px; vertical-align:baseline; }
-.rsentence .pickbtn .lbl, .mini .pickbtn .lbl { flex:0 0 auto; overflow:visible; }
-.rsentence .pickbtn:hover, .mini .pickbtn:hover { border-color:var(--accent); }
-.rsentence .pickbtn .cv, .mini .pickbtn .cv { display:none; }
-.rsentence .pickbtn .ch, .mini .pickbtn .ch { opacity:.55; font-size:9px; }
-
-.setline { font-size:var(--t-sm); color:var(--ink2); margin:2px 0 0; }
-.setline span { color:var(--muted); }
-
-.finetune { margin-top:4px; }
-.minirow { display:flex; flex-wrap:wrap; gap:14px 22px; margin-top:10px; }
-.mini { display:flex; flex-direction:column; gap:5px; }
-.mini > label { font-size:var(--t-xs); color:var(--muted); }
-.mini .chips { gap:5px; }
+/* ---------- how often it shows — a setting is a ROW: its label, then its control; the derived line
+   sits under the rows as their consequence (the Player Console's Delivery-settings grammar, 31 Oct) ---------- */
+.rules { display:flex; flex-direction:column; }
+.rule { display:grid; grid-template-columns:176px minmax(0,1fr); align-items:center; gap:14px;
+  min-height:40px; padding:4px 0; }
+.rule + .rule { border-top:1px solid var(--line-soft); }
+.rule > label { font-size:13px; font-weight:500; color:var(--ink-soft); }
+.rule .rctl { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+.rule .rctl .pickbtn { min-width:0; width:auto; padding:6px 10px; font-size:12.5px; }
+.rule .rctl.fact { font-size:13px; color:var(--ink); font-weight:550; }
+.rule .rctl.fact span { color:var(--ink-faint); font-weight:400; }
+.rnote { font-size:12.5px; color:var(--ink-faint); padding:8px 0 2px; }
+.finetune { margin-top:6px; }
+.finetune .rules { margin-top:6px; border-top:1px solid var(--line-soft); }
 
 /* the compact campaign summary beneath the preview */
 .herodl { margin:0; padding:9px 12px 11px; border-top:1px solid var(--line);
@@ -1083,48 +1047,27 @@
 .uprowline .btn { margin-bottom:1px; }
 
 /* ---------- the campaign drawer: the creative first, then the numbers ---------- */
-.dhero { background:var(--panel-2); border-bottom:1px solid var(--line); display:flex;
-  flex-direction:column; position:relative; }
-.dhero .dx.dark { position:absolute; right:10px; top:10px; z-index:5; color:var(--muted); }
-.dhero .dx.dark:hover { background:var(--line2); color:var(--ink); }
-.dstage { padding:18px 18px 0; }
+/* ---------- THE CAMPAIGN PAGE — what airs on the left, how it is going on the right ----------
+   A drawer until 31 Oct 2026; the Player Console has no drawer anywhere — a thing with acts and a
+   history is a page under the sticky head. */
+.cpage { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,4fr); gap:16px; align-items:start; }
+.cpage .card { padding:16px 18px 18px; display:flex; flex-direction:column; gap:12px; margin:0; }
+.cside { display:flex; flex-direction:column; gap:16px; }
 .dstage .stage { border-radius:7px; box-shadow:0 4px 18px rgba(16,24,40,.18); }
 .dnone { padding:36px 0 22px; text-align:center; color:var(--muted); font-size:var(--t-sm); }
-.dthumbs { display:flex; gap:6px; padding:10px 18px 0; }
+.dthumbs { display:flex; gap:6px; }
 .dth { width:26px; height:6px; border-radius:3px; border:0; cursor:pointer;
   background:var(--line); transition:background .15s ease; }
 .dth.on { background:var(--accent); }
-.dbar { display:flex; align-items:center; gap:12px; padding:12px 18px 16px; }
-.dwho { min-width:0; flex:1; display:flex; flex-direction:column; gap:1px; }
-.dwho b { color:#fff; font-size:15px; font-weight:650; }
-.dwho span { color:rgba(255,255,255,.55); font-size:var(--t-xs); }
 #delivBox { display:flex; flex-direction:column; gap:8px; }
-.dstats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.dstats > div { background:var(--panel-2); border:1px solid var(--line); border-radius:7px;
-  padding:8px 10px; display:flex; flex-direction:column; gap:1px; }
-.dstats b { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ink); }
-.dstats span { font-size:10.5px; color:var(--muted); }
+/* the terms: micro-label and value, in two aligned columns */
+.downs { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:7px 18px; align-items:baseline; margin-top:4px; }
+.downs .dk { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
+.downs .dv { font-size:var(--t-sm); font-weight:550; color:var(--ink2); line-height:1.45; }
+/* a sheet's title may carry its one-line sub (the deal peek) */
+.sh h2 .sub { font-size:12px; font-weight:400; color:var(--ink-faint); margin-top:3px; }
+@media (max-width:900px) { .cpage { grid-template-columns:1fr; } }
 
-/* the hero: what it is on the left, what it looks like on the right */
-.dhero.split { display:grid; grid-template-columns:2fr 3fr; gap:0; align-items:start; }
-.dinfo { display:flex; flex-direction:column; gap:4px; padding:20px 4px 20px 20px; min-width:0; }
-.dinfo > b { color:var(--ink); font-size:15px; font-weight:650; line-height:1.3; padding-right:20px; }
-.dmeta { color:var(--muted); font-size:var(--t-xs); }
-.dpill { margin-top:6px; }
-/* the terms, folded into the 40: tiny label over value, no grid furniture */
-.downs { margin-top:10px; display:flex; flex-direction:column; gap:7px; }
-.downs .dk { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-  color:var(--faint); }
-.downs .dv { font-size:var(--t-xs); font-weight:550; color:var(--ink2); line-height:1.45;
-  margin:-5px 0 0; }
-.dright { padding:18px 18px 14px 12px; }
-.dstage { padding:0; }
-.dthumbs { padding:9px 0 0; }
-
-.rsentence .rq { color:var(--muted); font-weight:400; font-size:var(--t-sm); white-space:nowrap; }
-.mini > label { letter-spacing:0; text-transform:none; font-size:var(--t-xs); font-weight:600;
-  color:var(--ink2); }
-.minirow { gap:12px 26px; }
 
 /* ---------- the tuning ribbon: settings you play, on the player ---------- */
 .herohd { display:flex; align-items:baseline; }

@@ -63,8 +63,8 @@ function newAgreement() {
       </div>
       <div class="err" id="agErr" style="color:var(--red);font-size:var(--t-xs)"></div>
     </div>
-    <div class="sf"><button class="btn" onclick="closeSheet()">Cancel</button>
-      <button class="btn primary" onclick="saveAgreement()">Create deal</button></div>`);
+    <div class="sf"><button class="btn ghost" onclick="closeSheet()">Cancel</button>
+      <button class="btn" onclick="saveAgreement()">Create deal</button></div>`);
 }
 
 function agAdvChanged() {

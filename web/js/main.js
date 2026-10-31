@@ -13,7 +13,7 @@ function go(view, params = {}) {
   }
   S.view = view; S.params = params;
   // the room tab stays lit through its own pages: a deal and the builder are Deals, the uploader is Creatives
-  const room = { agreement: 'agreements', build: 'agreements', upload: 'creatives' }[view] || view;
+  const room = { agreement: 'agreements', campaign: 'agreements', build: 'agreements', upload: 'creatives' }[view] || view;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === room));
   render();
 }
@@ -65,8 +65,8 @@ function render() {
   const m = $('main');
   if (m) { m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }
   document.body.classList.toggle('has-actbar', S.view === 'build' || S.view === 'upload');
-  const views = { agreements: viewAgreements, agreement: viewAgreement, creatives: viewCreatives,
-    build: viewBuild, upload: renderUpload, reporting: viewReporting };
+  const views = { agreements: viewAgreements, agreement: viewAgreement, campaign: viewCampaign,
+    creatives: viewCreatives, build: viewBuild, upload: renderUpload, reporting: viewReporting };
   (views[S.view] || viewAgreements)();
 }
 

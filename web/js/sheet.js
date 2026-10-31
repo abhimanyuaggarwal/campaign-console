@@ -34,12 +34,12 @@ function ask({ title, body, confirm = 'Continue', cancel = 'Cancel', danger = fa
       <h3>${esc(title)}</h3>
       ${body ? `<p>${body}</p>` : ''}
       <div class="askways">
-        <button class="btn" onclick="askDone(false)">${esc(cancel)}</button>
-        <button class="btn ${danger ? 'danger solid' : 'primary'}" onclick="askDone(true)">${esc(confirm)}</button>
+        <button class="btn ghost" onclick="askDone(false)">${esc(cancel)}</button>
+        <button class="btn ${danger ? 'danger solid' : ''}" onclick="askDone(true)">${esc(confirm)}</button>
       </div></div>`;
     el.hidden = false;
     el.onmousedown = e => { if (e.target === el) askDone(false); };
-    el.querySelector('.btn.primary, .btn.solid')?.focus();
+    el.querySelector('.btn:not(.ghost)')?.focus();
   });
 }
 
@@ -66,8 +66,8 @@ function askName({ title, label, value = '', confirm = 'Save' }) {
       <input id="askInput" value="${esc(value)}" autocomplete="off"
         onkeydown="if(event.key==='Enter'){event.preventDefault();askDone(document.getElementById('askInput').value.trim()||null)}">
       <div class="askways">
-        <button class="btn" onclick="askDone(null)">Cancel</button>
-        <button class="btn primary" onclick="askDone(document.getElementById('askInput').value.trim()||null)">${esc(confirm)}</button>
+        <button class="btn ghost" onclick="askDone(null)">Cancel</button>
+        <button class="btn" onclick="askDone(document.getElementById('askInput').value.trim()||null)">${esc(confirm)}</button>
       </div></div>`;
     el.hidden = false;
     el.onmousedown = e => { if (e.target === el) askDone(null); };

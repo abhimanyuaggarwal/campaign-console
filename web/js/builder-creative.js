@@ -194,9 +194,10 @@ const dialLabel = (d, v) => d.kind === 'choice' ? (d.labels?.[v] || v)
 
 /* Every dial the format offers, grouped, with the ones asked for every time in front and the rest a
    click away. Nothing is dropped to make room — a client who wants it can have it. */
-/* The rhythm as a sentence, not a settings grid. The two values that matter read inline and edit in
-   a popover; placement is one quiet line (usually locked to the feed); the rare dials sit behind a
-   single "Fine-tune", never a "More" per group. */
+/* Each setting is a ROW — its name, then its control — the way the Player Console lays out a break's
+   delivery settings. The two values that matter lead; placement follows (usually locked to the feed);
+   the derived line sits under the rows as their consequence; the rare dials sit behind a single
+   "Fine-tune", never a "More" per group. */
 
 function rhythmHtml() {
   const e = B.exposure, spec = (S.exposure || {})[B.format];
@@ -205,9 +206,14 @@ function rhythmHtml() {
   const mine = (S.dials || []).filter(d => (!d.only || d.only.includes(B.format)) && spec[d.id]);
   const byId = id => mine.find(d => d.id === id);
 
-  const tok = d => {
-    if (!d) return '';
+  /* a short choice is the segmented control; anything longer is a picker, with the door left open
+     for a number nobody thought to suggest */
+  const ctl = d => {
     const sp = spec[d.id];
+    if (d.kind === 'choice' && sp.options.length <= 3) {
+      return `<div class="seg small">${sp.options.map(v => `<button class="${e[d.id] === v ? 'on' : ''}"
+          onclick="setDial('${d.id}','${v}')">${esc(dialLabel(d, v))}</button>`).join('')}</div>`;
+    }
     return pickerHtml(`pk-${d.id}`, dialLabel(d, e[d.id]), 0, null,
       sp.options.map(v => `<button class="opt${e[d.id] === v ? ' on' : ''}"
         onclick="setDial('${d.id}',${typeof v === 'string' ? `'${v}'` : v})">
@@ -217,22 +223,12 @@ function rhythmHtml() {
         <input type="number" id="cu-${d.id}" min="${sp.min}" max="${sp.max}" value="${e[d.id]}"
           onkeydown="if(event.key===\'Enter\'){event.preventDefault();setDial(\'${d.id}\',this.value)}">
         <span class="u">${esc(d.unit || '')}</span>
-        <button class="btn sm" onclick="setDial('${d.id}',$('cu-${d.id}').value)">Set</button></div>`);
+        <button class="btn ghost small" onclick="setDial('${d.id}',$('cu-${d.id}').value)">Set</button></div>`);
   };
-  const mini = d => {
-    if (!d) return '';
-    const sp = spec[d.id];
-    const body = d.kind === 'choice' && sp.options.length <= 3
-      ? `<div class="chips">${sp.options.map(v => `<button class="chip ${e[d.id] === v ? 'on' : ''}"
-          onclick="setDial('${d.id}','${v}')">${esc(dialLabel(d, v))}</button>`).join('')}</div>`
-      : tok(d);
-    return `<div class="mini"><label>${esc(d.name)}</label>${body}</div>`;
-  };
+  const row = d => d ? `<div class="rule"><label>${esc(d.name)}</label><div class="rctl">${ctl(d)}</div></div>` : '';
 
-  const motion = byId('motion');
   const times = e.gap_s ? Math.floor(30 * 60 / e.gap_s) : 0;
-  const lead = `<div class="rsentence">On screen for ${tok(byId('hold_s'))}, back every ${tok(byId('gap_s'))}${motion ? `, ${tok(motion)}` : ''}
-    <span class="rq">— a half-hour viewer meets it ${times === 1 ? 'once' : `${times} times`}</span></div>`;
+  const lead = [byId('hold_s'), byId('gap_s'), byId('motion')].map(row).join('');
 
   const settled = B.avail?.geometry;
   const whereD = mine.filter(d => d.group === 'where');
@@ -246,9 +242,10 @@ function rhythmHtml() {
     return `Sits along the ${edge}`;
   };
   if (whereD.length && settled) {
-    place = `<p class="setline">${esc(placeWords(settled.values))} <span>\u00b7 set by ${esc(settled.locked_by.advertiser)} for this feed</span></p>`;
+    place = `<div class="rule"><label>Where it sits</label><div class="rctl fact">${esc(placeWords(settled.values))}
+      <span>\u00b7 set by ${esc(settled.locked_by.advertiser)} for this feed</span></div></div>`;
   } else if (whereD.length) {
-    place = `<div class="minirow">${whereD.map(mini).join('')}</div>`;
+    place = whereD.map(row).join('');
   }
 
   const rest = mine.filter(d => d.advanced);
@@ -256,10 +253,11 @@ function rhythmHtml() {
   const changedHidden = rest.filter(d => e[d.id] !== dflt[d.id]).length;
   const fine = rest.length ? `<div class="finetune">
     <button class="link" onclick="toggleMore('all')">${open ? 'Hide fine-tuning' : 'Fine-tune'}${!open && changedHidden ? ` \u00b7 ${changedHidden} changed` : ''}</button>
-    ${open ? `<div class="minirow">${rest.map(mini).join('')}</div>` : ''}
+    ${open ? `<div class="rules">${rest.map(row).join('')}</div>` : ''}
   </div>` : '';
 
-  return `${lead}${place}${fine}`;
+  return `<div class="rules">${lead}${place}</div>
+    <div class="rnote">A half-hour viewer meets it ${times === 1 ? 'once' : `${times} times`}</div>${fine}`;
 }
 
 /* Every dial as a pill on the preview. One click = the next option, and the player redraws — the
@@ -341,8 +339,8 @@ function stepCreative() {
         <div class="film">
           ${B.creatives.map(filmItem).join('')}
           <div class="filmadd">
-            <button class="btn block" onclick="chooseCreative()">Choose existing${usable.length ? ` · ${usable.length}` : ''}</button>
-            <button class="btn block ghost" onclick="addNewCreative()">Upload new</button>
+            <button class="btn ghost block" onclick="chooseCreative()">Choose existing${usable.length ? ` · ${usable.length}` : ''}</button>
+            <button class="btn ghost block" onclick="addNewCreative()">Upload new</button>
           </div>
         </div>
         ${B.creatives.length ? `<div class="cvrline">${coverageHtml()}</div>` : ''}
@@ -350,8 +348,8 @@ function stepCreative() {
 
       ${many ? `<section class="rsb">
         <div class="rsh"><h2>Which one shows each time</h2></div>
-        <div class="segrow">${rot.map(r => `
-          <button class="seg ${B.rotation === r.id ? 'on' : ''}" onclick="setRotation('${r.id}')">${esc(r.name)}</button>`).join('')}</div>
+        <div class="seg">${rot.map(r => `
+          <button class="${B.rotation === r.id ? 'on' : ''}" onclick="setRotation('${r.id}')">${esc(r.name)}</button>`).join('')}</div>
         <div class="smallnote">${esc(rot.find(r => r.id === B.rotation)?.what || '')}</div>
         ${sequenceHtml()}
         ${sm?.over ? `<div class="cvr no"><span class="pill red">Over</span>
@@ -420,8 +418,8 @@ function paintPick() {
   $('pickNote').innerHTML = `${ok} of ${all.length} can run on this deal · a creative only runs on
     ${esc(B.agreement.advertiser)}'s deals.`;
   const n = PICK.chosen.length;
-  $('pickFoot').innerHTML = `<button class="btn" onclick="closeSheet()">Cancel</button>
-    <button class="btn primary" onclick="addChosen()" ${n ? '' : 'disabled'}>
+  $('pickFoot').innerHTML = `<button class="btn ghost" onclick="closeSheet()">Cancel</button>
+    <button class="btn" onclick="addChosen()" ${n ? '' : 'disabled'}>
       ${n ? `Add ${n}` : 'Add'}</button>`;
 }
 
@@ -526,8 +524,8 @@ function editAttach(id) {
         })()}
         <span class="hint">The campaign's dates are the outer wall — this only narrows within them.</span></div>
     </div>
-    <div class="sf"><button class="btn" onclick="closeSheet()">Cancel</button>
-      <button class="btn primary" onclick="saveAttach('${id}')">Done</button></div>`);
+    <div class="sf"><button class="btn ghost" onclick="closeSheet()">Cancel</button>
+      <button class="btn" onclick="saveAttach('${id}')">Done</button></div>`);
 }
 
 function atToggle(id, key, v) {

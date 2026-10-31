@@ -139,7 +139,7 @@ test({
     await page.setViewport({ width: 1280, height: 720 });
     await ev(() => peekCreative('cr_1011'));
     await wait(1100);
-    const cta = await ev(() => { const b = document.querySelector('.cmfoot .btn.primary'); return b ? b.getBoundingClientRect().bottom <= window.innerHeight + 1 : false; });
+    const cta = await ev(() => { const b = document.querySelector('.cmfoot .btn:not(.ghost)'); return b ? b.getBoundingClientRect().bottom <= window.innerHeight + 1 : false; });
     expect(cta, 'CTA in view at 720px').toBeTruthy();
     expect(await ev(() => [...document.querySelectorAll('#cmBody .btn')].some(b => /delete/i.test(b.textContent))), 'no delete').toBeFalsy();
     await page.setViewport({ width: 1440, height: 900 });
@@ -155,7 +155,7 @@ test({
   async run({ ev, expect, wait }) {
     await ev(() => peekCreative('cr_1011'));
     await wait(1100);
-    await ev(() => document.querySelector('.cmfoot .btn.primary').click());
+    await ev(() => document.querySelector('.cmfoot .btn:not(.ghost)').click());
     await wait(600);
     expect(await ev(() => !!document.getElementById('cmBody') && !!document.getElementById('ucAg')), 'picker in the same sheet').toBeTruthy();
     expect(await ev(() => document.querySelectorAll('.scrim:not([hidden])').length), 'still one layer').toBe(1);

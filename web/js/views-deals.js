@@ -1,9 +1,9 @@
-/* ═════ views-deals.js — Deals listing + deal page + campaign drawer + deal peek. ═════ */
+/* ═════ views-deals.js — Deals listing + deal page + campaign page + deal peek (a sheet). ═════ */
 
 function viewAgreements() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Deals</h1>
-      <button class="btn primary" onclick="newAgreement()">New deal</button></div>
+      <button class="btn" onclick="newAgreement()">New deal</button></div>
     ${toolbarHtml('deals', { placeholder: 'Search deals, advertisers, agencies, PO…', dates: 'flight',
       fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) }] })}
     <div class="card">
@@ -25,7 +25,7 @@ function paintDeals() {
       <table>
         <thead><tr><th>Deal</th><th>Advertiser</th><th>Runs</th><th class="num">Value</th>
           <th class="num">Delivered</th><th>Status</th></tr></thead>
-        <tbody>${rows.map(a => `
+        <tbody>${pageOf('deals', rows).map(a => `
           <tr class="click" onclick="go('agreement',{id:'${a.id}'})">
             <td><b>${esc(a.name)}</b>
               <div class="smallnote">${a.campaigns ? `${a.campaigns} campaign${a.campaigns > 1 ? 's' : ''} · ${a.formats.map(formatName).join(', ')}` : 'No campaigns yet'}${a.po_number ? ` · PO ${esc(a.po_number)}` : ''}</div></td>
@@ -56,8 +56,8 @@ async function viewAgreement() {
       </div>
       ${statusPill(a.status)}
       <span class="eh-gap"></span>
-      <button class="btn" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
-      <button class="btn primary" onclick="buildCampaign('${a.id}')">Add campaign</button>
+      <button class="btn ghost" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
+      <button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>
     </div>
     ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
       fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative']) }] }) : ''}
@@ -82,8 +82,8 @@ function paintCampaignList() {
       <table>
         <thead><tr><th>Campaign</th><th>Format</th><th>Runs</th><th>Sold as</th>
           <th class="num">Delivered</th><th>Status</th><th></th></tr></thead>
-        <tbody>${rows.map(c => `
-          <tr class="click" onclick="openCampaignDrawer('${c.id}')">
+        <tbody>${pageOf('campaigns', rows).map(c => `
+          <tr class="click" onclick="openCampaign('${c.id}')">
             <td><b>${esc(c.name)}</b>
               <div class="smallnote ell">${esc(readbackOf(c.targeting) || 'Everything')}</div></td>
             <td>${esc(formatName(c.format))}<div class="smallnote">${esc(scheduleLine(c))}</div></td>
@@ -106,8 +106,9 @@ async function removeCampaign(id) {
     body: 'It stops running immediately. What it already delivered stays counted in reporting.' })) return;
   const r = await API.campaigns.remove(id);
   if (!r.ok) return toast('Could not remove it', true);
-  closeCampaignDrawer();
-  await refresh(); render(); toast('Campaign removed');
+  await refresh();
+  go('agreement', { id: CAMP?.agreement_id });   // back to the deal it sat under
+  toast('Campaign removed');
 }
 
 function historyHtml(list) {
@@ -121,79 +122,77 @@ function historyHtml(list) {
       </div></li>`).join('')}</ol>`;
 }
 
-let openCampaignId = null;
+/* ---------- THE CAMPAIGN PAGE ----------
+   A drawer until 31 Oct 2026; the Player Console has no drawer anywhere — a thing with acts and a
+   history is a page under the sticky head, inside its deal. The row click, the builder's save and
+   the report's way back all land here. What airs on the left, how it is going on the right. */
 
-function closeCampaignDrawer() { openCampaignId = null; $('cdrawer').hidden = true; }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && openCampaignId) closeCampaignDrawer(); });
+let CAMP = null;        // the campaign on screen
+let campPrev = null;    // which creative the stage is showing
 
-async function openCampaignDrawer(id) {
-  openCampaignId = id;
-  $('cdrawer').hidden = false;
-  await paintCampaignDrawer();
-}
+function openCampaign(id) { go('campaign', { id }); }
 
-let drawerPrev = null;   // which creative the drawer hero is showing
-
-async function paintCampaignDrawer() {
-  const id = openCampaignId;
-  if (!id) return;
-  const r = await API.campaigns.get(id);
-  if (!r.ok) return closeCampaignDrawer();
-  const c = r.body;
+async function viewCampaign() {
+  const r = await API.campaigns.get(S.params.id);
+  if (!r.ok) { go('agreements'); return; }
+  const c = CAMP = r.body;
   const ag = S.agreements.find(a => a.id === c.agreement_id) || {};
   const creatives = (c.creatives || []).map(a => ({ a, f: a.file })).filter(x => x.f);
-  if (!creatives.some(x => x.f.id === drawerPrev)) drawerPrev = creatives[0]?.f.id || null;
+  if (!creatives.some(x => x.f.id === campPrev)) campPrev = creatives[0]?.f.id || null;
 
-  const act = [];
-  if (c.status === 'draft') act.push(`<button class="btn primary" onclick="activateCampaign('${c.id}')">Activate</button>`);
-  act.push(`<button class="btn" onclick="editCampaign('${c.id}')">Edit</button>`);
+  // the acts, quiet to loud: the one that changes its state is the accent
+  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}')">Edit</button>`];
   if (['live', 'waiting on creative', 'no creative'].includes(c.status))
-    act.push(`<button class="btn" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
-  if (c.status === 'paused') act.push(`<button class="btn" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
+    act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
+  if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   act.push(`<button class="btn danger" onclick="removeCampaign('${c.id}')">Remove</button>`);
+  if (c.status === 'draft') act.push(`<button class="btn" onclick="activateCampaign('${c.id}')">Activate</button>`);
 
-  /* The drawer leads with what airs — the creative in a player — then how it is going, in numbers
-     and a picture. Everything else is reference, below the fold. */
-  $('cdrawerBody').innerHTML = `
-    <div class="dhero split">
-      <button class="dx dark" onclick="closeCampaignDrawer()">✕</button>
-      <div class="dinfo">
-        <b>${esc(c.name)}</b>
-        <span class="dmeta">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</span>
-        <span class="dpill">${statusPill(c.status)}</span>
+  $('main').innerHTML = `
+    <div class="ehead">
+      <button class="eh-back" onclick="go('agreement',{id:'${c.agreement_id}'})">←</button>
+      <div class="eh-title">
+        <h1>${esc(c.name)}</h1>
+        <div class="eh-sub">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)} · ${esc(formatName(c.format))}</div>
+      </div>
+      ${statusPill(c.status)}
+      <span class="eh-gap"></span>
+      ${act.join('')}
+    </div>
+    <div class="cpage">
+      <div class="card cstage">
+        <div class="eyebrow">What airs</div>
+        <div class="dstage" id="dStage">${creatives.length ? '' : '<div class="dnone">No creative attached — it cannot air</div>'}</div>
+        ${creatives.length > 1 ? `<div class="dthumbs">${creatives.map(x => `
+          <button class="dth ${x.f.id === campPrev ? 'on' : ''}" onclick="campPrev='${x.f.id}';viewCampaign()"
+            title="${esc(x.f.name)}"></button>`).join('')}</div>` : ''}
         <div class="downs">${termsRows(c).map(([k, v]) =>
           `<span class="dk">${esc(k)}</span><span class="dv">${esc(v)}</span>`).join('')}</div>
       </div>
-      <div class="dright">
-        <div class="dstage" id="dStage">${creatives.length ? '' : '<div class="dnone">No creative attached — it cannot air</div>'}</div>
-        ${creatives.length > 1 ? `<div class="dthumbs">${creatives.map(x => `
-          <button class="dth ${x.f.id === drawerPrev ? 'on' : ''}" onclick="drawerPrev='${x.f.id}';paintCampaignDrawer()"
-            title="${esc(x.f.name)}"></button>`).join('')}</div>` : ''}
-      </div>
-    </div>
-    <div class="dbody">
-      <div class="gap8" style="padding:14px 0 4px">${act.join('')}</div>
-      <div class="dsec">
-        <div id="delivBox"><div class="smallnote">Loading…</div></div>
-      </div>
-      ${creatives.length > 1 ? `<div class="dsec">
-        <h3>Creatives · ${creatives.length}</h3>
-        ${creatives.map(x => {
-          const bits = [x.a.properties?.length ? listNames('properties', x.a.properties) : 'every property',
-            x.a.share ? `${x.a.share}%` : ''].filter(Boolean);
-          return `<div class="rowsplit" style="padding:2px 0">${thumb(x.f, 44)}
-            <div class="grow"><b>${esc(x.f.name)}</b>
-              <div class="smallnote">${esc(bits.join(' · '))}</div></div>
-            <button class="link" onclick="closeCampaignDrawer(); peekCreative('${x.f.id}')">Open</button></div>`;
-        }).join('')}
-        <div class="smallnote">Chosen ${esc(((S.rotations.find(r => r.id === c.rotation) || {}).name || 'at random').toLowerCase())}.</div>
-      </div>` : ''}
-      <div class="dsec">
-        <h3>History</h3>
-        ${historyHtml(c.history)}
+      <div class="cside">
+        <div class="card csec">
+          <div class="eyebrow">Delivery</div>
+          <div id="delivBox"><div class="smallnote">Loading…</div></div>
+        </div>
+        ${creatives.length > 1 ? `<div class="card csec">
+          <div class="eyebrow">Creatives · ${creatives.length}</div>
+          ${creatives.map(x => {
+            const bits = [x.a.properties?.length ? listNames('properties', x.a.properties) : 'every property',
+              x.a.share ? `${x.a.share}%` : ''].filter(Boolean);
+            return `<div class="rowsplit">${thumb(x.f, 44)}
+              <div class="grow"><b>${esc(x.f.name)}</b>
+                <div class="smallnote">${esc(bits.join(' · '))}</div></div>
+              <button class="link" onclick="peekCreative('${x.f.id}')">Open</button></div>`;
+          }).join('')}
+          <div class="smallnote">Chosen ${esc(((S.rotations.find(r => r.id === c.rotation) || {}).name || 'at random').toLowerCase())}.</div>
+        </div>` : ''}
+        <div class="card csec">
+          <div class="eyebrow">History</div>
+          ${historyHtml(c.history)}
+        </div>
       </div>
     </div>`;
-  const cur = creatives.find(x => x.f.id === drawerPrev);
+  const cur = creatives.find(x => x.f.id === campPrev);
   if (cur) renderStage($('dStage'), c.format, cur.f.url, cur.f.file, { bare: true, exposure: c.exposure });
   paintDelivery(c);
 }
@@ -243,13 +242,13 @@ async function activateCampaign(id) {
     }
     return toast(r.body?.hint || 'Could not activate it', true);
   }
-  await refresh(); render(); await paintCampaignDrawer(); toast('Campaign activated');
+  await refresh(); render(); toast('Campaign activated');
 }
 
 async function pauseCampaign(id, action) {
   const r = await API.campaigns[action](id);
   if (!r.ok) return toast(r.body?.hint || 'Could not do that', true);
-  await refresh(); render(); await paintCampaignDrawer(); // the status pill says it in place
+  await refresh(); render();   // the page repaints; the status pill says it in place
 }
 
 /* Plain-English read-back of a targeting object — used in tables and in the builder. */
@@ -316,13 +315,15 @@ async function peekDeal(id) {
       </div>` : ''}
     </div>`;
   };
-  $('cdrawerBody').innerHTML = `
-    <div class="dhead"><div class="top">
+  /* A deal glanced at from elsewhere is a sheet (the 620): the facts, then its campaigns;
+     Manage is the door to its page. */
+  openSheet(`
+    <div class="sh">
       <h2>${esc(d.name)}<div class="sub">${esc(d.advertiser)} · ${fmtDate(d.starts)} – ${fmtDate(d.ends)}</div></h2>
       ${statusPill(d.status)}
-      <button class="btn sm" onclick="closeCampaignDrawer();go('agreement',{id:'${d.id}'})">Manage</button>
-      <button class="dx" onclick="closeCampaignDrawer()">✕</button></div></div>
-    <div class="dbody">
+      <button class="btn ghost small" onclick="closeSheet();go('agreement',{id:'${d.id}'})">Manage</button>
+      <button class="x" onclick="closeSheet()">✕</button></div>
+    <div class="sb">
       <div class="pfacts">
         ${fact('Value', d.value ? `<span title="${num(d.value)}">₹${lk(d.value)}</span>${d.rate_type ? ` <em class="fnote">${esc(rateName(d.rate_type))}</em>` : ''}` : '')}
         ${fact('Delivered', d.goal ? `<span title="${num(d.delivered)} of ${num(d.goal)}">${lk(d.delivered)} of ${lk(d.goal)}</span>` : d.delivered ? lk(d.delivered) : '')}
@@ -339,8 +340,7 @@ async function peekDeal(id) {
         <h3>Campaigns (${(d.campaign_list || []).length})</h3>
         ${(d.campaign_list || []).map(campaignCard).join('') || '<div class="smallnote">Nothing booked yet.</div>'}
       </div>
-    </div>`;
-  $('cdrawer').hidden = false;
+    </div>`);
 }
 
 /* ---------- boot ---------- */

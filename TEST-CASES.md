@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-62 cases across 6 journeys. 23 run over HTTP alone (about half a second for the lot); 39 drive the console in headless Chrome.
+63 cases across 6 journeys. 23 run over HTTP alone (about half a second for the lot); 40 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, two live campaigns, the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, INV-01, INV-02, DEAL-01, DEAL-02, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05 |
+| `demo` | Three advertisers, two live campaigns, the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, INV-01, INV-02, DEAL-01, DEAL-02, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns India–Australia. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order. | BK-07, AV-04, AV-06, CAP-01, DEL-02 |
@@ -101,6 +101,7 @@ inherits what the one before it booked.
 | **DL-06** | A value is entered as a number and a unit, and read back in full | The new-deal sheet | 25 is typed with Lakh chosen | The exact figure is spelled out, and the deal stores 25,00,000 rather than the string | `demo` | Console |
 | **DL-07** | Dates come from the one range calendar, not a second date control | The new-deal sheet | The date picker is opened and a tentpole is chosen | The shared range calendar opens and sets both ends of the flight | `demo` | Console |
 | **DL-08** | The deal dossier states the commercial facts, not the schema | The demo world | A deal is peeked at | It says who it is bought through and how each campaign is sold, in seller words | `demo` | Console |
+| **DL-09** | A campaign is a page under its deal, with its acts in the sticky head | A booked campaign | It is opened from the deal's list | The page carries its name, its state, Edit · Pause · Remove, what airs and how it is going — no drawer | `demo` | Console |
 
 ## Across the console
 

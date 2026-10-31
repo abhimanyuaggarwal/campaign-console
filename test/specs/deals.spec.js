@@ -128,5 +128,32 @@ test({
     expect(facts.join(' | '), 'buying through').toContain('Buying through');
     const camp = await ev(() => [...document.querySelectorAll('.pcamp .cfact > span')].map(s => s.textContent));
     expect(camp.join(' | '), 'sold as').toContain('Sold as');
+    // the peek is a sheet — the Player Console has no drawer
+    expect(await ev(() => !document.getElementById('modal').hidden), 'in the sheet').toBe(true);
+  },
+});
+
+test({
+  id: 'DL-09', journey: J,
+  title: 'A campaign is a page under its deal, with its acts in the sticky head',
+  given: 'A booked campaign',
+  when: 'It is opened from the deal\'s list',
+  then: 'The page carries its name, its state, Edit · Pause · Remove, what airs and how it is going — no drawer',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('agreement', { id: 'ag_1006' }));
+    await wait(700);
+    expect(await ev(() => !!CAMPS[0]?.id), 'a campaign to open').toBe(true);
+    await ev(() => openCampaign(CAMPS[0].id));
+    await wait(900);
+    expect(await ev(() => S.view), 'the view').toBe('campaign');
+    expect(await ev(() => !!document.querySelector('.ehead h1')), 'name in the head').toBe(true);
+    const acts = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
+    expect(acts.join(' | '), 'the acts').toContain('Edit');
+    expect(acts.join(' | '), 'the acts').toContain('Remove');
+    expect(await ev(() => !!document.getElementById('delivBox')), 'delivery on the page').toBe(true);
+    expect(await ev(() => !!document.querySelector('.drawer, #cdrawer')), 'no drawer').toBe(false);
+    await ev(() => document.querySelector('.ehead .eh-back').click());
+    await wait(600);
+    expect(await ev(() => S.view), 'back to the deal').toBe('agreement');
   },
 });

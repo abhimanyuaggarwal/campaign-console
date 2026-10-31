@@ -212,7 +212,7 @@ function zoneRows() {
   const dpSeg = st => {
     const cur = B.t.daypart_by[st] || B.t.daypart || 'all';
     return `<div class="vday"><span class="vdl">When in the day</span>
-      <div class="dpseg">${inv.dayparts.map(d => `
+      <div class="seg small">${inv.dayparts.map(d => `
         <button class="${cur === d.id ? 'on' : ''}" ${d.hours ? `title="${esc(d.hours)}"` : ''}
           onclick="setDaypartFor('${st}','${d.id}')">${esc(d.name)}${cur === d.id && d.hours ? `<i>${esc(d.hours)}</i>` : ''}</button>`).join('')}</div></div>`;
   };
@@ -237,7 +237,7 @@ function zoneRows() {
         ${m.daypart ? dpSeg(st.id) : ''}
         <div class="vrow">
           <span class="vdl">Where exactly</span>
-          <div class="vseg">
+          <div class="seg small">
             <button class="${custom ? '' : 'on'}" onclick="zoneAll('${st.id}','${cfg.key}')">All <i>incl. upcoming</i></button>
             <button class="${custom ? 'on' : ''}" onclick="zoneCustom('${st.id}','${cfg.key}')">Choose ${cfg.noun}</button>
           </div>

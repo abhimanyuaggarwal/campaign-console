@@ -92,6 +92,8 @@ function positionPicker(id) {
   const btn = root.querySelector('.pickbtn'), panel = root.querySelector('.pickpanel');
   if (!btn || !panel) return;
   const r = btn.getBoundingClientRect(), gap = 6, edge = 12;
+  // the menu is the trigger's own width; a searchable list or a calendar states its own
+  panel.style.minWidth = panel.querySelector('.calgrid, .phead') ? '' : Math.max(180, Math.round(r.width)) + 'px';
   const below = window.innerHeight - r.bottom - gap - edge;
   const above = r.top - gap - edge;
   // measure what the panel actually wants, then open on the side that holds it
@@ -273,18 +275,39 @@ function toolbarHtml(key, cfg) {
     ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>
     <span class="lcount" id="count-${key}"></span>
+    <span class="pager" id="pager-${key}" hidden></span>
   </div>`;
 }
 
 function setFilter(key, field, value) {
   FL[key][field] = value;
+  PAGE[key] = 0;       // a new question starts at the top
   REPAINT[key]?.();   // paintCount keeps every stateful bit of the bar honest
 }
 
 function clearFilters(key) {
   Object.assign(FL[key], { q: '', status: '', format: '', use: '', dates: null, cal: null });
+  PAGE[key] = 0;
   ({ deals: viewAgreements, creatives: viewCreatives, campaigns: viewAgreement })[key]?.();
 }
+
+/* THE PAGER — the Player Console's, and only once a list passes ten. It lives in the bar (painted
+   once) and is toggled in place; the count beside it keeps saying what it is counting. */
+const PAGE_SIZE = 10, PAGE = {};
+
+function pageOf(key, rows) {
+  const el = $(`pager-${key}`);
+  if (!el) return rows;   // no bar, no pager: a short list shows whole
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const p = PAGE[key] = Math.min(PAGE[key] || 0, pages - 1);
+  el.hidden = rows.length <= PAGE_SIZE;
+  el.innerHTML = `<span class="pg-range">${p * PAGE_SIZE + 1}–${Math.min(rows.length, (p + 1) * PAGE_SIZE)}</span>
+    <button class="pg-btn" ${p === 0 ? 'disabled' : ''} onclick="gotoPage('${key}',-1)">‹</button>
+    <button class="pg-btn" ${p >= pages - 1 ? 'disabled' : ''} onclick="gotoPage('${key}',1)">›</button>`;
+  return rows.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
+}
+
+function gotoPage(key, d) { PAGE[key] = (PAGE[key] || 0) + d; REPAINT[key]?.(); }
 
 const NOUN = { deals: 'deal', creatives: 'creative', campaigns: 'campaign' };
 function paintCount(key, shown, total) {
@@ -431,7 +454,7 @@ function pickerHtml(id, label, count, placeholder, optionsHtml, footer) {
     <button class="pickbtn" onclick="togglePicker('${id}')">
       <span class="lbl">${esc(label)}</span>
       ${count ? `<span class="cv">${count}</span>` : ''}
-      <span class="ch"><svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 4 4 4-4"/></svg></span></button>
+      <span class="ch">\u25be</span></button>
     <div class="pickpanel">
       ${placeholder ? `<div class="phead"><input class="psearch" id="q-${id}" placeholder="${esc(placeholder)}"
         oninput="filterPicker('${id}', this.value)" autocomplete="off"></div>` : ''}
@@ -443,7 +466,8 @@ function pickerHtml(id, label, count, placeholder, optionsHtml, footer) {
 /* OUR OWN SELECT.
    A native dropdown is a different control on every operating system and cannot show a second line
    of explanation — so a choice list here is the same panel every other picker uses: searchable when
-   long, a tick on what is chosen, and room for the note that says what an option means. */
+   long, the chosen one in accent (a box is for checklists only), and room for the note that says what
+   an option means. */
 
 const SEL = {}, SELOPTS = {}, SELCB = {};
 
@@ -454,7 +478,7 @@ function selectHtml(id, options, opts = {}) {
   const cur = options.find(o => o.value === SEL[id]);
   const list = options.map(o => `<button class="opt ${o.value === SEL[id] ? 'on' : ''}" data-v="${esc(o.value)}"
       onclick="pickOption('${id}', this.dataset.v)">
-      <span class="bx">✓</span><span class="nm">${esc(o.label)}</span>
+      <span class="nm">${esc(o.label)}</span>
       ${o.note ? `<span class="kd">${esc(o.note)}</span>` : ''}</button>`).join('');
   // as a filter token: its NAME when idle, "Name · Value" when working — never "Any status"
   SELNAME[id] = opts.name || null;

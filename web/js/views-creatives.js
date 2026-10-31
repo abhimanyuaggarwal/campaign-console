@@ -3,7 +3,7 @@
 function viewCreatives() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Creatives</h1>
-      <button class="btn primary" onclick="uploadCreative()">Upload</button></div>
+      <button class="btn" onclick="uploadCreative()">Upload</button></div>
     ${toolbarHtml('creatives', { placeholder: 'Search creatives, advertisers, file names…', dates: 'added',
         fields: [
           { k: 'format', name: 'Format', options: [{ value: '', label: 'Any format' },
@@ -34,7 +34,7 @@ function paintCreatives() {
       <table>
         <thead><tr><th>Name</th><th>Advertiser</th><th>Format</th><th>Added</th>
           <th>Used by</th><th>Status</th><th></th></tr></thead>
-        <tbody>${rows.map(c => `
+        <tbody>${pageOf('creatives', rows).map(c => `
           <tr class="click" onclick="peekCreative('${c.id}')">
             <td><div class="rowsplit">${thumb(c)}<div class="grow"><b>${esc(c.name)}</b>
               <div class="smallnote ell">${esc(c.file?.name || c.file?.text || '')}</div></div></div></td>
@@ -51,7 +51,7 @@ function paintCreatives() {
     : all.length
       ? '<div class="empty"><b>Nothing matches</b>No creative fits that search and those filters.</div>'
       : `<div class="empty"><b>No creatives yet</b>
-          <button class="btn primary" style="margin-top:10px" onclick="uploadCreative()">Upload a creative</button></div>`;
+          <button class="btn" style="margin-top:10px" onclick="uploadCreative()">Upload a creative</button></div>`;
 }
 
 async function deleteCreative(id) {
@@ -159,7 +159,7 @@ function paintCreative() {
           ${c.status === 'ready' && c.placeable?.length ? `
           <div class="cmsec">
             <h4>Add to an open campaign</h4>
-            ${c.placeable.map(x => campRow(x, `<button class="btn sm" onclick="attachHere('${x.id}')">Add</button>`)).join('')}
+            ${c.placeable.map(x => campRow(x, `<button class="btn ghost small" onclick="attachHere('${x.id}')">Add</button>`)).join('')}
           </div>` : ''}
         </div>
 
@@ -170,14 +170,14 @@ function paintCreative() {
             <label class="ulbl">Start a new campaign on</label>
             ${c.deals?.length
               ? `${selectHtml('ucAg', c.deals.map(d => ({ value: d.id, label: d.name, note: `${fmtDate(d.starts)} – ${fmtDate(d.ends)}` })), { search: 'Search deals' })}
-                 <div class="cmacts"><button class="btn" onclick="CM.placing=false;paintCreative()">Cancel</button>
-                   <button class="btn primary" onclick="startWithCreative('${c.id}')">Open the builder</button></div>`
+                 <div class="cmacts"><button class="btn ghost" onclick="CM.placing=false;paintCreative()">Cancel</button>
+                   <button class="btn" onclick="startWithCreative('${c.id}')">Open the builder</button></div>`
               : `<span class="cmnote">${esc(adv?.name || 'This advertiser')} has no open deal — a campaign always sits under one.</span>
-                 <div class="cmacts"><button class="btn" onclick="CM.placing=false;paintCreative()">Cancel</button>
-                   <button class="btn primary" onclick="closeSheet();newAgreement()">Create a deal</button></div>`}
+                 <div class="cmacts"><button class="btn ghost" onclick="CM.placing=false;paintCreative()">Cancel</button>
+                   <button class="btn" onclick="closeSheet();newAgreement()">Create a deal</button></div>`}
           </div>` : `
           <div class="cmfoot col">
-            <button class="btn primary block" onclick="CM.placing=true;paintCreative()">Use in a new campaign</button>
+            <button class="btn block" onclick="CM.placing=true;paintCreative()">Use in a new campaign</button>
           </div>`}
       </div>
     </div>`;

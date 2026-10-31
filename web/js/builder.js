@@ -23,7 +23,6 @@ const B = {
 };
 
 async function editCampaign(id) {
-  closeCampaignDrawer();
   const r = await API.campaigns.get(id);
   if (!r.ok) return toast('Campaign not found', true);
   const c = r.body;
@@ -139,14 +138,14 @@ function renderBuild() {
       <aside class="rail" id="buildRail"></aside>
     </div>
     <div class="actbar">
-      ${B.step > 1 ? '<button class="btn" onclick="B.step--;renderBuild()">Back</button>' : ''}
+      ${B.step > 1 ? '<button class="btn ghost" onclick="B.step--;renderBuild()">Back</button>' : ''}
       ${B.format && (!B.editing || B.wasDraft)
-        ? `<button class="btn" onclick="saveDraft()">Save as draft</button>` : ''}
+        ? `<button class="btn ghost" onclick="saveDraft()">Save as draft</button>` : ''}
       <span class="grow"></span>
       <span class="ctx" id="gateCtx">${gateReason()}</span>
       ${B.step < 4
-        ? `<button class="btn primary" id="nextBtn" onclick="nextStep()" ${canGo() ? '' : 'disabled'}>Continue</button>`
-        : `<button class="btn primary" onclick="${B.editing ? 'saveCampaign()' : 'bookCampaign()'}">${B.editing ? 'Save changes' : 'Book campaign'}</button>`}
+        ? `<button class="btn" id="nextBtn" onclick="nextStep()" ${canGo() ? '' : 'disabled'}>Continue</button>`
+        : `<button class="btn" onclick="${B.editing ? 'saveCampaign()' : 'bookCampaign()'}">${B.editing ? 'Save changes' : 'Book campaign'}</button>`}
     </div>`;
   ({ 1: stepBought, 2: stepWhere, 3: stepCreative, 4: stepReview })[B.step]();
   renderRail();
@@ -177,7 +176,7 @@ function renderRail() {
       ${a?.verdict === 'blocked' ? `<div class="box clash">
         <div class="bh" style="color:var(--red)">Zone already promised</div>
         <div class="cwho">${esc(a.blockers[0].advertiser)} holds part of where this runs.</div>
-        <button class="btn" onclick="B.step=2;renderBuild()">Sort it in Where it runs</button></div>` : ''}`;
+        <button class="btn ghost" onclick="B.step=2;renderBuild()">Sort it in Where it runs</button></div>` : ''}`;
     paintHero();
     return;
   }
@@ -317,7 +316,7 @@ function clashBox(a) {
     <div class="bh" style="color:var(--red)">${askingExcl ? 'Exclusivity can’t be promised here' : 'This zone is already promised'}</div>
     <div class="cwho"><b>${esc(b.advertiser)}</b> holds <b>${esc(what)}</b>${when} until <b>${fmtDate(b.until)}</b>${askingExcl ? ' — exclusivity can’t sit over what is already sold' : ''}.${more ? ` + ${more} more claim${more > 1 ? 's' : ''} here.` : ''}</div>
     <div class="claimways">
-      <button class="btn" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — when it frees up</button>
+      <button class="btn ghost" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — when it frees up</button>
       <span class="ormove"><i>or pick the dates</i>${pickerHtml('pkFlight', `${fmtDate(B.flight.starts)} – ${fmtDate(B.flight.ends)}`, 0, null, flightCalHtml())}</span>
       <button class="link" onclick="peekDeal('${b.agreement_id}')">See their deal</button>
     </div>
@@ -406,7 +405,7 @@ function renderAvail() {
   if (!a) {
     box.innerHTML = `<div class="box clash"><div class="bh">Couldn’t check what’s free</div>
       <div class="cwho">Booking waits until this answers — a promise we can’t verify isn’t made.</div>
-      <div class="cways"><button class="btn" onclick="runAvailability()">Try again</button></div></div>`;
+      <div class="cways"><button class="btn ghost" onclick="runAvailability()">Try again</button></div></div>`;
     return;
   }
   // one clash card, with the ways out on it — not a message here and different buttons in the rail
@@ -476,7 +475,7 @@ async function saveCampaign() {
   await refresh();
   B.left = true;   // finishing, not abandoning
   go('agreement', { id: B.agreement.id });
-  openCampaignDrawer(B.editing);
+  openCampaign(B.editing);
   toast(r.body.changes.length ? `Saved — ${r.body.changes.length} change${r.body.changes.length > 1 ? 's' : ''}` : 'Nothing changed');
 }
 
@@ -492,7 +491,7 @@ async function saveDraft() {
   await refresh();
   B.left = true;   // finishing, not abandoning
   go('agreement', { id: B.agreement.id });
-  openCampaignDrawer((r.body.campaign || r.body).id);
+  openCampaign((r.body.campaign || r.body).id);
   toast('Draft saved');
 }
 
@@ -516,6 +515,6 @@ async function bookCampaign() {
   await refresh();
   B.left = true;   // finishing, not abandoning
   go('agreement', { id: B.agreement.id });
-  openCampaignDrawer(r.body.campaign.id);
+  openCampaign(r.body.campaign.id);
   toast('Campaign booked');
 }

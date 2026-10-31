@@ -74,7 +74,7 @@ test({
     await wait(400);
     await ev(() => nextStep());
     await wait(2400);
-    await ev(() => [...document.querySelectorAll('.vacc')].find(c => /Special/.test(c.textContent)).querySelector('.vseg button:last-child').click());
+    await ev(() => [...document.querySelectorAll('.vacc')].find(c => /Special/.test(c.textContent)).querySelector('.vrow .seg button:last-child').click());
     await wait(700);
     const chip = await ev(() => {
       const c = [...document.querySelectorAll('.chip.feed')].find(x => x.textContent.includes('India–Australia'));

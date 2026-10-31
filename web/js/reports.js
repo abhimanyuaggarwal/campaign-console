@@ -41,7 +41,7 @@ async function paintReportList() {
   const metName = id => RP.schema.metrics.find(m => m.id === id)?.name || id;
   $('main').innerHTML = `
     <div class="page-head"><h1>Reports</h1>
-      <button class="btn primary" onclick="newReport()">New report</button></div>
+      <button class="btn" onclick="newReport()">New report</button></div>
     <div class="card">${RP.saved.length ? `
       <table><thead><tr><th>Report</th><th>Rows</th><th>Columns</th><th>Range</th><th></th></tr></thead>
       <tbody>${RP.saved.map(r => `
@@ -85,7 +85,6 @@ async function openReport(scope) {
   const filters = {};
   if (scope.campaign && scope.campaign !== 'all') filters.campaign = [scope.campaign];
   else if (scope.agreement && scope.agreement !== 'all') filters.agreement = [scope.agreement];
-  closeCampaignDrawer();
   await ensureSchema();
   newReport({ dims: scope.campaign ? ['day'] : ['campaign', 'day'], filters });
 }
@@ -111,9 +110,9 @@ function paintBuilder() {
       <button class="eh-back" onclick="RP.page='list';go('reporting')">←</button>
       <h1>${RP.id ? esc(RP.name) : 'New report'}</h1>
       <span class="eh-gap"></span>
-      <button class="btn" onclick="saveThisReport()">${RP.id ? 'Save changes' : 'Save report'}</button>
-      <button class="btn" onclick="exportThisReport()" ${RP.result ? '' : 'disabled'}>Export CSV</button>
-      <button class="btn primary" onclick="runReport()" ${RP.busy || !q.dims.length ? 'disabled' : ''}>
+      <button class="btn ghost" onclick="saveThisReport()">${RP.id ? 'Save changes' : 'Save report'}</button>
+      <button class="btn ghost" onclick="exportThisReport()" ${RP.result ? '' : 'disabled'}>Export CSV</button>
+      <button class="btn" onclick="runReport()" ${RP.busy || !q.dims.length ? 'disabled' : ''}>
         ${RP.busy ? 'Running…' : dirty ? 'Run report' : 'Up to date'}</button>
     </div>
 
@@ -169,7 +168,7 @@ function paintBuilder() {
       <div>
         ${dirty && RP.result ? `<div class="stale">
           <b>Not run yet</b><span class="grow">These results are from your last run.</span>
-          <button class="btn" onclick="runReport()">Run report</button></div>` : ''}
+          <button class="btn ghost" onclick="runReport()">Run report</button></div>` : ''}
         <div id="repResult"></div>
       </div>
     </div>`;

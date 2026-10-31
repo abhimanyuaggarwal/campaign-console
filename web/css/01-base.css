@@ -157,38 +157,53 @@ a { color:var(--accent); }
 .smallnote { font-size:11.5px; color:var(--ink-faint); line-height:1.5; }
 .smallnote.ell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52ch; }
 
-/* ---------- buttons — the accent is the act; everything else is an outline ---------- */
+/* ---------- buttons — the Player Console's grammar: `.btn` IS the accent act, `.ghost` the outline
+   (flipped 31 Oct 2026 from outline-by-default, so a stylesheet shared with the panel never inverts a button) ---------- */
 .btn {
-  border:1px solid var(--line); background:var(--panel); color:var(--ink-soft);
+  border:1px solid var(--accent); background:var(--accent); color:#fff;
   border-radius:9px; padding:8px 15px; font-size:13px; font-weight:600; cursor:pointer;
-  white-space:nowrap; transition:border-color .12s, color .12s, background .12s, box-shadow .12s, filter .12s;
+  white-space:nowrap; box-shadow:0 1px 3px rgba(36,86,230,.3);
+  transition:border-color .12s, color .12s, background .12s, box-shadow .12s, filter .12s;
 }
-.btn:hover { border-color:var(--ink-faint); color:var(--ink); }
+.btn:hover { filter:brightness(1.07); box-shadow:0 2px 6px rgba(36,86,230,.35); }
 .btn:active { transform:translateY(1px); }
-.btn.primary { background:var(--accent); border-color:var(--accent); color:#fff;
-  box-shadow:0 1px 3px rgba(36,86,230,.3); }
-.btn.primary:hover { filter:brightness(1.07); border-color:var(--accent); color:#fff;
-  box-shadow:0 2px 6px rgba(36,86,230,.35); }
+.btn.ghost, .btn.danger, .btn.quiet, .btn.ghost:hover, .btn.danger:hover, .btn.quiet:hover { box-shadow:none; filter:none; }
+.btn.ghost { background:var(--panel); border-color:var(--line); color:var(--ink-soft); }
+.btn.ghost:hover { border-color:var(--ink-faint); color:var(--ink); }
 .btn.block { width:100%; }
 .btn:disabled { opacity:.45; cursor:not-allowed; transform:none; }
-.btn:disabled:hover { border-color:var(--line); color:var(--ink-soft); filter:none; }
-.btn.primary:disabled:hover { border-color:var(--accent); color:#fff; }
+.btn:disabled:hover { filter:none; box-shadow:0 1px 3px rgba(36,86,230,.3); }
+.btn.ghost:disabled:hover { border-color:var(--line); color:var(--ink-soft); box-shadow:none; }
 .btn.quiet { border-color:transparent; background:none; color:var(--accent); padding:7px 8px; }
 .btn.quiet:hover { background:var(--accent-soft); border-color:transparent; color:var(--accent-ink); }
-.btn.ghost { background:none; }
-.btn.danger { color:var(--bad); border-color:#eecccc; }
+.btn.danger { background:var(--panel); color:var(--bad); border-color:#eecccc; }
 .btn.danger:hover { background:var(--bad-soft); border-color:#eecccc; color:var(--bad); }
 .btn.danger.solid { background:var(--bad); border-color:var(--bad); color:#fff; }
 .btn.danger.solid:hover { filter:brightness(1.06); background:var(--bad); }
-.btn.sm { padding:5px 11px; font-size:12px; border-radius:7px; }
+.btn.small { padding:5px 11px; font-size:12px; border-radius:7px; }
+
+/* ---------- segmented control — ONE face, the Player Console's: grey track, raised white tab ---------- */
+.seg { display:inline-flex; background:#edeff5; border-radius:9px; padding:3px; gap:2px; align-self:flex-start; }
+.seg button {
+  border:0; background:transparent; padding:6px 13px; border-radius:7px;
+  font-size:12.5px; font-weight:600; color:var(--ink-soft); cursor:pointer; font-family:inherit;
+  white-space:nowrap; transition:color .12s, background .12s;
+}
+.seg button:hover:not(.on) { color:var(--ink); }
+.seg button.on { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(16,24,43,.14); }
+.seg button:disabled { opacity:.4; cursor:not-allowed; }
+.seg.small button { padding:4px 10px; font-size:11.5px; }
+/* a fact inside a tab (the daypart's hours) */
+.seg button i { font-style:normal; font-weight:500; opacity:.7; margin-left:5px; font-size:10px; }
 .link { background:none; border:0; padding:0; color:var(--accent); font-size:var(--t-sm);
   font-weight:600; cursor:pointer; }
 .link:hover { text-decoration:underline; }
 
 /* ---------- tables — a flat console grid ---------- */
 table { width:100%; border-collapse:collapse; font-size:13px; }
-th { text-align:left; font-size:12px; font-weight:600; letter-spacing:0; text-transform:none;
-  color:var(--ink-soft); padding:9px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+/* the head is a tracked micro-label, as the Player Console's lists wear it */
+th { text-align:left; font-size:10px; font-weight:700; letter-spacing:.7px; text-transform:uppercase;
+  color:var(--ink-faint); padding:10px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
 td { padding:10px 14px; border-bottom:1px solid var(--line-soft); font-size:13px; vertical-align:middle; }
 tbody tr:last-child td { border-bottom:0; }
 tr.click { cursor:pointer; }
@@ -216,12 +231,12 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
 .empty { padding:42px 20px; text-align:center; color:var(--ink-faint); font-size:13.5px; }
 .empty b { display:block; color:var(--ink); font-size:14px; margin-bottom:4px; }
 
-/* ---------- forms — label 12.5/500 over a 32px control ---------- */
-.field { display:flex; flex-direction:column; gap:5px; min-width:0; }
-.field > label { display:flex; align-items:baseline; gap:8px; font-size:12.5px; font-weight:500; color:var(--ink-soft); }
+/* ---------- forms — label 12.5/600 over a 36px control: the Player Console's field ---------- */
+.field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.field > label { display:flex; align-items:baseline; gap:8px; font-size:12.5px; font-weight:600; color:var(--ink-soft); }
 .field input, .field select, .field textarea {
-  border:1px solid var(--line); border-radius:9px; padding:5px 10px; height:32px; background:var(--panel);
-  font-size:13px; width:100%; color:var(--ink); transition:border-color .12s, box-shadow .12s;
+  border:1px solid var(--line); border-radius:9px; padding:7px 12px; height:36px; background:var(--panel);
+  font-size:13.5px; width:100%; color:var(--ink); transition:border-color .12s, box-shadow .12s;
 }
 .field textarea { height:auto; min-height:64px; padding:8px 10px; }
 .field input:hover, .field select:hover, .field textarea:hover { border-color:var(--line-strong); }
@@ -265,7 +280,8 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
   font-size:12.5px; font-weight:600; color:var(--ink-soft); background:#fff;
   border:1px solid var(--line); display:inline-flex; align-items:center; gap:7px; box-shadow:var(--shadow-1); }
 .fchip .pickbtn:hover { border-color:var(--line-strong); color:var(--ink); }
-.fchip .pickbtn .ch { display:grid; color:var(--ink-faint); }
+.fchip .picker.open .pickbtn { border-color:var(--accent); box-shadow:var(--shadow-1); }   /* a chip takes the border only */
+.fchip .pickbtn .ch { color:var(--ink-faint); }
 .fchip .fx { display:none; place-items:center; width:26px; border:1px solid var(--accent-line);
   border-left:0; border-radius:0 20px 20px 0; background:var(--accent-soft); color:var(--accent);
   cursor:pointer; padding:0; }
@@ -279,6 +295,14 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
 .clearall:hover { color:var(--bad); }
 .lcount { margin-left:auto; font-size:12px; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .tbar.filtered .lcount { color:var(--accent); font-weight:650; }
+/* the pager — the Player Console's, drawn only once a list passes ten */
+.pager { display:flex; align-items:center; gap:4px; }
+.pager[hidden] { display:none; }
+.pg-range { font-size:12px; color:var(--ink-soft); font-weight:600; margin-right:4px; font-variant-numeric:tabular-nums; }
+.pg-btn { width:26px; height:26px; border:1px solid var(--line); background:#fff; border-radius:7px; color:var(--ink-soft);
+  font-size:13px; line-height:1; cursor:pointer; font-family:inherit; transition:border-color .12s, color .12s; }
+.pg-btn:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+.pg-btn:disabled { opacity:.35; cursor:default; }
 
 /* ---------- the sticky action bar (the builder, the uploader) ---------- */
 .actbar { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; align-items:center; gap:10px;
