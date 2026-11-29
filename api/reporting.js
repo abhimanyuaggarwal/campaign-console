@@ -107,15 +107,12 @@ export function seedDelivery() {
   // each live campaign, prepared once: its feeds, its running days, its daily need, its own dice
   const metas = [];
   for (const c of db.campaigns) {
-    if (c.status === 'draft') continue;
+    if (c.status === 'draft' || c.status === 'not placed') continue;   // neither is on any screen
     const t = normaliseTargeting(c.targeting);
     const streams = t.streams.length ? t.streams : ['fast', 'special', 'loop'];
     const feeds = [];
-    for (const st of streams) {
-      const picked = st === 'special' ? t.special.events : st === 'loop' ? t.loop.loops : t.fast.channels;
-      for (const f of (picked.length ? FEEDS.filter(x => x.stream === st && picked.includes(x.id))
-        : feedsOf(st, t.properties))) feeds.push(f);
-    }
+    // the catalogue's streams stand in for what aired: a campaign buys the kind, never the name
+    for (const st of streams) for (const f of feedsOf(st, t.properties)) feeds.push(f);
     const from = c.flight.starts > windowStart ? c.flight.starts : windowStart;
     const to = c.flight.ends < end ? c.flight.ends : end;
     if (to < from || !feeds.length) continue;

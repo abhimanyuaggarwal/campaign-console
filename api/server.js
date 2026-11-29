@@ -4,18 +4,19 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
-import { ALL, PROPERTIES, PLATFORMS, CHANNELS, EVENTS, LOOPS, REGIONS,
+import { ALL, PROPERTIES, PLATFORMS, REGIONS,
   CATEGORIES, RATE_TYPES, PAYMENT_TERMS } from './inventory.js';
 import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, check, reachOf,
   TRACK_EVENTS, trackEventsFor,
   EXPOSURE, EXPOSURE_DIALS, DIAL_GROUPS, dialsFor, defaultExposure, checkExposure,
-  LAYOUT, formatsPayload } from './formats.js';
+  LAYOUTS, layoutPayload, formatsPayload } from './formats.js';
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
-  deriveStatus } from './store.js';
-import { checkAvailability, sharingTheStrip, geometryOf } from './availability.js';
+  deriveStatus, surfacesOf, namedFeedsIn } from './store.js';
+import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
 import { describeCampaign, everyWords } from './describe.js';
+import { answerFor } from './serve.js';
 import { runReport, reportCsv, seedDelivery, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues } from './reporting.js';
 
@@ -40,7 +41,7 @@ const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
 /* ---------- what we have to sell ---------- */
 app.get('/v2/inventory', (_req, res) => res.json(ALL));
 app.get('/v2/formats', (_req, res) => res.json({ formats: formatsPayload(), placements: PLACEMENTS, rotations: ROTATIONS,
-  exposure: EXPOSURE, dials: EXPOSURE_DIALS, dial_groups: DIAL_GROUPS,
+  exposure: EXPOSURE, dials: EXPOSURE_DIALS, dial_groups: DIAL_GROUPS, layouts: LAYOUTS,
   track_events: TRACK_EVENTS }));
 /* An artwork template, so an agency designs against our geometry instead of discovering it through
    a rejection. SVG rather than PNG on purpose: it opens in Illustrator, Figma, XD and Photoshop,
@@ -168,14 +169,12 @@ app.post('/v2/creatives', (req, res) => {
   const { format, name } = req.body || {};
   const fmt = formatById(format);
   if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Pick what kind of ad this is');
-  /* A ticker arrives one of two ways: as a line we set, or as a strip they drew. Words travel in
-     the same slot a file would, so nothing downstream has to know which it was. */
+  /* A ticker arrives as a strip the client drew. It used to take a typed line too; that path is
+     refused by name until the player can draw type on every surface (user call, 1 Nov 2026). */
   const asText = fmt.asset === 'text' && !req.body?.file?.width;
-  const file = asText ? { text: String(req.body?.text || '').trim() } : req.body?.file;
-  if (asText ? !file.text : !file) {
-    return bad(res, asText ? 'TEXT_REQUIRED' : 'FILE_REQUIRED',
-      asText ? 'Write the line first' : 'Drop a file first');
-  }
+  if (asText) return bad(res, 'TYPED_TEXT_NOT_YET', 'The player cannot draw typed text yet — upload a strip 120 px tall instead');
+  const file = req.body?.file;
+  if (!file) return bad(res, 'FILE_REQUIRED', 'Drop a file first');
   const checks = check(format, file);
   const failed = checks.filter(c => !c.ok);
   if (failed.length) {
@@ -353,6 +352,11 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const exposure = normaliseExposure({ format: b.format, exposure: b.exposure });
 
   const targeting = normaliseTargeting(b.targeting);
+  /* Live is bought by property and kind (1 Nov 2026, user call): events enter the Slike catalogue
+     minutes before they air, so there is nothing to book by name — a request naming one is refused,
+     never quietly trimmed to the property. */
+  const named = namedFeedsIn(b.targeting);
+  if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   // the format decides what is even possible — refuse rather than silently drop
   const badStream = (targeting.streams || []).find(s => !fmt.streams.includes(s));
   if (badStream) return bad(res, 'STREAM_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run on ${badStream}`);
@@ -365,14 +369,6 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
     goal: Number(b.goal) || null, placement: pl.id, advertiser_id: ag.advertiser_id });
   // a draft reserves nothing, so it is never blocked — the check happens when it is activated
   if (!draft && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
-
-  // a stale tab must not post a geometry this zone has already settled
-  if (avail.geometry) {
-    const asked = geometryOf(exposure);
-    const clash = Object.keys(avail.geometry.values).find(k => asked[k] !== avail.geometry.values[k]);
-    if (clash) return bad(res, 'GEOMETRY_SET_BY_ZONE',
-      `${avail.geometry.locked_by.advertiser} set where this sits on this feed. It is the same for every campaign here.`);
-  }
 
   const creatives = normaliseCreatives(b).filter(a => creative(a.creative_id));
   const notCleared = creatives.find(a => creative(a.creative_id).status !== 'ready');
@@ -393,7 +389,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
     placement: pl.id, exposure,
     targeting, flight, creatives, rotation,
     delivered: 0,
-    status: draft ? 'draft' : deriveStatus({ creatives, goal: b.goal, delivered: 0 }),
+    status: draft ? 'draft' : deriveStatus({ creatives, goal: b.goal, delivered: 0, targeting }),
     created_at: Date.now(),
     history: [{ at: Date.now(), by: user(req), changes: [draft ? 'Saved as a draft' : 'Campaign booked'] }],
   };
@@ -407,7 +403,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
 app.get('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
-  res.json({ ...c, coverage: coverage(c),
+  res.json({ ...c, coverage: coverage(c), surfaces: surfacesOf(c.targeting), layout: layoutPayload(c.format),
     creatives: (c.creatives || []).map(a => ({ ...a, file: creative(a.creative_id) })) });
 });
 
@@ -424,11 +420,9 @@ const EDITABLE = ['name', 'goal', 'note', 'placement', 'targeting', 'flight', 'r
 /* Every dial reads back as words in the history, because "Exposure changed" tells whoever opens this
    in November nothing about what a client was promised. */
 const DIAL_WORD = {
-  hold_s: v => `stays ${v}s`, gap_s: v => `every ${everyWords(v)}`,
+  first_at_s: v => `first at ${everyWords(v)}`, hold_s: v => `stays ${v}s`, gap_s: v => `every ${everyWords(v)}`,
   part: v => ({ any: 'anywhere in the programme', first: 'first half only', second: 'second half only' })[v],
-  corner: v => `programme ${v === 'tr' ? 'top right' : 'top left'}`,
-  content_w: v => `keeps ${v}% width`, content_h: v => `keeps ${v}% height`,
-  edge: v => `along the ${v}`, align: v => `${v}`,
+  align: v => `${v}`,
   width_pct: v => `${v}% wide`, inset_pct: v => `${v}% clear of the edge`,
   band_h: v => `${v}px band`,
   motion: v => v === 'flip' ? 'holds and flips' : 'slides across',
@@ -472,6 +466,8 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   for (const k of EDITABLE) if (b[k] !== undefined) next[k] = b[k];
 
   next.targeting = normaliseTargeting(next.targeting);
+  const named = b.targeting !== undefined && namedFeedsIn(b.targeting);
+  if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   const allowed = placementsFor(c.format);
   const pl = placementById(next.placement) || allowed[0];
   if (!allowed.some(x => x.id === pl.id)) return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run ${pl.name.toLowerCase()}`);
@@ -491,13 +487,6 @@ app.patch('/v2/campaigns/:id', (req, res) => {
     goal: Number(next.goal) || null, placement: next.placement, exclude_campaign: c.id,
     advertiser_id: agreement(c.agreement_id)?.advertiser_id });
   if (c.status !== 'draft' && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
-  if (avail.geometry) {
-    const asked = geometryOf(next.exposure);
-    const clash = Object.keys(avail.geometry.values).find(k => asked[k] !== avail.geometry.values[k]);
-    if (clash) return bad(res, 'GEOMETRY_SET_BY_ZONE',
-      `${avail.geometry.locked_by.advertiser} set where this sits on this feed.`);
-  }
-
   if (b.creatives !== undefined || b.creative_ids !== undefined) next.creatives = normaliseCreatives(b);
   next.creatives = (next.creatives || []).filter(a => creative(a.creative_id));
   const stillBad = next.creatives.find(a => creative(a.creative_id).status !== 'ready');
@@ -598,10 +587,21 @@ app.get('/v2/campaigns/:id/delivery', (req, res) => {
   return d ? res.json(d) : res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
 });
 
+/* ---------- serving: the answer a live player gets ---------- */
+/* One overlay or none, for one viewer, right now. Everything it needs is in memory, so it answers in
+   under a millisecond and says how long it took — the player's setup names how long it will wait. */
+app.post('/v2/serve', (req, res) => { const { status, body } = answerFor(req.body || {}); res.status(status).json(body); });
+app.get('/v2/serve', (req, res) => { const { status, body } = answerFor(req.query || {}); res.status(status).json(body); });
+
 /* ---------- availability ---------- */
 app.post('/v2/availability', (req, res) => {
   const b = req.body || {};
   const targeting = normaliseTargeting(b.targeting);
+  /* Live is bought by property and kind (1 Nov 2026, user call): events enter the Slike catalogue
+     minutes before they air, so there is nothing to book by name — a request naming one is refused,
+     never quietly trimmed to the property. */
+  const named = namedFeedsIn(b.targeting);
+  if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   const askedPl = placementById(b.placement);
   const flight = { starts: b.flight?.starts || today(), ends: b.flight?.ends || addDays(today(), 27) };
   const out = checkAvailability({
@@ -652,13 +652,17 @@ app.post('/v2/availability/options', (req, res) => {
     return { status: 'ok' };
   };
 
-  const out = { properties: {}, channels: {}, events: {}, loops: {} };
-  for (const c of CHANNELS) out.channels[c.id] = verdictFor({ streams: ['fast'], properties: [c.property], fast: { channels: [c.id] } });
-  for (const e of EVENTS) out.events[e.id] = verdictFor({ streams: ['special'], properties: [e.property], special: { events: [e.id] } });
-  for (const l of LOOPS) out.loops[l.id] = verdictFor({ streams: ['loop'], properties: [l.property], loop: { loops: [l.id] } });
+  /* Per property, per kind of viewing: the viewing card greys where every picked property is shut
+     for that kind, and a property only greys when every kind on it is. Nothing per named stream —
+     nothing is bought by name (1 Nov 2026). */
+  const KINDS = ['fast', 'special', 'loop'];
+  const out = { properties: {}, buckets: {} };
   for (const p of PROPERTIES) {
-    // a property is offered as long as ANY of its buckets is still sellable
-    const per = ['fast', 'special', 'loop'].map(st => verdictFor({ streams: [st], properties: [p.id] }));
+    const per = KINDS.map(st => {
+      const v = verdictFor({ streams: [st], properties: [p.id] });
+      out.buckets[`${p.id}:${st}`] = v;
+      return v;
+    });
     const open = per.find(v => v.status === 'ok');
     out.properties[p.id] = open ? { status: 'ok' }
       : { status: per.every(v => v.status === 'held') ? 'held' : 'full', why: per[0].why };

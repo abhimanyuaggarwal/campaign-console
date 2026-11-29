@@ -141,73 +141,21 @@ function propOptionsHtml() {
     }).join('')}`;
 }
 
-const evDates = e => {
-  if (!e.starts) return '';
-  const d = x => new Date(x + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-  return e.starts === e.ends ? d(e.starts) : `${d(e.starts)} – ${d(e.ends)}`;
-};
-
 const pickedProps = () => B.propMode === 'all' ? S.inv.properties.map(p => p.id) : B.t.properties;
-
-const ZCFG = () => ({
-  fast: { key: 'channels', list: S.inv.channels, noun: 'channels' },
-  special: { key: 'events', list: S.inv.events, noun: 'events' },
-  loop: { key: 'loops', list: S.inv.loops, noun: 'streams' },
-});
-
-const OPT_KEY = { fast: 'channels', special: 'events', loop: 'loops' };
-
-const feedChip = (path, key, item) => {
-  const p = S.inv.properties.find(x => x.id === item.property);
-  const on = B.t[path][key].includes(item.id);
-  /* An option the platform already knows it would refuse or starve greys out at the point of
-     choice, wearing its reason. A selected one never locks — the way back out stays open. */
-  const gate = !on && B.opts?.[OPT_KEY[path]]?.[item.id];
-  const shut = gate && gate.status !== 'ok';
-  const meta = [path === 'special' ? evDates(item) : '', item.time ? `from ${item.time}` : '', item.kind]
-    .filter(Boolean).join(' · ');
-  return `<button class="chip feed two ${on ? 'on' : ''} ${shut ? 'shut' : ''}"
-    ${shut ? `disabled title="${esc(gate.why)}"` : `onclick="toggleBranch('${path}','${key}','${item.id}')"`}>
-    <i class="tick${on ? '' : ' ghost'}">✓</i>
-    ${p ? `<i class="mk" style="background:${p.colour}">${esc(p.short)}</i>` : ''}
-    <span class="fbody"><b>${esc(item.name)}</b><small>${esc(shut ? (gate.status === 'held' ? 'held' : 'fully promised') : meta)}</small></span>
-  </button>`;
-};
-
-/* The chip cloud alone — so typing in the search repaints the cloud, never the input. */
-
-function bucketFeedChips(path) {
-  const cfg = ZCFG()[path];
-  const q = ((B.zoneQ || {})[path] || '').toLowerCase();
-  const mine = cfg.list.filter(x => pickedProps().includes(x.property))
-    .filter(x => !q || x.name.toLowerCase().includes(q));
-  return mine.length ? mine.map(x => feedChip(path, cfg.key, x)).join('')
-    : `<span class="smallnote">${q ? 'Nothing matches that name.' : 'None on the properties you picked.'}</span>`;
-}
-
-function zoneSearch(path, v) {
-  B.zoneQ = { ...(B.zoneQ || {}), [path]: v };
-  const el = $(`feeds-${path}`);
-  if (el) el.innerHTML = bucketFeedChips(path);
-}
 
 function zoneRows() {
   const inv = S.inv;
 
   /* PROPERTIES FIRST — they are the inventory; everything below narrows within them. The picked
      ones stand as chips beside the picker, each one click from gone. Each kind of viewing is a
-     stacked card: on/off in the header, then WHEN (fixed height, so it never drifts as lists grow),
-     then All-or-Custom, then the feeds — searchable and capped once a list is big enough to hunt in.
-     A Special Live event airs when it airs, so the when-in-the-day question is never asked there. */
+     stacked card: on/off in the header, then WHEN. Nothing is bought by name (1 Nov 2026, user
+     call): events enter the Slike catalogue minutes before they air, so a campaign buys the kind on
+     a property — and the Special Live card never counts future events it cannot know. A Special
+     Live event airs when it airs, so the when-in-the-day question is never asked there. */
   const META = {
-    fast: { daypart: true, what: 'Always-on channels, bought by property',
-      count: mine => `${mine.length} channel${mine.length === 1 ? '' : 's'} on your properties` },
-    special: { daypart: false, what: 'Named one-offs — each airs at its own time',
-      count: mine => {
-        const n = mine.filter(e => e.ends >= B.flight.starts && e.starts <= B.flight.ends).length;
-        return n ? `${n} on air in your dates` : 'none in your dates yet — All still covers them'; } },
-    loop: { daypart: true, what: 'Feeds that never stop',
-      count: mine => `${mine.length} stream${mine.length === 1 ? '' : 's'}` },
+    fast: { daypart: true, what: 'Always-on channels', list: inv.channels, noun: 'channel' },
+    special: { daypart: false, what: 'Named one-offs — scheduled on the day, bought as a kind' },
+    loop: { daypart: true, what: 'Feeds that never stop', list: inv.loops, noun: 'stream' },
   };
   const dpSeg = st => {
     const cur = B.t.daypart_by[st] || B.t.daypart || 'all';
@@ -217,36 +165,31 @@ function zoneRows() {
           onclick="setDaypartFor('${st}','${d.id}')">${esc(d.name)}${cur === d.id && d.hours ? `<i>${esc(d.hours)}</i>` : ''}</button>`).join('')}</div></div>`;
   };
   const bucketCard = st => {
-    const cfg = ZCFG()[st.id], m = META[st.id];
+    const m = META[st.id];
     const can = fmt().streams.includes(st.id);
-    const on = can && B.t.streams.includes(st.id);
-    const mine = cfg.list.filter(x => pickedProps().includes(x.property));
-    const n = B.t[st.id][cfg.key].length;
-    const custom = n > 0 || !!B.zonePick?.[st.id];
-    // the header carries the one number that matters; an unmet gate gets three words, nothing more
-    const state = !on ? ''
-      : custom ? (n ? `${n} of ${mine.length} picked` : 'pick at least one')
-      : m.count(mine);
-    return `<div class="vacc ${on ? 'on' : ''} ${can ? '' : 'dis'}">
-      <button class="vh" ${can ? `onclick="toggleStream('${st.id}')"` : 'disabled title="This format cannot run here"'}>
+    const inList = B.t.streams.includes(st.id);
+    const props = pickedProps();
+    /* A kind the platform already knows it would refuse greys out at the point of choice, wearing
+       its reason — held on every property picked. One already ticked never locks: the way back out
+       stays open, and the clash card says the rest. */
+    const gates = props.map(p => B.opts?.buckets?.[`${p}:${st.id}`]).filter(Boolean);
+    const shut = can && gates.length === props.length && gates.every(g => g.status !== 'ok');
+    const on = can && inList;
+    const mine = m.list ? m.list.filter(x => props.includes(x.property)).length : null;
+    // the header carries one fact: a catalogue count where the catalogue is stable, words where it is not
+    const state = shut && !on ? (gates[0].status === 'held' ? 'held' : 'fully promised')
+      : !on ? ''
+      : mine != null ? `${mine} ${m.noun}${mine === 1 ? '' : 's'} on your properties`
+      : 'whatever airs on your properties';
+    const dead = !can || (shut && !on);
+    return `<div class="vacc ${on ? 'on' : ''} ${dead ? 'dis' : ''}">
+      <button class="vh" ${!can ? 'disabled title="This format cannot run here"'
+        : dead ? `disabled title="${esc(gates[0].why)}"` : `onclick="toggleStream('${st.id}')"`}>
         <i class="vt">${on ? '✓' : ''}</i>
         <span class="vtx"><b>${esc(st.name)}</b><small>${esc(m.what)}</small></span>
         <em class="vstate">${esc(state)}</em>
       </button>
-      ${on ? `<div class="vbody">
-        ${m.daypart ? dpSeg(st.id) : ''}
-        <div class="vrow">
-          <span class="vdl">Where exactly</span>
-          <div class="seg small">
-            <button class="${custom ? '' : 'on'}" onclick="zoneAll('${st.id}','${cfg.key}')">All <i>incl. upcoming</i></button>
-            <button class="${custom ? 'on' : ''}" onclick="zoneCustom('${st.id}','${cfg.key}')">Choose ${cfg.noun}</button>
-          </div>
-        </div>
-        ${custom ? `<div class="feeds">
-            ${mine.length > 8 ? `<input class="zq" placeholder="Search ${cfg.noun}…" value="${esc((B.zoneQ || {})[st.id] || '')}" oninput="zoneSearch('${st.id}', this.value)">` : ''}
-            <div class="chips feedcap" id="feeds-${st.id}">${bucketFeedChips(st.id)}</div>
-          </div>` : ''}
-      </div>` : ''}
+      ${on && m.daypart ? `<div class="vbody">${dpSeg(st.id)}</div>` : ''}
     </div>`;
   };
 
@@ -269,20 +212,6 @@ function zoneRows() {
       <span class="tlab">Viewing</span>
       <div class="vaccs">${inv.streams.map(bucketCard).join('')}</div>
     </div>`;
-}
-
-/* All-or-Custom is a stated choice, not a toggle to decode: All empties the list and closes the
-   picker; Custom opens it with nothing pre-ticked, waiting for names. */
-
-function zoneAll(path, key) {
-  B.t[path][key] = [];
-  B.zonePick = { ...(B.zonePick || {}), [path]: false };
-  stepWhere(); runAvailability(); syncNext();
-}
-
-function zoneCustom(path, key) {
-  B.zonePick = { ...(B.zonePick || {}), [path]: true };
-  stepWhere(); syncNext();
 }
 
 function stepWhere() {
@@ -326,15 +255,6 @@ function toggleIn(list, id) {
   if (i < 0) list.push(id); else list.splice(i, 1);
   return list;
 }
-
-function toggleBranch(path, key, id) {
-  toggleIn(B.t[path][key], id);
-  // choosing by name ends the "picking" limbo; unpicking the last one returns to it, not to All
-  B.zonePick = { ...(B.zonePick || {}), [path]: !B.t[path][key].length };
-  stepWhere(); runAvailability();
-}
-/* The All chip is a toggle: lit means everything incl. upcoming; clicking it again opens a clean
-   slate to choose from, so nobody has to un-tick a crowd to get to one. */
 
 function allProps() { B.propMode = 'all'; B.t.properties = []; repaint('pkProps'); if (B.step === 2) runAvailability(); }
 

@@ -294,7 +294,7 @@ it. Fixtures also cannot lie — `loadScenario` re-derives every campaign's stat
 
 ## 11. Testing
 
-`test/` — no framework, no config, one dependency (`puppeteer-core`). 62 cases, two surfaces.
+`test/` — no framework, no config, one dependency (`puppeteer-core`). 76 cases, two surfaces.
 
 ```
 npm start                  the suite talks to a real server; start it first

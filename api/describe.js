@@ -4,7 +4,7 @@
    every break" while the platform enforced something else entirely — a promise printed on the
    client's campaign that nothing in the system was keeping. */
 
-import { PROPERTIES, EVENTS, LOOPS, CHANNELS, STREAMS, DAYPARTS } from './inventory.js';
+import { PROPERTIES, STREAMS, DAYPARTS } from './inventory.js';
 import { placementById } from './formats.js';
 
 const nameOf = (list, id) => list.find(x => x.id === id)?.name || id;
@@ -35,16 +35,13 @@ export const everyWords = s => s % 60 === 0
 function howOften(e) {
   if (!e) return '';
   const move = e.motion ? `, ${e.motion === 'flip' ? 'holding and flipping' : 'sliding across'}` : '';
-  return `showing for ${e.hold_s} seconds every ${everyWords(e.gap_s)}${move}`;
+  const first = e.first_at_s ? `first at ${everyWords(e.first_at_s)}, then ` : '';
+  return `${first}showing for ${e.hold_s} seconds every ${everyWords(e.gap_s)}${move}`;
 }
 
 function whereItRuns(t = {}) {
   const bits = [];
   bits.push(t.properties?.length ? joinWords(names(PROPERTIES, t.properties)) : 'all our properties');
-  // each branch only speaks for the kind of viewing it belongs to
-  if (t.fast?.channels?.length) bits.push(`on ${joinWords(names(CHANNELS, t.fast.channels))}`);
-  if (t.special?.events?.length) bits.push(`during ${joinWords(names(EVENTS, t.special.events))}`);
-  if (t.loop?.loops?.length) bits.push(`on ${joinWords(names(LOOPS, t.loop.loops))}`);
   return bits.join(', ');
 }
 

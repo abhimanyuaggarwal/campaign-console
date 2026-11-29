@@ -36,7 +36,7 @@ export const FORMATS = [
     min_width: 1280,
     ideal: '1920 × 1080',
     min_seconds: 10,
-    platforms: ['desktop', 'mweb', 'android', 'ios', 'ctv'],
+    platforms: ['desktop', 'mweb', 'amp', 'android', 'ios', 'ctv'],
     streams: ['fast', 'special', 'loop'],
     /* The see-through corner is OUR geometry, not the agency's — it comes from the squeeze ratio,
        which is a platform decision they cannot know and which we may change. So we take a whole
@@ -66,7 +66,7 @@ export const FORMATS = [
     sizes: [[1920, 320], [1280, 214], [728, 90]],
     ideal: '1920 × 320',
     min_seconds: 10,
-    platforms: ['desktop', 'mweb', 'android', 'ios', 'ctv'],
+    platforms: ['desktop', 'mweb', 'amp', 'android', 'ios', 'ctv'],
     streams: ['fast', 'special', 'loop'],
     preview: { kind: 'lower_third', band_h: 30 },
     requirements: [
@@ -79,14 +79,14 @@ export const FORMATS = [
   {
     id: 'ticker',
     name: 'Ticker',
-    what: 'A line of the client\'s own words, sliding along the bottom',
+    what: 'A strip of the client\'s own words, sliding along the bottom',
     /* Every other format is a file. This one is a sentence, because the point of a ticker is that
        the words move — a picture of moving words is just a banner. So there is nothing to upload,
        nothing to condition, and nothing that can arrive at the wrong size. */
     asset: 'text',
     max_chars: 90,
     min_chars: 8,
-    ideal: 'one line, under 90 characters',
+    ideal: '1920 × 120 strip',
     /* Artwork is the other way in, and in practice the commoner one: a brand font, a logo lockup,
        small-print legals, or Devanagari and Tamil — none of which survive being typed into a box and
        rendered in whatever font the device happens to have. So a ticker is EITHER a line we set or a
@@ -100,79 +100,59 @@ export const FORMATS = [
       speed_px_s: 200,             // a comfortable broadcast crawl on a 1920 frame
       clear_ends: 40,              // so the message does not butt against itself as it loops
     },
-    platforms: ['desktop', 'mweb', 'android', 'ios', 'ctv'],
+    platforms: ['desktop', 'mweb', 'amp', 'android', 'ios', 'ctv'],
     streams: ['fast', 'special', 'loop'],
     preview: { kind: 'ticker', band_h: 11.11 },
     requirements: [
-      'Type one line, or upload a strip 120 px tall',
+      'Upload a strip 120 px tall — typed text comes when the player can draw it',
       'PNG or JPG, RGB — no GIF, no CMYK',
       '1920 to 7680 px wide, under 350 KB',
     ],
   },
 ];
 
-/* WHERE EACH FORMAT SITS ON THE SCREEN.
-
-   Position belongs to the platform, not to a deal — it has to coexist with subtitles, scoreboards and
-   our own graphics, and two clients choosing "top" would collide. But belonging to the platform is
-   not the same as being buried in source: this is the one place it is set, and everything downstream
-   reads it — the previews, the artwork templates we hand to agencies, the size checks, and the
-   arithmetic on how long a strip takes to pass. Move a number here and all of those move with it. */
-export const LAYOUT = {
-  lband: { corner: 'tl', content_w: 75, content_h: 75 },
-  band: { edge: 'bottom' },
-  ticker: { edge: 'bottom', band_h: 120, speed_px_s: 200 },
+/* WHAT THE PLAYER CAN DRAW — its display slots, by the keys the Player Console carries on the wire
+   (`l_50` · `player_bottom` · `player_top`). User call, 1 Nov 2026: a layout is the player's, never
+   sold — a seller choosing corners would have one channel behave differently every eight minutes —
+   so the console shows the one a format is drawn in, with a preview, and this list grows as the
+   player builds more. The numbers below are the console's drawing of each slot; the player owns the
+   real sizes ("the display slot owns its size set on the player side"). */
+export const LAYOUTS = [
+  { id: 'l_50', name: 'L-band 50', draws: ['lband'],
+    what: 'The programme keeps the top-left; the ad fills the L',
+    geometry: { corner: 'tl', content_w: 75, content_h: 75 } },
+  { id: 'player_bottom', name: 'Player bottom', draws: ['band', 'ticker'],
+    what: 'A strip along the bottom of the picture',
+    geometry: { edge: 'bottom', band_h: 120, speed_px_s: 200 } },
+  { id: 'player_top', name: 'Player top', draws: ['band', 'ticker'],
+    what: 'A strip along the top of the picture',
+    geometry: { edge: 'top', band_h: 120, speed_px_s: 200 } },
+];
+export const layoutById = id => LAYOUTS.find(l => l.id === id);
+/* The one a format is drawn in today — the first slot that draws it. When the player can draw more
+   than one for a format, the surface's line in the Player Console will say which, and the console
+   will show it per surface — still never as a thing a seller picks. */
+export const layoutFor = format => LAYOUTS.find(l => l.draws.includes(format)) || null;
+export const layoutsFor = format => LAYOUTS.filter(l => l.draws.includes(format));
+/* What a player and a campaign record carry: the layout by name, with the console's drawing of it. */
+export const layoutPayload = format => {
+  const l = layoutFor(format);
+  return l ? { id: l.id, name: l.name, what: l.what, geometry: l.geometry } : null;
 };
 
-export const LAYOUT_SPEC = [
-  { format: 'lband', name: 'L-band', fields: [
-    { id: 'corner', name: 'The programme sits', kind: 'choice',
-      options: [['tl', 'Top left'], ['tr', 'Top right']] },
-    { id: 'content_w', name: 'Width it keeps', unit: '%', options: [65, 70, 75, 80] },
-    { id: 'content_h', name: 'Height it keeps', unit: '%', options: [65, 70, 75, 80] },
-  ] },
-  { format: 'band', name: 'Banner', fields: [
-    { id: 'edge', name: 'Sits along the', kind: 'choice',
-      options: [['bottom', 'Bottom'], ['top', 'Top']] },
-  ] },
-  { format: 'ticker', name: 'Ticker', fields: [
-    { id: 'edge', name: 'Sits along the', kind: 'choice',
-      options: [['bottom', 'Bottom'], ['top', 'Top']] },
-    { id: 'band_h', name: 'Band height', unit: 'px of 1080', options: [96, 120, 144],
-      breaks: 'strips already uploaded at another height' },
-    { id: 'speed_px_s', name: 'Scroll speed', unit: 'px a second', options: [150, 200, 250],
-      note: 'changes how long a strip takes to pass' },
-  ] },
-];
-
-export function setLayout(next = {}) {
-  const bad = [];
-  for (const g of LAYOUT_SPEC) {
-    for (const f of g.fields) {
-      const v = next[g.format]?.[f.id];
-      if (v === undefined) continue;
-      const allowed = f.kind === 'choice' ? f.options.map(o => o[0]) : f.options;
-      if (!allowed.includes(f.kind === 'choice' ? v : Number(v))) {
-        bad.push(`${g.format}.${f.id} (found ${v}, allowed ${allowed.join(', ')})`);
-      } else {
-        LAYOUT[g.format][f.id] = f.kind === 'choice' ? v : Number(v);
-      }
-    }
-  }
-  return bad;
-}
-
-/* The formats as the console should see them: the fixed spec, with the geometry folded in. */
+/* The formats as the console should see them: the fixed spec, the player's layout folded into the
+   preview, and every layout the player can draw for it. */
 export function formatsPayload() {
   return FORMATS.map(f => {
-    const L = LAYOUT[f.id] || {};
-    const out = { ...f };
+    const L = layoutFor(f.id)?.geometry || {};
+    const out = { ...f, layout: layoutPayload(f.id),
+      layouts: layoutsFor(f.id).map(l => ({ id: l.id, name: l.name, what: l.what, geometry: l.geometry, drawn: l.id === layoutFor(f.id)?.id })) };
     if (f.id === 'lband') {
       out.preview = { ...f.preview, corner: L.corner, content: { w: L.content_w, h: L.content_h } };
     } else if (f.id === 'ticker') {
       out.preview = { ...f.preview, edge: L.edge, band_h: +(L.band_h / 1080 * 100).toFixed(2) };
       out.artwork = { ...f.artwork, height: L.band_h, speed_px_s: L.speed_px_s };
-      out.requirements = [`Type one line, or upload a strip ${L.band_h} px tall`,
+      out.requirements = [`Upload a strip ${L.band_h} px tall — typed text comes when the player can draw it`,
         'PNG or JPG, RGB — no GIF, no CMYK',
         `${f.artwork.min_width} to ${f.artwork.max_width} px wide, under 350 KB`];
     } else {
@@ -204,19 +184,13 @@ export function formatsPayload() {
    `only`      formats that offer it (absent = all three) */
 export const EXPOSURE_DIALS = [
   // ---- when it shows ----
+  { id: 'first_at_s', group: 'when', name: 'First shows at', unit: 's',
+    what: 'Counted from when the viewer arrives — never over an ad break.' },
   { id: 'hold_s', group: 'when', name: 'Stays on screen for', unit: 's',
     what: 'It disappears on its own.',
     what_for: { ticker: 'How long the strip stays up; the line repeats.' } },
   { id: 'gap_s', group: 'when', name: 'Comes back every', unit: 's',
-    what: 'The first showing is one gap in, not on arrival.' },
-
-  // ---- where it sits ----
-  { id: 'corner', group: 'where', name: 'The programme sits', kind: 'choice', only: ['lband'],
-    labels: { tl: 'Top left', tr: 'Top right' } },
-  { id: 'content_w', group: 'where', name: 'Width it keeps', unit: '%', only: ['lband'] },
-  { id: 'content_h', group: 'where', name: 'Height it keeps', unit: '%', only: ['lband'] },
-  { id: 'edge', group: 'where', name: 'Sits along the', kind: 'choice', only: ['band', 'ticker'],
-    labels: { bottom: 'Bottom', top: 'Top' } },
+    what: 'Counted from the first showing.' },
 
   // ---- how it behaves ----
   { id: 'motion', group: 'how', name: 'How it moves', kind: 'choice', only: ['ticker'],
@@ -226,11 +200,15 @@ export const EXPOSURE_DIALS = [
 
 export const DIAL_GROUPS = [
   { id: 'when', name: 'When it shows' },
-  { id: 'where', name: 'Where it sits' },
   { id: 'how', name: 'How it behaves' },
 ];
 
+/* WHEN THE FIRST ONE SHOWS (1 Nov 2026, user call: a dial, not a constant). The old rule was "one gap
+   in" — eight minutes for an L-band — on streams whose average view runs two and a half; it now has
+   its own row, counted from the viewer's arrival, and the gap counts from it. 30 s is a starting
+   point a seller changes, not a promise. */
 const TIMING = {
+  first_at_s: { def: 30, min: 5, max: 600, options: [10, 30, 60, 120, 300] },
 };
 
 export const EXPOSURE = {
@@ -238,21 +216,16 @@ export const EXPOSURE = {
     ...TIMING,
     hold_s: { def: 15, min: 5, max: 120, options: [10, 15, 20, 30, 45] },
     gap_s: { def: 480, min: 60, max: 3600, options: [180, 300, 480, 720, 1200, 1800] },
-    corner: { def: 'tl', options: ['tl', 'tr'], from_layout: true },
-    content_w: { def: 75, min: 50, max: 90, options: [65, 70, 75, 80], from_layout: true },
-    content_h: { def: 75, min: 50, max: 90, options: [65, 70, 75, 80], from_layout: true },
   },
   band: {
     ...TIMING,
     hold_s: { def: 10, min: 5, max: 120, options: [5, 10, 15, 20, 30] },
     gap_s: { def: 300, min: 60, max: 3600, options: [120, 180, 300, 480, 720, 1200] },
-    edge: { def: 'bottom', options: ['bottom', 'top'], from_layout: true },
   },
   ticker: {
     ...TIMING,
     hold_s: { def: 60, min: 10, max: 300, options: [30, 45, 60, 90, 120] },
     gap_s: { def: 600, min: 60, max: 3600, options: [300, 480, 600, 900, 1200, 1800] },
-    edge: { def: 'bottom', options: ['bottom', 'top'], from_layout: true },
     motion: { def: 'crawl', options: ['crawl', 'flip'] },
     direction: { def: 'rtl', options: ['rtl', 'ltr'] },
   },
@@ -261,16 +234,15 @@ export const EXPOSURE = {
 export const dialsFor = format => EXPOSURE_DIALS.filter(d =>
   (!d.only || d.only.includes(format)) && EXPOSURE[format]?.[d.id]);
 
-/* A campaign starts from the house default. Anything the platform sets in Settings wins over the
-   spec's own default, so changing the house geometry changes what new campaigns inherit — and only
-   what they inherit. Campaigns already booked keep the numbers they were sold on. */
+/* A campaign starts from the spec's default; campaigns already booked keep the numbers they were
+   sold on. Where it sits is not in here — that is the player's layout (LAYOUTS). */
 export const defaultExposure = format => {
   const spec = EXPOSURE[format];
   if (!spec) return null;
   const out = {};
   for (const d of dialsFor(format)) {
     const sp = spec[d.id];
-    out[d.id] = sp.from_layout && LAYOUT[format]?.[d.id] !== undefined ? LAYOUT[format][d.id] : sp.def;
+    out[d.id] = sp.def;
   }
   return out;
 };
@@ -339,20 +311,12 @@ export function check(format, file) {
   }
 
   if (f.asset === 'text') {
-    const text = String(file?.text || '').trim();
-    const n = [...text].length;
-    out.push(n >= f.min_chars && n <= f.max_chars
-      ? { ok: true, label: 'Length', detail: `${n} characters` }
-      : { ok: false, label: 'Length', detail: n
-          ? `${n} characters — a ticker line is ${f.min_chars} to ${f.max_chars}`
-          : 'nothing written yet' });
-    out.push(!/[\r\n\t]/.test(text)
-      ? { ok: true, label: 'One line', detail: 'no breaks' }
-      : { ok: false, label: 'One line', detail: 'a ticker cannot carry a line break — write it as one sentence' });
-    out.push(!/[<>]/.test(text)
-      ? { ok: true, label: 'Plain text', detail: 'no markup' }
-      : { ok: false, label: 'Plain text', detail: 'remove the < and > characters' });
-    return out;
+    /* Typed text waits for the player to draw it (1 Nov 2026, user call: strips only in phase 1). A
+       line typed here would render in whatever font five platforms happen to have — Devanagari and a
+       brand face among the casualties — so a typed ticker is refused by name, and a strip the client
+       drew is the way in. The length / one-line / plain-text checks come back with the renderer. */
+    return [{ ok: false, label: 'Typed text',
+      detail: 'the player cannot draw typed text yet — upload a strip instead' }];
   }
 
   const type = (file.type || '').toLowerCase();
@@ -409,7 +373,7 @@ export function check(format, file) {
 
 /* One pass of a strip, in seconds — width over speed. Arithmetic, so it can be quoted at a client. */
 export const passSeconds = (f, file) =>
-  f?.artwork && file?.width ? Math.round((file.width / LAYOUT.ticker.speed_px_s) * 10) / 10 : null;
+  f?.artwork && file?.width ? Math.round((file.width / layoutFor('ticker').geometry.speed_px_s) * 10) / 10 : null;
 
 /* A strip is refused for the reasons broadcast refuses one: it is the wrong height for the band, it
    is too short to loop or too long to read, it is the wrong colour space, or it is a moving image
@@ -429,7 +393,7 @@ function checkArtwork(f, file) {
     : { ok: false, label: 'File size', detail: `${kb(size)} — the limit is ${kb(a.max_bytes)}` });
 
   const w = Number(file.width) || 0, h = Number(file.height) || 0;
-  const bandH = LAYOUT.ticker.band_h;
+  const bandH = layoutFor('ticker').geometry.band_h;
   out.push(h === bandH
     ? { ok: true, label: 'Height', detail: `${h} px` }
     : { ok: false, label: 'Height', detail: `${h} px — the band is exactly ${bandH} px tall. `

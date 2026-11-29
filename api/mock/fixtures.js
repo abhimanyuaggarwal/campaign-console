@@ -89,4 +89,20 @@ export function reports() {
   ];
 }
 
+/* ---------- where the Player Console asks us ---------- */
+/* The live surfaces whose ad setup carries the Campaign Console line. Six properties wired on all
+   five phase-1 platforms; Gadgets Now and Speaking Tree on the web only (their apps carry no live
+   player); MensXP not at all — so the demo world shows every state a surface can be in. */
+export function placements() {
+  const WEB = ['desktop', 'mweb', 'amp'], APPS = ['android', 'ios'];
+  const SHORT = { toi: 'TOI', et: 'ET', nbt: 'NBT', mt: 'MT', cb: 'Cricbuzz', tn: 'Times Now', gn: 'Gadgets Now', st: 'Speaking Tree' };
+  const out = [];
+  const wire = (property, platforms) => platforms.forEach(platform =>
+    out.push({ property, platform, setup: `${SHORT[property]} · live player`, since: addDays(today(), -20) }));
+  for (const p of ['toi', 'et', 'nbt', 'mt', 'cb', 'tn']) wire(p, [...WEB, ...APPS]);
+  wire('gn', WEB);
+  wire('st', WEB);
+  return out;
+}
+
 export { OWNER };

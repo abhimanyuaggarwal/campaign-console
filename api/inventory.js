@@ -1,5 +1,6 @@
 /* The inventory catalogue — what we have to sell.
-   Live only: a property owns broadcast events and FAST channels, and a campaign buys those.
+   Live only: a campaign buys a property's live viewing by KIND — FAST, Special Live, loop lives —
+   never a named stream (1 Nov 2026: events enter the Slike catalogue minutes before they air).
    Screens are still MEASURED (the request tells us the device) but are not targetable — with a
    stitcher, what reaches us about a device is whatever the stitcher chooses to pass on. */
 
@@ -31,10 +32,14 @@ export const PARTNERS = [
 export const PLATFORMS = [
   { id: 'desktop', name: 'Desktop', screen: 'web' },
   { id: 'mweb', name: 'Mobile web', screen: 'web' },
+  { id: 'amp', name: 'AMP', screen: 'web' },
   { id: 'android', name: 'Android app', screen: 'app' },
   { id: 'ios', name: 'iOS app', screen: 'app' },
   { id: 'ctv', name: 'Connected TV', screen: 'tv' },
 ];
+/* The surfaces an overlay can be drawn on (1 Nov 2026, user call): web, mobile web, AMP, Android,
+   iOS. Connected TV is measured but has no overlay renderer, so it is not a surface. */
+export const OVERLAY_PLATFORMS = PLATFORMS.filter(p => p.screen !== 'tv').map(p => p.id);
 
 export const CHANNELS = [
   { id: 'toi24', name: 'TOI Headlines 24×7', property: 'toi' },
@@ -43,8 +48,8 @@ export const CHANNELS = [
   { id: 'nbtlive', name: 'NBT Live', property: 'nbt' },
 ];
 
-/* SPECIAL LIVE — a named one-off with dates. Comes from the newsroom's schedule, so it appears and
-   disappears; a campaign books it by name. */
+/* SPECIAL LIVE — a named one-off with dates. Comes from the Slike catalogue, created minutes before
+   it airs; reporting and serving know it by name, a campaign only ever buys the kind. */
 export const EVENTS = [
   { id: 'indaus', name: 'India–Australia series', property: 'cb',
     starts: '2026-08-06', ends: '2026-08-28', time: '2:30 pm', kind: 'Cricket · 5 ODIs' },
@@ -120,12 +125,12 @@ export const LOOPS = [
   { id: 'tnlive', name: 'Times Now Live', property: 'tn', kind: 'News · 24×7' },
 ];
 
-/* The three kinds of viewing a campaign can buy. FAST is bought at property level — there are no
-   named programmes in it — while the other two are bought by name. */
+/* The three kinds of viewing a campaign can buy — each at property level (1 Nov 2026, user call):
+   nothing is bought by name, because the catalogue is written minutes before a stream airs. */
 export const STREAMS = [
   { id: 'fast', name: 'FAST Streams', live: true, by: 'property' },
-  { id: 'special', name: 'Special Live', live: true, by: 'name' },
-  { id: 'loop', name: 'Live Streams', live: true, by: 'name', hint: 'loop lives' },
+  { id: 'special', name: 'Special Live', live: true, by: 'property' },
+  { id: 'loop', name: 'Live Streams', live: true, by: 'property', hint: 'loop lives' },
 ];
 
 export const REGIONS = [
@@ -177,7 +182,8 @@ export const ALL = {
   dayparts: DAYPARTS, moments: MOMENTS, channel_schedule: CHANNEL_SCHEDULE,
 };
 
-/* Every named thing a campaign can actually buy, with the property that owns it. */
+/* Every named stream the catalogue knows, with the property that owns it — for reporting, and for
+   serving when a content id names one. Never for buying. */
 export const FEEDS = [
   ...EVENTS.map(e => ({ ...e, stream: 'special' })),
   ...LOOPS.map(l => ({ ...l, stream: 'loop' })),

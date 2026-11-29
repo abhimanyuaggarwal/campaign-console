@@ -10,9 +10,9 @@
    backend arrives.                                                                                 */
 
 import { today, addDays, normaliseTargeting } from '../store.js';
-import { advertisers, deal, campaign, creativeRecord, sampleCreatives, reports, OWNER } from './fixtures.js';
+import { advertisers, deal, campaign, creativeRecord, sampleCreatives, reports, placements, OWNER } from './fixtures.js';
 
-const world = () => ({ advertisers: [], agreements: [], campaigns: [], creatives: [], reports: [] });
+const world = () => ({ advertisers: [], agreements: [], campaigns: [], creatives: [], reports: [], placements: placements() });
 
 const attach = (c, cr) => { c.creatives = [{ creative_id: cr.id, share: null, properties: [], platforms: [], starts: null, ends: null }]; };
 
@@ -36,8 +36,7 @@ function demo() {
   const cmp1 = campaign({ agreement_id: ag1.id, name: 'L-band through the cricket',
     format: 'lband', deal_type: 'exclusivity', goal: null, placement: 'around',
     exposure: { hold_s: 20, gap_s: 480 },
-    targeting: normaliseTargeting({ properties: ['cb', 'toi'], streams: ['special'],
-      special: { events: ['indaus'] }, daypart: 'prime' }),
+    targeting: normaliseTargeting({ properties: ['cb', 'toi'], streams: ['special'], daypart: 'prime' }),
     flight: { starts, ends }, delivered: 41200, status: 'live', created_at: Date.now() - 6 * 864e5 });
   w.campaigns.push(cmp1);
 
@@ -98,17 +97,17 @@ function exclusiveHold() {
   w.advertisers = advertisers();
   const fresh = w.advertisers[2];
   const { starts, ends } = RUN();
-  const ag = deal({ advertiser_id: fresh.id, name: 'Freshfizz — India–Australia',
+  const ag = deal({ advertiser_id: fresh.id, name: 'Freshfizz — Cricbuzz Special Live',
     starts, ends, value: 4000000, agency: 'Madison Media', rate_type: 'sponsorship',
     status: 'live', created_at: Date.now() - 6 * 864e5 });
   w.agreements.push(ag);
-  w.campaigns.push(campaign({ agreement_id: ag.id, name: 'Exclusive through the series',
+  w.campaigns.push(campaign({ agreement_id: ag.id, name: 'Exclusive on Cricbuzz Special Live',
     format: 'lband', deal_type: 'exclusivity', goal: null, placement: 'around',
     exposure: { hold_s: 20, gap_s: 480 },
-    targeting: normaliseTargeting({ properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } }),
+    targeting: normaliseTargeting({ properties: ['cb'], streams: ['special'] }),
     flight: { starts, ends }, delivered: 62000, status: 'live', created_at: Date.now() - 6 * 864e5 }));
-  // somebody else who wants the same series — exclusivity only means anything against another deal
-  w.agreements.push(deal({ advertiser_id: w.advertisers[0].id, name: 'Arena — wants the same series',
+  // somebody else who wants the same zone — exclusivity only means anything against another deal
+  w.agreements.push(deal({ advertiser_id: w.advertisers[0].id, name: 'Arena — wants the same zone',
     starts, ends, value: 2500000, agency: 'GroupM', status: 'draft', created_at: Date.now() - 864e5 }));
   w.creatives = sampleCreatives(w.advertisers);
   return w;
@@ -165,13 +164,35 @@ function noCreative() {
   return w;
 }
 
+/* ---------- booked on a property whose live players do not ask us ---------- */
+
+function notPlaced() {
+  const w = world();
+  w.advertisers = advertisers();
+  const maruti = w.advertisers[0];
+  const { starts, ends } = RUN();
+  const ag = deal({ advertiser_id: maruti.id, name: 'Arena — MensXP push',
+    starts, ends, value: 1500000, agency: 'GroupM', status: 'live', created_at: Date.now() - 3 * 864e5 });
+  w.agreements.push(ag);
+  const c = campaign({ agreement_id: ag.id, name: 'Banner on MensXP',
+    goal: 800000, targeting: normaliseTargeting({ properties: ['mx'], streams: ['loop'] }),
+    flight: { starts, ends }, status: 'live', created_at: Date.now() - 3 * 864e5 });
+  w.campaigns.push(c);
+  w.creatives = sampleCreatives(w.advertisers);
+  const cr = w.creatives.find(x => x.format === 'band' && x.advertiser_id === maruti.id)
+    || w.creatives.find(x => x.format === 'band');
+  if (cr) attach(c, cr);
+  return w;
+}
+
 export const SCENARIOS = [
   { id: 'demo', name: 'Demo world', what: 'Three advertisers, two live campaigns, the full creative gallery. What the console opens on.', build: demo },
   { id: 'empty', name: 'Nothing sold yet', what: 'Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states.', build: empty },
-  { id: 'exclusive-hold', name: 'Zone already promised', what: 'One exclusivity campaign owns India–Australia. Every booking into it must be refused.', build: exclusiveHold },
+  { id: 'exclusive-hold', name: 'Zone already promised', what: 'One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused.', build: exclusiveHold },
   { id: 'contended', name: 'Two campaigns, one zone', what: 'Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order.', build: contended },
   { id: 'overbooked', name: 'Overbooked zone', what: 'The same zone with goals far past capacity, so both run visibly behind.', build: overbooked },
   { id: 'no-creative', name: 'Live with no artwork', what: 'A live campaign with nothing attached — the “no creative” status and its gate.', build: noCreative },
+  { id: 'not-placed', name: 'Booked, nowhere to show', what: 'A live campaign on a property whose live players do not carry the Campaign Console line — the “not placed” status.', build: notPlaced },
 ];
 
 export const scenarioById = id => SCENARIOS.find(s => s.id === id);

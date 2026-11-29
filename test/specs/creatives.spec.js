@@ -188,3 +188,20 @@ test({
     expect(await ev(() => document.body.innerText), 'stated').toContain('No creative');
   },
 });
+
+test({
+  id: 'CV-12', journey: J, surface: 'api',
+  title: 'A typed ticker is refused by name until the player can draw type; a seeded one reads refused',
+  given: 'The demo world, whose library holds a typed Arena ticker',
+  when: 'A line of text is posted as a ticker, and the seeded one is read',
+  then: '422 TYPED_TEXT_NOT_YET for the post; the seeded record is refused on the Typed text check',
+  async run({ api, expect }) {
+    const r = await api.post('/v2/creatives', { format: 'ticker', name: 'typed', advertiser_id: 'adv_1001',
+      text: 'Maruti Arena. 0% interest till September.' });
+    expect(r.status, 'status').toBe(422);
+    expect(r.body.error, 'error').toBe('TYPED_TEXT_NOT_YET');
+    const seeded = await api.get('/v2/creatives/cr_1012');
+    expect(seeded.body.status, 'seeded status').toBe('refused');
+    expect(seeded.body.checks[0].label, 'the check').toBe('Typed text');
+  },
+});

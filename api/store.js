@@ -5,6 +5,7 @@
    they go into and the rules for normalising one. */
 
 import { defaultExposure, EXPOSURE, dialsFor } from './formats.js';
+import { PROPERTIES, OVERLAY_PLATFORMS } from './inventory.js';
 
 export const db = {
   advertisers: [],
@@ -12,6 +13,7 @@ export const db = {
   campaigns: [],
   creatives: [],
   reports: [],
+  placements: [],   // the live surfaces whose ad setup carries this console's line — see surfacesOf
 };
 
 let n = 1000;
@@ -29,19 +31,46 @@ export const campaign = id => db.campaigns.find(c => c.id === id);
 export const creative = id => db.creatives.find(c => c.id === id);
 export const campaignsOf = agId => db.campaigns.filter(c => c.agreement_id === agId);
 
-/* Targeting is a tree, because the inventory is one: a property owns feeds, and a feed is what a
-   campaign actually buys. Screens are not in here — with a stitcher, the device signal is whatever
-   the stitcher passes on, so we report it and never sell it. An empty list means "all of it". */
+/* WHERE THE PLAYER CONSOLE ASKS US.
+   A surface is a property × platform whose live ad setup carries the line that points at this
+   console. Ops wires it once; every campaign booked afterwards flows through it without anyone
+   touching the setup again (user call, 1 Nov 2026). Mirrored from the Player Console — a seeded
+   list today, its publish plane later. A campaign with no wired surface under its targeting holds
+   its zone and cannot air, which the status says out loud (`not placed`) rather than a quiet zero. */
+export function surfacesOf(t = {}) {
+  const props = t.properties?.length ? t.properties : PROPERTIES.map(p => p.id);
+  const on = [], off = [];
+  for (const property of props) {
+    for (const platform of OVERLAY_PLATFORMS) {
+      const w = db.placements.find(p => p.property === property && p.platform === platform);
+      if (w) on.push({ property, platform, setup: w.setup }); else off.push({ property, platform });
+    }
+  }
+  return { on, off };
+}
+
+/* Targeting is properties, then the kinds of live viewing on them (FAST · Special Live · loop
+   lives), then time. Never a named stream (1 Nov 2026, user call): events enter the Slike catalogue
+   minutes before they air, so a campaign buys the kind on a property. Screens are not in here —
+   with a stitcher, the device signal is whatever the stitcher passes on, so we report it and never
+   sell it. An empty list means "all of it". */
 export const EMPTY_TARGETING = () => ({
   streams: ['fast', 'special', 'loop'],
   properties: [],
-  fast: { channels: [] },      // empty = every channel on the picked properties, incl. upcoming
-  special: { events: [] },
-  loop: { loops: [] },
   countries: [], daypart: 'all', daypart_by: {}, days: [],
 });
 
 const arr = v => Array.isArray(v) ? v : [];
+
+/* Anything a request tries to buy by name — a channel, an event, a loop. Refused at the door with
+   the reason, never silently trimmed to the property. */
+export function namedFeedsIn(t = {}) {
+  const n = [];
+  if (arr(t.fast?.channels).length) n.push('a FAST channel');
+  if (arr(t.special?.events ?? t.event?.events ?? t.events).length) n.push('a Special Live event');
+  if (arr(t.loop?.loops).length) n.push('a live stream');
+  return n.length ? n.join(', ') : null;
+}
 
 /* How the platform chooses between creatives that are equally eligible for a slot.
    "In order" needs to know where a viewer is in the sequence, which we only know where we hold a
@@ -79,10 +108,11 @@ export function normaliseExposure(c = {}) {
 /* A creative sits IN a campaign with its own settings — so the same file in two campaigns can have
    two different shares. The settings belong to the attachment, never to the file. */
 /* A campaign's state is derived from what it holds, never typed in: nothing attached and it cannot
-   run; a goal already met and it is done. Draft and paused are the two states a person chooses —
+   run; no live player wired to ask for it and it cannot run either; a goal already met and it is done. Draft and paused are the two states a person chooses —
    everything else follows from the record, so no fixture and no patch can claim a state the
    platform would not produce itself. */
 export const deriveStatus = c => !(c.creatives || []).length ? 'no creative'
+  : !surfacesOf(c.targeting).on.length ? 'not placed'
   : (c.goal && c.delivered >= c.goal) ? 'complete' : 'live';
 
 export function normaliseCreatives(c = {}) {
@@ -116,9 +146,6 @@ export function normaliseTargeting(t = {}) {
     if (out.streams.includes(k) && v && v !== out.daypart) out.daypart_by[k] = v;
   }
   out.days = arr(t.days);
-  out.fast.channels = arr(t.fast?.channels);
-  out.special.events = arr(t.special?.events ?? t.event?.events ?? t.events);
-  out.loop.loops = arr(t.loop?.loops);
   return out;
 }
 

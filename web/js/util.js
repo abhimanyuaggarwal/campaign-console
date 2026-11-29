@@ -116,7 +116,27 @@ function scheduleLine(c) {
   const e = c.exposure;
   if (!e) return '—';
   const move = e.motion ? ` · ${e.motion === 'flip' ? 'holds and flips' : 'slides across'}` : '';
-  return `${e.hold_s}s on screen, every ${everyWords(e.gap_s)}${move}`;
+  const first = e.first_at_s ? `first at ${everyWords(e.first_at_s)} · ` : '';
+  return `${first}${e.hold_s}s on screen, every ${everyWords(e.gap_s)}${move}`;
+}
+
+/* Where a campaign can actually be shown — the live players whose setup carries this console's line.
+   Said per property: a property missing on every surface is named once; one missing only on its apps
+   says which. */
+const PLATFORM_WORD = { desktop: 'web', mweb: 'mobile web', amp: 'AMP', android: 'Android', ios: 'iOS', ctv: 'TV' };
+function surfacesWords(s) {
+  if (!s) return '';
+  if (!s.on.length) return '<span class="warn">Nowhere yet — no live player on it carries the Campaign Console line, so it cannot air</span>';
+  const props = [...new Set(s.on.map(x => x.property))];
+  const plats = [...new Set(s.on.map(x => x.platform))].map(p => PLATFORM_WORD[p] || p);
+  const head = `${props.length === 1 ? esc(invName('properties', props[0])) : `${props.length} properties`} · ${plats.join(', ')}`;
+  if (!s.off.length) return head;
+  const byProp = {};
+  for (const x of s.off) (byProp[x.property] ||= []).push(x.platform);
+  const gaps = Object.entries(byProp).map(([p, ps]) => s.on.some(x => x.property === p)
+    ? `${esc(invName('properties', p))} ${ps.map(q => PLATFORM_WORD[q] || q).join(', ')}`
+    : esc(invName('properties', p)));
+  return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — not wired in the Player Console</span>`;
 }
 
 /* What a campaign owns, as rows you can scan. The generated sentence is still the right form for
@@ -128,8 +148,11 @@ function termsRows(c) {
   const rows = [['How often it shows', scheduleLine(c)]];
   rows.push(['What is playing', (t.streams || []).map(x => invName('streams', x)).join(', ') || '—']);
   rows.push(['Properties', all('properties', t.properties, 'All properties')]);
-  if (t.special?.events?.length) rows.push(['Special Live', all('events', t.special.events)]);
-  if (t.loop?.loops?.length) rows.push(['Live Streams', all('loops', t.loop.loops)]);
+  // only the campaign record carries its surfaces; the row is marked raw because it carries a warning
+  if (c.surfaces) rows.push(['Placed on', surfacesWords(c.surfaces), true]);
+  // where it sits is the player's layout — a fact, never a dial (1 Nov 2026)
+  const lay = c.layout || (S.formats || []).find(f => f.id === c.format)?.layout;
+  if (lay) rows.push(['Drawn as', lay.name]);
   rows.push(['Countries', t.countries?.length ? t.countries.join(', ') : 'Everywhere we deliver']);
   const by = Object.entries(t.daypart_by || {});
   if (by.length) {
@@ -156,7 +179,7 @@ function thumb(c, size = 44) {
 function statusPill(status) {
   const map = {
     live: ['green', 'Live'], draft: ['', 'Draft'], complete: ['', 'Complete'], paused: ['amber', 'Paused'],
-    'no creative': ['amber', 'No creative'],
+    'no creative': ['amber', 'No creative'], 'not placed': ['amber', 'Not placed'],
     refused: ['red', 'Refused'], ready: ['green', 'Ready'], ended: ['', 'Ended'],
   };
   const [cls, label] = map[status] || ['', status];
@@ -165,8 +188,10 @@ function statusPill(status) {
 
 function formatTiles(selected, fn, arg, only) {
   const list = S.formats.filter(f => !only || only.includes(f.id));
+  // each tile leads with the layout the player draws the format in — the picture before the words
   return `<div class="tiles">${list.map(x => `
     <button class="tile ${selected === x.id ? 'on' : ''}" onclick="${fn}(${arg ? `'${arg}',` : ''}'${x.id}')">
+      ${x.layout ? layoutPreviewHtml(x.id, x.layout) : ''}
       <b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}</div>`;
 }
 

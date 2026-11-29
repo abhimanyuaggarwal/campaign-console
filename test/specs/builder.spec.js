@@ -64,24 +64,26 @@ test({
 
 test({
   id: 'BK-04', journey: J,
-  title: 'An option the platform would refuse greys out where it sits, with the reason',
-  given: 'A campaign at step two',
-  when: 'The Special Live bucket is opened',
-  then: 'The held event is disabled in place rather than offered and then refused',
+  title: 'A kind of viewing the platform would refuse greys out where it sits, with the reason',
+  given: 'A campaign at step two, narrowed to Cricbuzz, where Freshfizz holds Special Live',
+  when: 'The viewing cards are read',
+  then: 'Special Live is disabled in place wearing who holds it — never offered and then refused',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
     await wait(400);
     await ev(() => nextStep());
     await wait(2400);
-    await ev(() => [...document.querySelectorAll('.vacc')].find(c => /Special/.test(c.textContent)).querySelector('.vrow .seg button:last-child').click());
-    await wait(700);
-    const chip = await ev(() => {
-      const c = [...document.querySelectorAll('.chip.feed')].find(x => x.textContent.includes('India–Australia'));
-      return c ? { shut: c.classList.contains('shut'), disabled: c.disabled, why: c.title || '' } : null;
+    await ev(() => { toggleStream('special'); toggleProp('cb'); });
+    await wait(1600);
+    const card = await ev(() => {
+      const c = [...document.querySelectorAll('.vacc')].find(x => /Special/.test(x.textContent));
+      const b = c?.querySelector('.vh');
+      return b ? { shut: c.classList.contains('dis'), disabled: b.disabled, why: b.title || '' } : null;
     });
-    expect(chip?.shut, 'greyed').toBeTruthy();
-    expect(chip?.disabled, 'not clickable').toBeTruthy();
+    expect(card?.shut, 'greyed').toBeTruthy();
+    expect(card?.disabled, 'not clickable').toBeTruthy();
+    expect(card?.why, 'wears the holder').toContain('Freshfizz');
   },
 });
 
@@ -115,7 +117,7 @@ test({
     await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
     await ev(() => nextStep());
     await wait(2400);
-    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; B.zonePick = {}; stepWhere(); runAvailability(); });
+    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
     await wait(2400);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('clear');
     expect(await ev(() => !document.querySelector('#nextBtn')?.disabled), 'continue enabled').toBeTruthy();
@@ -142,7 +144,7 @@ test({
     await ev(() => { const el = document.getElementById('bGoal'); el.value = '100'; pickOption('u-bGoal', '1000', true); numEcho('bGoal'); });
     await ev(() => nextStep());
     await wait(2600);
-    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; B.zonePick = {}; stepWhere(); runAvailability(); });
+    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
     await wait(2600);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('clear');
     expect(await ev(() => B.avail?.sharing?.others?.length), 'incumbents named').toBe(2);
@@ -163,7 +165,7 @@ test({
     await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
     await ev(() => nextStep());
     await wait(2600);
-    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; B.zonePick = {}; stepWhere(); runAvailability(); });
+    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
     await wait(2600);
     expect(await ev(() => B.avail?.capacity?.fit), 'fit').toBe('short');
     expect(await ev(() => document.body.innerText), 'said in words').toContain('Doesn’t all fit');
@@ -189,5 +191,55 @@ test({
     expect(nativeDialog(), 'no native dialog').toBeFalsy();
     await ev(() => askDone(true));
     await wait(400);
+  },
+});
+
+test({
+  id: 'BK-10', journey: J,
+  title: 'The first showing is a dial the seller sets, and leads the schedule',
+  given: 'A banner campaign at the "how often it shows" step',
+  when: 'The rows are read',
+  then: 'First shows at is the first row, starts at 30 seconds, and the derived line counts from it',
+  async run({ ev, expect, wait }) {
+    await openBuilder(ev, wait);
+    await ev(() => setFormat('band'));
+    await wait(400);
+    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
+    await ev(() => nextStep());
+    await wait(2400);
+    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
+    await wait(2400);
+    await ev(() => nextStep()); await wait(900);
+    expect(await ev(() => B.step), 'at the schedule step').toBe(3);
+    const labels = await ev(() => [...document.querySelectorAll('.rules .rule > label')].map(l => l.textContent.trim()));
+    expect(labels[0], 'first row').toBe('First shows at');
+    expect(await ev(() => B.exposure.first_at_s), 'default').toBe(30);
+    expect(await ev(() => document.querySelector('.rnote')?.textContent), 'derived line').toContain('meets it');
+  },
+});
+
+test({
+  id: 'BK-11', journey: J,
+  title: 'Where it sits is the player’s layout — a fact with a preview, never a dial',
+  given: 'An L-band campaign at the "how often it shows" step',
+  when: 'The rows and the preview are read',
+  then: 'A "Drawn as" row names L-band 50, no corner or size dial is offered, and the layout is previewed on a lit card',
+  async run({ ev, expect, wait }) {
+    await openBuilder(ev, wait);
+    await ev(() => setFormat('lband'));
+    await wait(400);
+    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
+    await ev(() => nextStep());
+    await wait(2400);
+    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
+    await wait(2400);
+    await ev(() => nextStep()); await wait(900);
+    expect(await ev(() => B.step), 'at the schedule step').toBe(3);
+    const labels = await ev(() => [...document.querySelectorAll('.rules .rule > label')].map(l => l.textContent.trim()));
+    expect(labels.includes('Drawn as'), 'a fact row').toBeTruthy();
+    expect(labels.some(l => /programme sits|Width it keeps|Sits along/.test(l)), 'no geometry dial').toBeFalsy();
+    expect(await ev(() => document.querySelector('.rule .rctl.fact')?.textContent), 'names the layout').toContain('L-band 50');
+    expect(await ev(() => !!document.querySelector('.laycard.on .stage.mini')), 'previewed, lit').toBeTruthy();
+    expect(await ev(() => Object.keys(B.exposure).some(k => ['corner', 'content_w', 'content_h', 'edge'].includes(k))), 'no geometry stored').toBeFalsy();
   },
 });

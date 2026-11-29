@@ -1,6 +1,6 @@
 # Campaign Console × Player Console — L-bands and tickers on live streams: gap analysis
 
-**Date** 27 Oct 2026 · **For** product, ad ops and the player team · **Status** proposal, for review
+**Date** 27 Oct 2026 · **For** product, ad ops and the player team · **Status** decided 1 Nov 2026 — see §9 for the calls and §10 for what they opened
 **Written against** Campaign Console (this repo, 62 cases) · Player Console (`panel/`, branch
 `Ui/UX_Changes`, 17 Sep) · Slike analytics (Pulse, 27 Sep – 26 Oct 2026).
 **Supersedes** the phase order in `LIVE-GAP-ANALYSIS.md` (28 Sep). Its reading of the two consoles, its
@@ -199,6 +199,67 @@ Carried unchanged, read against an overlay on a live stream:
   VAST.
 - **One control per concept.** The Player Console keeps its slots; the Campaign Console keeps its
   booking. The Overlay slot is a slot, not a second booking screen.
+
+## 9. Decisions taken — 1 Nov 2026 (user call)
+
+Numbered as the questions were put. Where a decision changed this document's recommendation, the row
+says so; where it was built the same day, it names the test.
+
+| # | Decision | Against §4 / §7 | Built |
+|---|---|---|---|
+| 1 | The overlay lives on the **out-stream** slot of a live surface, with ONE Special line pointing at this console — not a fifth `Overlay` slot | Reverses the G1 / decision 2 recommendation. The cost is the word: out-stream now means both "while nothing plays" and "over the playing picture" | Player Console (ask) |
+| 2 | Geometry is the player's. Layouts are the player's display slots (`L-band 50` today for an L; `Player bottom` for a strip; `Player top` drawable, unused), **shown as a fact with a clean preview of each** and added here as the player builds more — set per surface, never sold (confirmed later the same day) | Extends C12 / G11; the corner / size dials and the per-zone geometry lock are gone | `LAYOUTS` · `layout` on formats, campaigns and the serve answer · BK-11 |
+| 3 | **The console answers** (A), GAM never sees an overlay campaign | As recommended (decision 4) | `POST /v2/serve` · SV-01…08 |
+| 4 | One line per live surface, wired once by ops; every later campaign flows through it | As recommended (G4). The line's words are still open | Placements model · `surfaces` · DL-10 |
+| 5 | "Exclusive" on an overlay = **no other ad in that session** — the whole session (confirmed later the same day; "only while the overlay is on screen" is the player's own hiding rule, not a sale) | Widens §8's "no other direct overlay". The answer carries `exclusive_session`; the player acts on it | SV-05 |
+| 6 | **On-demand too**, bought **per property** exactly as live is (confirmed later the same day) | New scope — §10 | Not built; `CONTENT_TYPE_NOT_SOLD` says so by name (SV-03) |
+| 7 | All three live kinds (Special Live, loop lives, FAST) in phase 1. Events come from the Slike catalogue and are **created 5–10 minutes before they air** — the console cannot know ahead how many events a campaign will reach | **No named events at all in phase 1** (confirmed later the same day): live is bought by property × kind; a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` | Viewing cards by kind only · AV-09 · BK-04 |
+| 8 | Surfaces: **web, mobile web, AMP, Android, iOS** | AMP is new — §10. CTV measured, never a surface | `OVERLAY_PLATFORMS`, `amp` in the catalogue |
+| 9 | The first showing is a dial, configurable per campaign | As recommended (G7). Default 30 s | `first_at_s` · BK-10 |
+| 10 | Hold and gap configurable per campaign (they already were) | Defaults unchanged until the user names them — see the open list | — |
+| 11 | Ticker = **strips only**; typed text refused with its reason | As recommended (C15) | `TYPED_TEXT_NOT_YET` · CV-12 |
+| 12 | **No per-session cap** in phase 1 | G12 dropped | Nothing to remove — never built |
+| 13 | Nothing goes over a mid-roll; the player says when an ad is on | As §3 | `AD_PLAYING` · SV-02 |
+| 14 | **Slike analytics counts** showings; the console reads them | Reverses G6 (no console beacon endpoint). Ask in `ASK-SLIKE-ANALYTICS.md` | The seeded facts stand in; labelled |
+| 15 | Capacity from counted sessions reaching the first-showing second (G10) | Waits on 14 and 16 — the number comes from Slike | Not built |
+| 16 | The live filter behind §2's numbers **cannot be trusted fully** | Every count in §2 is marked a first read until the Slike data team confirms `ctype = live` | Ask |
+| 17 | Build on the player's `L-band 50` layer | As §3 | Ask |
+| 18 | The request carries session id, property, platform, country, content type, ad playing — **no content id** | A campaign bought by name cannot be matched without one; reported, never guessed | `NEEDS_CONTENT_ID` · SV-07 |
+| 19 | The player's wait is its setup's **Request timeout** (out-stream row, 2.5 s default) | The console answers in under a millisecond and says so (`answered_in_ms`) | SV-01 |
+| 26 | Build the console side first, then write the asks | Done — this section, the two ask documents | 76 cases |
+
+## 10. What those decisions opened
+
+- **On-demand (6).** Bought **per property, like live** (user, 1 Nov). The console's targeting is live
+  viewing (FAST · Special Live · loop lives); on-demand has no bucket, no capacity history, no clash rule,
+  and the squeeze-back slot was cut on 31 Aug on an on-demand argument. Needs: an **On demand** viewing
+  kind beside the three live ones (property × on-demand is its own zone, so a live exclusive never blocks
+  on-demand and the other way round; daypart and day pattern apply), the first showing counted against
+  on-demand view lengths from Slike, the out-stream's Special line on on-demand setups, and `content_type:
+  vod` accepted by the serving path — the request already carries it. Not built until asked.
+- **The catalogue is on the fly (7).** Events exist in the Slike catalogue only 5–10 minutes before they
+  air. So a campaign cannot be booked on a named *future* event; capacity is a property × kind history
+  (sessions reaching the first-showing second over the window), never an event's; and the named events
+  seeded in the mock world stand in for *today's* catalogue, not a forward schedule. Decided: the builder
+  keeps **no named events at all** — property × kind only; the catalogue's names serve reporting and the
+  content-id match. Consequence: the serve request has to say the kind of live (`content_id` or
+  `live_kind`), or a campaign bought on fewer than all three kinds is skipped `NEEDS_LIVE_KIND` — asked
+  of the player team.
+- **Layouts per platform (2).** Decided: the player's display slots are the layouts, one drawn per
+  format today, shown as a fact with a preview and never sold; the console adds each new slot as the
+  player builds it. Still with the player team: the real geometry of `L-band 50` (the console draws the
+  picture keeping 75 % × 75 %, top-left — a drawing, not the player's number), and which slot a surface's
+  line draws when more than one exists for a format.
+- **AMP (8).** An AMP page's player is a restricted iframe; whether an overlay can be drawn over it, and
+  by whom, is the player team's to answer before AMP is counted as a surface.
+- **The content id (18).** Without it the console matches at property level only. With 7, phase 1 buys
+  per property and kind, so **no content id is needed in phase 1**. It comes back the day the console
+  sells one named stream — then either the id rides on the request or the console reads a stream → event
+  mapping from the Slike catalogue.
+- **Exclusivity's width (5).** Confirmed: **the whole session**. "Only while the overlay is on screen" is
+  the player's own hiding rule and is not sold. The flag gives up that session's break revenue while the
+  campaign holds it; the console states the flag, and the price of an exclusive deal should carry that cost.
+- **The live filter (16).** Until confirmed, no §2 number is quoted outside this repo.
 
 ## Appendix — method
 

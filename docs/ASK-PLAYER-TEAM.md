@@ -1,0 +1,91 @@
+# What the Campaign Console needs from the Player Console and the Slike player
+
+**Date** 1 Nov 2026 · **For** the player team and ad ops · **From** product (Campaign Console)
+**Context** The Campaign Console books direct overlay campaigns — L-bands, banners, tickers — on live
+streams. Phase 1 lands them on the **out-stream slot** of a live surface's ad setup, through one Special
+line that points at the console. The console side is built and tested (`campaign-console/`, 76 cases);
+this document is the other half. Decisions are the user's of 1 Nov 2026; the reasoning is in
+`OVERLAYS-ON-LIVE-GAP-ANALYSIS.md` §9.
+
+## 1. The slot — out-stream, over the playing picture
+
+On a **live** surface, the out-stream slot's Special line may point at the Campaign Console. When it
+does, the out-stream runs **over the playing picture on its schedule**, not only while nothing plays.
+
+| Out-stream row today | For a Campaign Console line |
+|---|---|
+| Schedule (`0:30, 5:00, 10:00`) | Ignored — the console's answer carries the schedule (`first_at_s`, `hold_s`, `gap_s`) |
+| Display duration | Ignored — `hold_s` from the answer |
+| Repeats per show | Ignored — one showing per turn |
+| Total Target Impressions | **Must not cap** a console campaign (no per-session cap in phase 1) |
+| Hide during in-stream ads | **Yes, always** — and the player tells the console when an ad is on (§2) |
+| Request timeout | Honoured as the player's wait. Please tell us the value a live setup will carry; the console answers in under a millisecond and reports `answered_in_ms` |
+| Ad placement (display slot) | Ignored for a console line — the answer carries `layout` by your own key (`l_50` · `player_bottom` · `player_top`); the console shows the slot as a fact and never sells it (§4) |
+
+Ask: one switch or marker on the Special line meaning *"this line is the Campaign Console"* so the
+rows above read as facts rather than settings, and so ops cannot reorder, switch off or delete it
+without a confirmation that names the campaigns on air behind it.
+
+## 2. The request — six facts, one optional
+
+`POST https://<campaign-console>/v2/serve` as JSON, or `GET` with a query string.
+
+| Field | Values | Notes |
+|---|---|---|
+| `session_id` | the player's session id | No identity, ever |
+| `property` | `toi`, `et`, `cb`, … | The console's property ids; the mapping from integration to property is ops' |
+| `platform` | `web` (or `desktop`), `mweb`, `amp`, `android`, `ios` | CTV is not a surface |
+| `country` | a country name as the console lists them | |
+| `content_type` | `live` today; `vod` later | Anything but `live` is answered `none` by name |
+| `ad_playing` | `true` / `false` | `true` → `none`; the player also hides the overlay the moment an ad starts |
+| `live_kind` | `fast` · `special` · `loop` | **Needed in phase 1, unless `content_id` comes.** Live is bought by property and kind of viewing (nothing by name — events enter the catalogue minutes before they air), so a campaign bought on Special Live only cannot be matched to a session the console cannot place: it is skipped `NEEDS_LIVE_KIND`, never guessed. The catalogue entry the player is playing knows which kind it is |
+| `content_id` (optional) | the stream's id in the Slike catalogue | Either this or `live_kind`: with it the console reads the kind from the catalogue. Needed for its own sake only the day the console sells one named stream — please keep it in reach |
+
+A request missing a fact is refused `422 REQUEST_INCOMPLETE` with the fields named. The player then
+shows nothing — never a default.
+
+## 3. The answer — one overlay or none
+
+`overlay`: `format` (`lband` · `band` · `ticker`), `placement` (`around` · `over` · `crawl`), the
+`layout` (`id` — your display-slot key — `name`, and the console's drawing of it as `geometry`), the
+`creative` (`url`, `kind` still/gif/video, `poster`, `width`, `height`, `trackers[]`), the `exposure`
+(`first_at_s`, `hold_s`, `gap_s`), `exclusive_session`, `answered_in_ms`.
+
+`none` with a `reason`: `AD_PLAYING` · `SURFACE_NOT_WIRED` · `NOTHING_BOOKED` · `CONTENT_TYPE_NOT_SOLD`
+· `PROPERTY_UNKNOWN` · `PLATFORM_UNKNOWN` · `CONTENT_UNKNOWN`. Each is final for this request; ask again
+at the next scheduled moment.
+
+What the player does with it:
+
+1. Shows it at `first_at_s` seconds after the viewer arrives (never over a break), holds `hold_s`
+   seconds, removes it, asks again `gap_s` seconds after the first showing.
+2. A clip loops to fill the hold; the poster is the fallback. A ticker strip crawls at the house speed
+   (200 px/s on a 1920 frame, 40 px clear at the loop seam). **Typed text is not served** in phase 1.
+3. Hides the overlay while any ad plays, and answers `ad_playing: true` meanwhile.
+4. **`exclusive_session: true` → no other ad in this session** — no break fill, no out-stream banner —
+   for the **whole session** (confirmed by product, 1 Nov). Hiding the overlay while an ad plays is the
+   player's own rule and stays separate from this flag.
+5. Reports each showing to Slike analytics (`ASK-SLIKE-ANALYTICS.md`), not to the console.
+
+## 4. The renderer — facts we need from you
+
+- **Layouts are your display slots** (product, 1 Nov). The console shows `L-band 50`, `Player bottom`
+  and `Player top` as facts with a clean preview of each, one slot drawn per format today (`l_50` for
+  an L, `player_bottom` for a banner or a ticker), never as a thing a seller picks. Please confirm what
+  `L-band 50` draws on web, mobile web, Android and iOS — the console draws the picture keeping 75 % ×
+  75 % in the top-left, which is a drawing, not your number — and whether all four render it. Each
+  new slot you build gets added to the console with its preview: tell us its geometry when you add one.
+- **When a surface could draw more than one slot for a format**, which one wins — the line's Ad
+  placement row, or the answer's `layout`? The console assumes the answer, and will show a per-surface
+  fact the day ops can set one.
+- **AMP.** Whether an overlay can be drawn over the player on an AMP page at all, and by which build.
+- **Ticker crawl.** Whether a bitmap crawl is in reach for phase 1 on every surface, or a strip that
+  sits still is the honest first step.
+- The live surfaces in the Player Console today: which integrations are live players, so the console's
+  seeded placements (six properties on five platforms; two on the web only) can be replaced by the real
+  list.
+
+## 5. What the console does not need
+
+GAM line items (the console answers, GAM does not see these campaigns), a per-session cap, a beacon
+endpoint on the console, any viewer identity.

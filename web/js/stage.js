@@ -111,6 +111,42 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
   if (url && kind !== 'video') { mount.dataset.raw = url; mount.dataset.mediaKind = mediaKind; }
 }
 
+/* THE PLAYER'S LAYOUTS (1 Nov 2026, user call) — each slot the player can draw, previewed clean:
+   the scene, the ad's place, nothing else. Not a dial; the thing a seller shows a client who asks
+   "where will it sit?". One card per layout the player can draw for the format; the list grows as
+   the player builds more, and the drawn one is lit. */
+function layoutPreviewHtml(format, l) {
+  const f = S.formats.find(x => x.id === format);
+  const g = l?.geometry || {};
+  const scene = `<span class="scene">${SCENE}</span>`;
+  let body;
+  if (format === 'lband') {
+    const cw = g.content_w ?? 75, ch = g.content_h ?? 75, right = g.corner === 'tr';
+    const at = right ? 'right:0;top:0' : 'left:0;top:0';
+    const cut = right
+      ? `polygon(0 0, ${100 - cw}% 0, ${100 - cw}% ${ch}%, 100% ${ch}%, 100% 100%, 0 100%)`
+      : `polygon(${cw}% 0, 100% 0, 100% 100%, 0 100%, 0 ${ch}%, ${cw}% ${ch}%)`;
+    body = `<span class="squeeze" style="${at};width:${cw}%;height:${ch}%">${scene}</span>
+      <span class="adslot" style="inset:0;clip-path:${cut}"></span>`;
+  } else {
+    const h = format === 'ticker' ? +((g.band_h ?? 120) / 1080 * 100).toFixed(2) : (f?.preview?.band_h ?? 30);
+    body = `${scene}<span class="adslot" style="left:0;right:0;height:${h}%;${g.edge === 'top' ? 'top:0' : 'bottom:0'}"></span>`;
+  }
+  return `<div class="stage mini" title="${esc(l?.name || '')}">${body}</div>`;
+}
+
+function layoutCardsHtml(format) {
+  const f = S.formats.find(x => x.id === format);
+  const list = f?.layouts || [];
+  if (!list.length) return '';
+  return `<div class="layouts">${list.map(l => `
+    <div class="laycard ${l.drawn ? 'on' : ''}">
+      ${layoutPreviewHtml(format, l)}
+      <div class="laytx"><b>${esc(l.name)}</b>
+        <small>${esc(l.drawn ? l.what : `${l.what}. The player can draw it; not used for campaigns yet`)}</small></div>
+    </div>`).join('')}</div>`;
+}
+
 /* The in-player render answers the real question; the flat file is a second opinion. */
 
 function toggleRaw(btn) {

@@ -51,7 +51,7 @@ export function png(width, height, rgba, hole) {
 export function ensureArtwork(creatives, uploadsDir, check) {
   fs.mkdirSync(uploadsDir, { recursive: true });
   for (const c of creatives) {
-    if (c.file?.text) { c.checks = check(c.format, c.file); continue; }
+    if (c.file?.text) { c.checks = check(c.format, c.file); c.status = c.checks.every(x => x.ok) ? 'ready' : 'refused'; continue; }
     if (!c.url && c.file) {
       const spec = c.format === 'lband'
         ? { w: 1920, h: 1080, rgba: [15, 118, 110, 255], hole: { w: 1440, h: 810 } }

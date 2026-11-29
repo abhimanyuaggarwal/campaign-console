@@ -60,7 +60,7 @@ async function viewAgreement() {
       <button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>
     </div>
     ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
-      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative']) }] }) : ''}
+      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative', 'not placed']) }] }) : ''}
     <div class="card">
       <div id="list-campaigns"></div>
     </div>`;
@@ -142,7 +142,7 @@ async function viewCampaign() {
 
   // the acts, quiet to loud: the one that changes its state is the accent
   const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}')">Edit</button>`];
-  if (['live', 'waiting on creative', 'no creative'].includes(c.status))
+  if (['live', 'no creative', 'not placed'].includes(c.status))
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   act.push(`<button class="btn danger" onclick="removeCampaign('${c.id}')">Remove</button>`);
@@ -166,8 +166,8 @@ async function viewCampaign() {
         ${creatives.length > 1 ? `<div class="dthumbs">${creatives.map(x => `
           <button class="dth ${x.f.id === campPrev ? 'on' : ''}" onclick="campPrev='${x.f.id}';viewCampaign()"
             title="${esc(x.f.name)}"></button>`).join('')}</div>` : ''}
-        <div class="downs">${termsRows(c).map(([k, v]) =>
-          `<span class="dk">${esc(k)}</span><span class="dv">${esc(v)}</span>`).join('')}</div>
+        <div class="downs">${termsRows(c).map(([k, v, raw]) =>
+          `<span class="dk">${esc(k)}</span><span class="dv">${raw ? v : esc(v)}</span>`).join('')}</div>
       </div>
       <div class="cside">
         <div class="card csec">
@@ -200,6 +200,8 @@ async function viewCampaign() {
 async function paintDelivery(c) {
   const box = $('delivBox');
   if (!box) return;
+  // nothing asks for it, so nothing is counted — a pace against the goal would read as "behind"
+  if (c.status === 'not placed') { box.innerHTML = '<div class="smallnote">Not on any screen yet, so nothing to count.</div>'; return; }
   const r = await API.campaigns.delivery(c.id);
   if (!r.ok) { box.innerHTML = '<div class="smallnote">No delivery yet.</div>'; return; }
   const { series, delivered, pace } = r.body;
@@ -267,9 +269,6 @@ function readbackOf(t) {
     bits.push(listNames('properties', picked));
   }
   if (t.streams?.length && t.streams.length < 3) bits.push(t.streams.map(s => invName('streams', s)).join(', '));
-  if (t.fast?.channels?.length) bits.push(listNames('channels', t.fast.channels));
-  if (t.special?.events?.length) bits.push(listNames('events', t.special.events));
-  if (t.loop?.loops?.length) bits.push(listNames('loops', t.loop.loops));
   if (t.countries?.length) bits.push(t.countries.join(', '));
   if (Object.keys(t.daypart_by || {}).length) bits.push('daypart differs by viewing');
   else if (t.daypart && t.daypart !== 'all') bits.push(invName('dayparts', t.daypart));
@@ -305,7 +304,7 @@ async function peekDeal(id) {
         ${f('Creative', crs.length ? crs.map(x => esc(x.name)).join('<br>')
           : '<span class="warn">None — it will not air until one is attached</span>')}
         ${c.deal_type === 'exclusivity'
-          ? f('Shown', `<span title="${num(c.delivered)}">${lk(c.delivered)}</span> — counted`)
+          ? f('Shown', `<span title="${num(c.delivered)}">${lk(c.delivered)}</span> — counted by Slike analytics`)
           : ''}
       </div>
       ${pct != null ? `<div class="cdeliv">

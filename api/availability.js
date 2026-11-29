@@ -7,15 +7,8 @@
 import { db, campaignsOf, agreement, advertiser, addDays, today,
   normaliseTargeting } from './store.js';
 import { PROPERTIES } from './inventory.js';
-import { EXPOSURE_DIALS } from './formats.js';
-
-/* Geometry is a property of the SCREEN, not of a deal. Three advertisers each choosing a different
-   corner would make the same channel behave differently every eight minutes, so the first campaign
-   booked into a zone settles it and everyone after inherits — visible, with the reason, never
-   silently. Timing and behaviour stay free: when an ad shows creates no visual inconsistency.
-   Held per FORMAT, because an L-band's corner means nothing to a banner. */
-const WHERE = EXPOSURE_DIALS.filter(d => d.group === 'where').map(d => d.id);
-export const geometryOf = e => Object.fromEntries(WHERE.filter(k => e?.[k] !== undefined).map(k => [k, e[k]]));
+/* Where an overlay sits is the player's layout (1 Nov 2026, user call) — one per format, drawn by
+   the player, never settled per zone and never sold. Timing stays the campaign's. */
 
 const ALL = {
   properties: PROPERTIES.map(p => p.id),
@@ -43,20 +36,10 @@ export function zonesOverlap(a, b) {
   // each branch is only compared where both campaigns actually run — the daypart too, because
   // "evening on FAST" and "mornings on FAST" are different zones even on the same property
   const eff = (t, st) => t.daypart_by?.[st] || t.daypart || 'all';
+  // nothing is bought by name (1 Nov 2026): a kind on a property is the whole of that kind
   const branchClear = shared.some(stream => {
     const d1 = eff(t1, stream), d2 = eff(t2, stream);
-    if (d1 !== 'all' && d2 !== 'all' && d1 !== d2) return false;
-    if (stream === 'special') {
-      return !(t1.special.events.length && t2.special.events.length)
-        || dimOverlap(t1.special.events, t2.special.events, []);
-    }
-    if (stream === 'loop') {
-      return !(t1.loop.loops.length && t2.loop.loops.length)
-        || dimOverlap(t1.loop.loops, t2.loop.loops, []);
-    }
-    // FAST: property-level unless BOTH named their channels — then disjoint lists can coexist
-    return !(t1.fast.channels.length && t2.fast.channels.length)
-      || dimOverlap(t1.fast.channels, t2.fast.channels, []);
+    return d1 === 'all' || d2 === 'all' || d1 === d2;
   });
   if (!branchClear) return false;
   if (t1.countries.length && t2.countries.length && !dimOverlap(t1.countries, t2.countries, [])) return false;
@@ -72,13 +55,6 @@ const label = c => {
 };
 
 const nDays = (a, b) => Math.max(1, Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5) + 1);
-
-// Two campaigns only collide if they want the same moment as well as the same inventory.
-// "Same moment" is asked per playback type, because a break means something different in each.
-/* Only one overlay can be on screen at once, so two campaigns of the same placement in the same
-   zone are genuinely competing for the same moment. Different placements — an L-band and a banner —
-   never share a screen either, but they take turns rather than clash, so they are not a conflict. */
-const momentsOverlap = (a, b) => !a.placement || !b.placement || a.placement === b.placement;
 
 /* WHO ELSE IS ON THE STRIP.
 
@@ -148,7 +124,6 @@ export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure,
 }
 
 export function checkAvailability({ targeting, flight, deal_type, goal, exclude_campaign, placement, advertiser_id }) {
-  const mine = { placement };
   // exclusivity keeps other advertisers out; it does not lock a client out of the zone they bought
   const ownAdvertiser = c => advertiser_id && agreement(c.agreement_id)?.advertiser_id === advertiser_id;
   /* Everyone in the zone at the same time, WHATEVER they are — exclusivity is a promise about the
@@ -161,14 +136,6 @@ export function checkAvailability({ targeting, flight, deal_type, goal, exclude_
     zonesOverlap(targeting, c.targeting));
 
   const exclusives = zone.filter(c => c.deal_type === 'exclusivity');
-
-  // whoever got here first fixed how this format sits on this screen — same placement only,
-  // because an L-band's corner means nothing to a banner
-  const settler = zone.filter(c => momentsOverlap(mine, { placement: c.placement }))
-    .sort((a, b) => a.created_at - b.created_at)[0];
-  const geometry = settler
-    ? { locked_by: label(settler), since: settler.created_at, values: geometryOf(settler.exposure) }
-    : null;
 
   /* Exclusivity has to actually exclude, in both directions, or the word is a lie printed on a
      client's campaign. Two ways in:
@@ -184,17 +151,13 @@ export function checkAvailability({ targeting, flight, deal_type, goal, exclude_
        instead of printing the ownership sentence into a sidebar. */
     const scopeOf = c => {
       const t = normaliseTargeting(c.targeting);
-      return {
-        events: t.special.events, loops: t.loop.loops, channels: t.fast.channels,
-        properties: t.properties, daypart: t.daypart, placement: c.placement,
-      };
+      return { properties: t.properties, streams: t.streams, daypart: t.daypart, placement: c.placement };
     };
     return {
       verdict: 'blocked',
       blockers: stoppers.map(c => ({ ...label(c), owns: c.owns || 'this zone',
         until: c.flight.ends, scope: scopeOf(c) })),
       moment: placement || null,
-      geometry,
       free_from: addDays(blocker.flight.ends, 1),
       message: owned
         ? `${label(blocker).advertiser} has exclusivity here until ${blocker.flight.ends}.`
@@ -209,5 +172,5 @@ export function checkAvailability({ targeting, flight, deal_type, goal, exclude_
      not one: we have never measured how many overlay opportunities a zone produces, so any number we
      printed would be invented and would read as counted. What IS true — who else is booked here, and
      what that costs the strip — comes back in `sharing`. */
-  return { verdict: 'clear', blockers: [], moment: placement || null, geometry };
+  return { verdict: 'clear', blockers: [], moment: placement || null };
 }

@@ -25,7 +25,7 @@ and count as one impression.
 
 | | |
 |---|---|
-| Screens | Web, app and connected TV |
+| Screens | Web, mobile web, AMP, app and connected TV — measured, never sold; overlays render on all but TV |
 | Deal types | Both — a number of impressions, and exclusivity |
 | Creative | We host the files. No partner VAST tags. |
 | What we accept | Four kinds of file, all inside the player: video film · L-band · band · full-screen image |
@@ -78,6 +78,12 @@ typed. An exclusivity on the last seat no longer collides with one on the first.
 Every creative previews the way a viewer meets it, and the geometry comes from the file's own
 dimensions — so an asset authored wrong looks wrong here instead of looking fine. The L-band preview
 squeezes the picture for real, which is how you catch a band that would cover the scorecard.
+
+Where an overlay sits is the **player's layout**, never a dial (1 Nov 2026): the player's display
+slots — `L-band 50` for an L-band, `Player bottom` for a banner or a ticker, `Player top` drawable but
+not yet used — each previewed clean on the format tiles and on the schedule step as a lit card, with
+any other slot the player can draw shown greyed as a fact. The list grows as the player builds more;
+the real sizes are the player's, and no campaign carries geometry.
 
 ## Draft, active, and the history
 
@@ -142,14 +148,46 @@ says so on screen.
 - The format decides what is possible. Impossible combinations are refused, never silently dropped.
 - Reported numbers are measured. The availability figure is a forecast and says so.
 - Empty list means "all of it", on every targeting dimension.
+- A player is never answered with something it cannot show: no wired surface, an ad already on
+  screen, on-demand viewing, a fact missing from the request — each is a named "none", never a guess.
+- Nothing is bought by name. Live is bought by property and kind of viewing (FAST · Special Live ·
+  loop lives): events enter the Slike catalogue minutes before they air, so a request naming a channel,
+  an event or a loop is refused `NAMED_FEEDS_NOT_YET`, never trimmed to the property — and no screen
+  counts future events it cannot know.
+- Where an overlay sits is the player's layout, one per format, shown as a fact with a preview. No
+  campaign carries geometry and no zone "settles" one.
+
+## The serving seam (1 Nov 2026)
+
+The Special line on a live surface's **out-stream** slot in the Player Console points at this console
+(user call, 1 Nov 2026: out-stream, not a fifth slot; the console answers, not GAM). When a live stream
+starts, the player asks `POST /v2/serve` with the six facts it holds about a viewer — session id,
+property, platform, country, content type, whether an ad is playing (optionally the content id, or
+`live_kind`: live is bought by property and kind, so a campaign bought on fewer than all three kinds is
+skipped `NEEDS_LIVE_KIND` when the request cannot say which kind this is, never guessed) — and
+gets **one overlay or none**: the live campaign whose zone holds this moment, the contested turn settled
+the way availability settles it (exclusivity, then furthest behind, then longest waiting), one creative
+chosen stably per session, the schedule (`first_at_s` · `hold_s` · `gap_s`), the player's `layout`, and
+`exclusive_session` when the campaign was sold exclusive — the player then runs no other ad in that
+session. The answer carries `answered_in_ms`; the player's own setup says how long it waits. Nothing is
+counted here: **showings are counted by Slike analytics** when the player reports them (user call), and
+the console reads those counts — the seeded facts stand in for that feed in the mock world.
+
+Exposure gained its anchor the same day: `first_at_s` ("First shows at", default 30 s, a dial the seller
+sets) leads the schedule, and the gap counts from it. The ticker takes **strips only** — a typed line is
+refused by name (`TYPED_TEXT_NOT_YET`) until the player can draw type on every surface. Surfaces are
+web, mobile web, AMP, Android and iOS; connected TV is measured, never a surface.
 
 ## Not built yet
 
-A serving path (nothing booked here is asked for by any player yet), counting from real beacons, and
-a live inventory adapter. The gap analysis and the rescope are in `docs/LIVE-GAP-ANALYSIS.md`. The
-initial use case is **L-bands and tickers on live streams**, landing in the Player Console's Special
-slot: the overlay-first re-cut is `docs/OVERLAYS-ON-LIVE-GAP-ANALYSIS.md` (27 Oct 2026), and the
-design-system conformance audit against the Player Console is `docs/DESIGN-SYSTEM-AUDIT.md`.
+A live inventory adapter (properties and platforms from the panel's integrations, events and loops from
+the Slike catalogue), the Player Console side of the seam and the Slike side of counting — both written
+up as asks in `docs/ASK-PLAYER-TEAM.md` and `docs/ASK-SLIKE-ANALYTICS.md` — and the four scopes opened on
+1 Nov: on-demand viewing (bought per property, like live), more than one layout per platform, the AMP
+renderer, and selling one named stream (events enter the Slike catalogue only minutes before they air, so
+phase 1 buys per property and viewing kind and needs no content id on the request). The gap analysis and the rescope are in `docs/LIVE-GAP-ANALYSIS.md`; the overlay-first re-cut
+with the 1 Nov decisions is `docs/OVERLAYS-ON-LIVE-GAP-ANALYSIS.md`; the design-system conformance audit
+against the Player Console is `docs/DESIGN-SYSTEM-AUDIT.md` (applied 31 Oct).
 
 ## Design
 
@@ -178,6 +216,7 @@ Set by the platform, never typed by a seller. `paused` is the only one a human s
 | `draft` | Saved, holds **no inventory**. Someone else can still take the zone. | Save as draft in the builder | No |
 | `live` | Booked and delivering. | Booked, or a draft is activated | Yes |
 | `no creative` | Booked and holding its zone, but nothing is attached to play. | Last creative removed from a live campaign | No — the seat goes unfilled |
+| `not placed` | Booked and holding its zone, but no live player under its targeting carries the Campaign Console line, so nothing can ask for it. | Booked or edited onto properties whose live players are not wired (`surfaces.on` empty) | No — nothing asks |
 | `paused` | Deliberately stopped; keeps its zone and its counts. | `POST /v2/campaigns/:id/pause` | No |
 | `complete` | Reached the impressions it was sold. | `delivered >= goal` on an impressions campaign | No |
 
@@ -186,7 +225,10 @@ Notes for engineering:
   clash check** (`POST /v2/campaigns/:id/activate` can 409 with `ZONE_ALREADY_PROMISED`).
 - `complete` is recomputed from counted delivery, not stored as a decision.
 - An exclusivity campaign has no goal, so it never becomes `complete`; it simply ends with its flight.
-- Editing a live campaign re-derives the status (`no creative` ↔ `live` ↔ `complete`); `paused` and
+- `not placed` is derived from the Player Console's wiring (`surfacesOf` in `store.js`: property ×
+  platform surfaces whose live ad setup carries the console's line — seeded in `mock/fixtures.js`
+  today, read from the panel's publish plane later). It delivers nothing and is skipped by the seed.
+- Editing a live campaign re-derives the status (`no creative` ↔ `not placed` ↔ `live` ↔ `complete`); `paused` and
   `draft` are left alone so an edit never silently restarts something.
 
 ### Creative status

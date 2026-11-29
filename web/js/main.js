@@ -81,6 +81,7 @@ async function boot() {
   S.rotations = fmts.body.rotations || [];
   S.exposure = fmts.body.exposure || {};
   S.dials = fmts.body.dials || [];
+  S.layouts = fmts.body.layouts || [];
   S.dialGroups = fmts.body.dial_groups || [];
   S.trackEvents = fmts.body.track_events || [];
   renderMe();

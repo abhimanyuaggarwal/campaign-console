@@ -285,7 +285,7 @@ function paintResult() {
         </tr></tfoot>` : ''}
       </table></div>
     </div>
-    <div class="smallnote" style="margin-top:12px">Both counted, neither estimated.</div>`;
+    <div class="smallnote" style="margin-top:12px">Both counted by Slike analytics, neither estimated.</div>`;
 }
 
 async function saveThisReport() {

@@ -110,13 +110,13 @@ test({
 test({
   id: 'AV-02', journey: J, surface: 'api', scenario: 'exclusive-hold', tags: ['smoke'],
   title: 'A promised zone refuses another deal, and names who holds it until when',
-  given: 'Freshfizz holds India–Australia exclusively',
+  given: 'Freshfizz holds Special Live on Cricbuzz exclusively',
   when: 'A different deal books a banner into the same zone',
   then: 'It is refused 409 ZONE_ALREADY_PROMISED, naming the holder, the date it frees up, and what they own',
   async run({ api, expect }) {
     const r = await api.post('/v2/agreements/ag_1006/campaigns', {
       name: 'QA — into the hold', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
-      targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
+      targeting: { properties: ['cb'], streams: ['special'] },
       flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(409);
@@ -124,7 +124,7 @@ test({
     const a = r.body.availability;
     expect(a.blockers[0].advertiser, 'holder named').toBe('Freshfizz');
     expect(a.free_from, 'the date it frees up').toBeTruthy();
-    expect(a.blockers[0].owns, 'what the holder owns, in words').toContain('India–Australia');
+    expect(a.blockers[0].owns, 'what the holder owns, in words').toContain('Cricbuzz');
   },
 });
 
@@ -137,7 +137,7 @@ test({
   async run({ api, expect }) {
     const r = await api.post('/v2/agreements/ag_1006/campaigns', {
       name: 'QA — other format', format: 'ticker', placement: 'crawl', deal_type: 'impressions', goal: 50000,
-      targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
+      targeting: { properties: ['cb'], streams: ['special'] },
       flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(409);
@@ -170,7 +170,7 @@ test({
   async run({ api, expect }) {
     const r = await api.post('/v2/agreements/ag_1004/campaigns', {
       name: 'QA — the holder again', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
-      targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
+      targeting: { properties: ['cb'], streams: ['special'] },
       flight: FLIGHT(),
     });
     expect(r.status, 'status').toBe(201);
@@ -228,15 +228,33 @@ test({
     const draft = await api.post('/v2/agreements/ag_1006/campaigns', {
       draft: true, name: 'QA — draft into the hold', format: 'band', placement: 'over',
       deal_type: 'impressions', goal: 100000,
-      targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
+      targeting: { properties: ['cb'], streams: ['special'] },
       flight: FLIGHT(),
     });
     expect(draft.status, 'draft saved').toBe(201);
     const id = (draft.body.campaign || draft.body).id;
-    await api.patch(`/v2/campaigns/${id}`, { creatives: [{ creative_id: 'cr_1012' }] });
+    await api.patch(`/v2/campaigns/${id}`, { creatives: [{ creative_id: 'cr_1011' }] });
     const on = await api.post(`/v2/campaigns/${id}/activate`);
     expect(on.status, 'activation refused').toBe(409);
     expect(on.body.error, 'error').toBe('ZONE_ALREADY_PROMISED');
+  },
+});
+
+test({
+  id: 'AV-09', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Nothing is bought by name — a request naming an event is refused, never trimmed',
+  given: 'Live is bought by property and kind: events enter the catalogue minutes before they air',
+  when: 'A campaign is booked on one named event',
+  then: 'It is refused 422 NAMED_FEEDS_NOT_YET, naming what cannot be bought by name',
+  async run({ api, expect }) {
+    const r = await api.post('/v2/agreements/ag_1006/campaigns', {
+      name: 'QA — by name', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
+      targeting: { properties: ['cb'], streams: ['special'], special: { events: ['indaus'] } },
+      flight: FLIGHT(),
+    });
+    expect(r.status, 'status').toBe(422);
+    expect(r.body.error, 'error').toBe('NAMED_FEEDS_NOT_YET');
+    expect(r.body.hint, 'names what was asked').toContain('Special Live');
   },
 });
 

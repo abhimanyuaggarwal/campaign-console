@@ -179,9 +179,9 @@ function sharingHtml() {
 }
 
 const DIAL_LABEL = {
+  first_at_s: v => secLabel(v),
   hold_s: v => `${v} seconds`,
   gap_s: v => secLabel(v),
-  content_w: v => `${v}%`, content_h: v => `${v}%`,
   width_pct: v => v === 100 ? 'Full width' : `${v}%`,
   inset_pct: v => v === 0 ? 'Flush' : `${v}%`,
   band_h: v => `${v} px`,
@@ -195,7 +195,7 @@ const dialLabel = (d, v) => d.kind === 'choice' ? (d.labels?.[v] || v)
 /* Every dial the format offers, grouped, with the ones asked for every time in front and the rest a
    click away. Nothing is dropped to make room — a client who wants it can have it. */
 /* Each setting is a ROW — its name, then its control — the way the Player Console lays out a break's
-   delivery settings. The two values that matter lead; placement follows (usually locked to the feed);
+   delivery settings. The two values that matter lead; where it sits follows as a fact (the player's layout, with its preview);
    the derived line sits under the rows as their consequence; the rare dials sit behind a single
    "Fine-tune", never a "More" per group. */
 
@@ -227,26 +227,16 @@ function rhythmHtml() {
   };
   const row = d => d ? `<div class="rule"><label>${esc(d.name)}</label><div class="rctl">${ctl(d)}</div></div>` : '';
 
-  const times = e.gap_s ? Math.floor(30 * 60 / e.gap_s) : 0;
-  const lead = [byId('hold_s'), byId('gap_s'), byId('motion')].map(row).join('');
+  // arithmetic on the dials: the first showing, then one more every gap, inside a half-hour view
+  const first = e.first_at_s ?? 0;
+  const times = !e.gap_s || first > 1800 ? 0 : 1 + Math.floor((1800 - first) / e.gap_s);
+  const lead = [byId('first_at_s'), byId('hold_s'), byId('gap_s'), byId('motion')].map(row).join('');
 
-  const settled = B.avail?.geometry;
-  const whereD = mine.filter(d => d.group === 'where');
-  let place = '';
-  const placeWords = vals => {
-    if (B.format === 'lband') {
-      const c = vals.corner ?? e.corner, w = vals.content_w ?? e.content_w, h = vals.content_h ?? e.content_h;
-      return `The programme keeps the ${c === 'tr' ? 'top right' : 'top left'}, ${w}% × ${h}%`;
-    }
-    const edge = vals.edge ?? e.edge;
-    return `Sits along the ${edge}`;
-  };
-  if (whereD.length && settled) {
-    place = `<div class="rule"><label>Where it sits</label><div class="rctl fact">${esc(placeWords(settled.values))}
-      <span>\u00b7 set by ${esc(settled.locked_by.advertiser)} for this feed</span></div></div>`;
-  } else if (whereD.length) {
-    place = whereD.map(row).join('');
-  }
+  /* Where it sits is the player's layout (1 Nov 2026, user call): a fact with a preview, never a
+     dial — a seller choosing corners would have one channel behave differently every eight minutes. */
+  const lay = fmt()?.layout;
+  const place = lay ? `<div class="rule"><label>Drawn as</label><div class="rctl fact">${esc(lay.name)}
+      <span>· the player's layout — set per surface, never sold</span></div></div>` : '';
 
   const rest = mine.filter(d => d.advanced);
   const open = B.moreOpen?.all;
@@ -257,7 +247,7 @@ function rhythmHtml() {
   </div>` : '';
 
   return `<div class="rules">${lead}${place}</div>
-    <div class="rnote">A half-hour viewer meets it ${times === 1 ? 'once' : `${times} times`}</div>${fine}`;
+    <div class="rnote">A half-hour viewer meets it ${times === 0 ? 'never' : times === 1 ? 'once' : `${times} times`}</div>${fine}${layoutCardsHtml(B.format)}`;
 }
 
 /* Every dial as a pill on the preview. One click = the next option, and the player redraws — the
@@ -268,16 +258,10 @@ function toggleRibbon() { B.ribbonOpen = !B.ribbonOpen; renderRail(); }
 function ribbonHtml() {
   const e = B.exposure, spec = (S.exposure || {})[B.format];
   if (!e || !spec) return '';
-  const settled = B.avail?.geometry;
   const mine = (S.dials || []).filter(d => (!d.only || d.only.includes(B.format)) && spec[d.id]);
   return `<div class="ribbon">
-    ${mine.map(d => {
-      const locked = d.group === 'where' && settled;
-      const val = locked ? (settled.values[d.id] ?? e[d.id]) : e[d.id];
-      return `<button class="rbt ${locked ? 'lk' : ''}"
-        ${locked ? `title="Set by ${esc(settled.locked_by.advertiser)} for this feed"` : `onclick="cycleDial('${d.id}')"`}>
-        <i>${esc(d.name)}</i><b>${esc(dialLabel(d, val))}${locked ? ' 🔒' : ''}</b></button>`;
-    }).join('')}
+    ${mine.map(d => `<button class="rbt" onclick="cycleDial('${d.id}')">
+        <i>${esc(d.name)}</i><b>${esc(dialLabel(d, e[d.id]))}</b></button>`).join('')}
     <span class="rbnote">click a pill · the player shows it</span>
   </div>`;
 }
@@ -294,17 +278,7 @@ function cycleDial(id) {
 
 function toggleMore(g) { B.moreOpen = { ...(B.moreOpen || {}), [g]: !B.moreOpen?.[g] }; stepCreative(); }
 
-function resetDials() { B.exposure = { ...defaultExposure(B.format), ...(B.avail?.geometry?.values || {}) }; stepCreative(); runAvailability(); }
-
-/* Whatever the zone has already settled wins the moment we learn it. */
-
-function applySettledGeometry() {
-  const g = B.avail?.geometry?.values;
-  if (!g || !B.exposure) return false;
-  const changed = Object.keys(g).some(k => B.exposure[k] !== g[k]);
-  if (changed) B.exposure = { ...B.exposure, ...g };
-  return changed;
-}
+function resetDials() { B.exposure = { ...defaultExposure(B.format) }; stepCreative(); runAvailability(); }
 
 /* The hero — big, animated, reflecting the selected creative and every current setting. It is the
    thing that makes the dials concrete, so it gets the room. */

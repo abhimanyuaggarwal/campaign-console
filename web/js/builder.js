@@ -33,7 +33,7 @@ async function editCampaign(id) {
     format: c.format, deal_type: c.deal_type,
     goal: c.goal || '', note: c.note || '',
     t: emptyTargeting(c.targeting),
-    placement: c.placement, exposure: c.exposure || defaultExposure(c.format),
+    placement: c.placement, exposure: { ...(defaultExposure(c.format) || {}), ...(c.exposure || {}) },
     propMode: c.targeting?.properties?.length ? 'pick' : 'all',
     creatives: JSON.parse(JSON.stringify(c.creatives || [])), rotation: c.rotation || 'even',
     avail: null, adding: false,
@@ -63,14 +63,12 @@ const fmt = () => S.formats.find(f => f.id === B.format);
 
 function emptyTargeting(from) {
   const t = { streams: ['fast', 'special', 'loop'], properties: [],
-    fast: { channels: [] }, special: { events: [] }, loop: { loops: [] },
     countries: [], daypart: 'all', daypart_by: {}, days: [] };
   if (!from) return t;
-  return { ...t, ...from, daypart_by: { ...(from.daypart_by || {}) },
-    streams: (from.streams || t.streams).filter(x => x !== 'vod').map(x => x === 'event' ? 'special' : x),
-    fast: { channels: [], ...(from.fast || {}) },
-    special: { events: [], ...(from.special || from.event || {}) },
-    loop: { loops: [], ...(from.loop || {}) } };
+  // nothing is bought by name (1 Nov 2026): a stored campaign's named lists, if any, are not carried
+  const { fast, special, loop, event, events, ...rest } = from;
+  return { ...t, ...rest, daypart_by: { ...(from.daypart_by || {}) },
+    streams: (from.streams || t.streams).filter(x => x !== 'vod').map(x => x === 'event' ? 'special' : x) };
 }
 
 const snapshot = () => JSON.parse(JSON.stringify({
@@ -89,8 +87,7 @@ function changeList() {
     out.push(`Flight ${fmtDate(a.flight.starts)} – ${fmtDate(a.flight.ends)} → ${fmtDate(b.flight.starts)} – ${fmtDate(b.flight.ends)}`);
   if (a.placement !== b.placement || JSON.stringify(a.exposure) !== JSON.stringify(b.exposure))
     out.push('Where in the video changed');
-  [['properties'], ['streams'], ['countries'], ['special', 'events'], ['loop', 'loops'],
-].forEach(path => {
+  [['properties'], ['streams'], ['countries']].forEach(path => {
     const get = o => path.reduce((x, k) => x?.[k], o) || [];
     if (JSON.stringify([...get(a.t)].sort()) !== JSON.stringify([...get(b.t)].sort()))
       out.push(`${TGT_LABEL[path[path.length - 1]]} changed`);
@@ -101,17 +98,14 @@ function changeList() {
   return out;
 }
 
-const TGT_LABEL = { properties: 'Properties', events: 'Special Live', loops: 'Live Streams',
-  streams: 'What is playing', countries: 'Countries' };
+const TGT_LABEL = { properties: 'Properties', streams: 'What is playing', countries: 'Countries' };
 
 const canGo = () => {
   if (B.step === 1) return !!B.format && (B.deal_type !== 'impressions' || Number(B.goal) > 0)
     && runningDays().run > 0;
   if (B.step === 2) {
-    const KEY = { fast: 'channels', special: 'events', loop: 'loops' };
-    const limbo = ['fast', 'special', 'loop'].some(p => B.t.streams.includes(p) && B.zonePick?.[p] && !B.t[p][KEY[p]].length);
     // fail CLOSED: no verdict (still checking, or the check failed) means no Continue
-    return !!B.placement && B.t.streams.length > 0 && !limbo
+    return !!B.placement && B.t.streams.length > 0
       && !B.checking && !!B.avail && B.avail.verdict !== 'blocked';
   }
   if (B.step === 3) return true;
@@ -217,13 +211,9 @@ function availRailHtml() {
     const askingExcl = B.deal_type === 'exclusivity';
     /* One sentence carries the claim; the deal peek carries the detail. The held options are
        already greyed out where they live, so there is nothing to list twice here. */
-    const feeds = [
-      ...(sc.events || []).map(id => invName('events', id)),
-      ...(sc.loops || []).map(id => invName('loops', id)),
-      ...(sc.channels || []).map(id => invName('channels', id)),
-    ];
-    const what = feeds.length ? (feeds.length <= 2 ? feeds.join(' and ') : `${feeds.length} of your picks`)
-      : sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
+    const kinds = sc.streams?.length && sc.streams.length < 3 ? sc.streams.map(s => invName('streams', s)).join(', ') : '';
+    const props = sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
+    const what = kinds ? `${kinds} on ${props}` : props;
     const when = sc.daypart && sc.daypart !== 'all' ? ` · ${invName('dayparts', sc.daypart).toLowerCase()}s` : '';
     return `<div class="box availcard blocked">
       <div class="avh"><span class="dot bad"></span>${askingExcl ? 'Exclusivity can’t be promised' : 'Already promised'}</div>
@@ -303,13 +293,9 @@ function clashBox(a) {
   const sc = b.scope || {};
   const askingExcl = B.deal_type === 'exclusivity';
   // one sentence carries the claim; the deal peek carries the detail
-  const feeds = [
-    ...(sc.events || []).map(id => invName('events', id)),
-    ...(sc.loops || []).map(id => invName('loops', id)),
-    ...(sc.channels || []).map(id => invName('channels', id)),
-  ];
-  const what = feeds.length ? (feeds.length <= 2 ? feeds.join(' and ') : `${feeds.length} of your picks`)
-    : sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
+  const kinds = sc.streams?.length && sc.streams.length < 3 ? sc.streams.map(s => invName('streams', s)).join(', ') : '';
+  const props = sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
+  const what = kinds ? `${kinds} on ${props}` : props;
   const when = sc.daypart && sc.daypart !== 'all' ? ` · ${invName('dayparts', sc.daypart).toLowerCase()}s` : '';
   const more = a.blockers.length - 1;
   return `<div class="box clash claimbox">
@@ -351,10 +337,6 @@ function gateReason() {
     if (B.checking) return 'Checking what is free…';
     if (!B.avail) return 'The availability check didn’t answer — try again from the card';
     if (B.avail.verdict === 'blocked') return 'This zone is already promised — the ways out are on the card';
-    const KEY = { fast: 'channels', special: 'events', loop: 'loops' };
-    const NOUN = { fast: 'channel', special: 'event', loop: 'stream' };
-    const stuck = ['fast', 'special', 'loop'].find(p => B.t.streams.includes(p) && B.zonePick?.[p] && !B.t[p][KEY[p]].length);
-    if (stuck) return `Pick at least one ${NOUN[stuck]}, or set that viewing back to All`;
     if (B.avail.capacity?.fit === 'short') return 'Continue books the full ask — the shortfall is a warning, not a wall';
   }
   if (B.editing && B.delivered) return `${num(B.delivered)} already delivered — that never changes`;
@@ -362,8 +344,8 @@ function gateReason() {
 }
 
 /* ---------- step 2: where it runs ----------
-   A tree, because the inventory is one: a property owns feeds, and a feed is what gets bought.
-   A live feed or a FAST channel IS the placement, so neither offers screens or sections. */
+   Properties, then the kinds of live viewing on them — never a named stream (1 Nov 2026: events
+   enter the catalogue minutes before they air). A live feed IS the placement, so no screens or sections. */
 
 let availTimer = null;
 
@@ -389,9 +371,6 @@ function runAvailability() {
         B.opts = next;
         if (changed && B.step === 2) stepWhere();
       });
-    // the answer arrives after the repaint that asked for it, so it is patched in rather than
-    // triggering another full render of a step the user may be part-way through
-    if (applySettledGeometry() && B.step === 3) { stepCreative(); return; }
     const sb = $('sharingBox');
     if (sb) sb.innerHTML = sharingHtml();
   }, 260);

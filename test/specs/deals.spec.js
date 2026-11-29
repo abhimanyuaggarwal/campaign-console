@@ -157,3 +157,20 @@ test({
     expect(await ev(() => S.view), 'back to the deal').toBe('agreement');
   },
 });
+
+test({
+  id: 'DL-10', journey: J, scenario: 'not-placed',
+  title: 'A campaign nothing in the Player Console asks for reads “Not placed”, and says where it is missing',
+  given: 'A live banner on MensXP, whose live players carry no Campaign Console line',
+  when: 'Its page is opened',
+  then: 'The status is Not placed, the record says so over HTTP, and the page names the gap',
+  async run({ api, ev, expect, wait }) {
+    const r = await api.get('/v2/campaigns/cmp_1005');
+    expect(r.body.status, 'status').toBe('not placed');
+    expect(r.body.surfaces.on.length, 'no wired surface').toBe(0);
+    await ev(() => go('campaign', { id: 'cmp_1005' }));
+    await wait(900);
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Not placed');
+    expect(await ev(() => document.body.innerText), 'the gap named').toContain('Nowhere yet');
+  },
+});
