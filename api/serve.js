@@ -19,12 +19,15 @@
    Nothing here counts anything. A showing is counted by Slike analytics when the player reports it
    (user call, 1 Nov 2026); an answer is not a delivery and is never written down as one.           */
 
-import { db, agreement, creative, normaliseTargeting } from './store.js';
+import { db, agreement, advertiser, creative, normaliseTargeting, wiredAt } from './store.js';
 import { PROPERTIES, PLATFORMS, FEEDS, STREAMS } from './inventory.js';
 import { paceRatio } from './availability.js';
-import { layoutPayload } from './formats.js';
+import { layoutPayload, slotOf } from './formats.js';
 
 export const REQUEST_FIELDS = ['session_id', 'property', 'platform', 'country', 'content_type', 'ad_playing'];
+/* The pre-roll is asked for when the stream starts, before anything is on screen — so whether an ad
+   is playing is not a question it has to answer (30 Nov 2026). */
+const FIELDS_FOR = { outstream: REQUEST_FIELDS, preroll: REQUEST_FIELDS.filter(k => k !== 'ad_playing') };
 
 // the player's own spelling of a platform maps onto the catalogue's
 const PLATFORM_ALIAS = { web: 'desktop', mobile_web: 'mweb', mobileweb: 'mweb', m: 'mweb' };
@@ -66,17 +69,24 @@ function chooseCreative(c, files, session) {
   return files[h % files.length];
 }
 
-export function answerFor(q = {}) {
+/* Two of the player's moments ask this console (30 Nov 2026): the out-stream slot of a live surface
+   asks for an overlay, and the pre-roll break asks for a video spot. Same facts, same targeting, same
+   contested-turn order — each slot only ever answered with its own kind of campaign, and each wired
+   separately in the Player Console. `slot` defaults to the out-stream, which is all there was. */
+export function answerFor(q = {}, slotAsked) {
   const t0 = performance.now();
-  const done = out => ({ ...out, answered_in_ms: Math.round((performance.now() - t0) * 100) / 100 });
+  const slot = slotAsked || q.slot || 'outstream';
+  const done = out => ({ ...out, slot, answered_in_ms: Math.round((performance.now() - t0) * 100) / 100 });
   const none = (reason, extra = {}) => ({ status: 200, body: done({ answer: 'none', reason, ...extra }) });
+  if (!FIELDS_FOR[slot]) return { status: 422, body: done({ answer: 'none', reason: 'SLOT_UNKNOWN', found: slot, allowed: Object.keys(FIELDS_FOR) }) };
 
   /* Fail closed, by name: a request missing a fact is answered "none" with the fields listed, never
      answered as if the fact were known. */
-  const missing = REQUEST_FIELDS.filter(k => q[k] === undefined || q[k] === null || q[k] === '');
+  const missing = FIELDS_FOR[slot].filter(k => q[k] === undefined || q[k] === null || q[k] === '');
   if (missing.length) return { status: 422, body: done({ answer: 'none', reason: 'REQUEST_INCOMPLETE', missing }) };
 
-  if (truthy(q.ad_playing)) return none('AD_PLAYING');          // an ad owns the screen; nothing goes over it
+  // an ad owns the screen; nothing goes over it
+  if (slot === 'outstream' && truthy(q.ad_playing)) return none('AD_PLAYING');
 
   if (q.content_type !== 'live') {
     return none('CONTENT_TYPE_NOT_SOLD', { found: q.content_type,
@@ -90,7 +100,7 @@ export function answerFor(q = {}) {
   if (!property) return none('PROPERTY_UNKNOWN', { found: q.property });
 
   // the surface has to be one whose live player carries this console's line
-  const surface = db.placements.find(p => p.property === property.id && p.platform === platform);
+  const surface = wiredAt(property.id, platform, slot);
   if (!surface) return none('SURFACE_NOT_WIRED', { property: property.id, platform });
 
   const feed = q.content_id ? FEEDS.find(f => f.id === q.content_id) : null;
@@ -110,6 +120,7 @@ export function answerFor(q = {}) {
   const skipped = [];
   const eligible = db.campaigns.filter(c => {
     if (c.status !== 'live') return false;                                 // draft, paused, done, unplaced: no
+    if (slotOf(c.format) !== slot) return false;                           // each slot answers its own kind
     if (clock.day < c.flight.starts || clock.day > c.flight.ends) return false;
     const t = normaliseTargeting(c.targeting);
     if (t.properties.length && !t.properties.includes(property.id)) return false;
@@ -148,6 +159,7 @@ export function answerFor(q = {}) {
   const { c, files } = ranked[0];
   const f = creative(chooseCreative(c, files, q.session_id).creative_id);
   const ag = agreement(c.agreement_id);
+  if (slot === 'preroll') return { status: 200, body: done(spotAnswer(c, f, ag, { property, platform, surface, skipped })) };
   return { status: 200, body: done({
     answer: 'overlay',
     campaign_id: c.id, agreement_id: c.agreement_id, advertiser_id: ag?.advertiser_id || null,
@@ -157,6 +169,8 @@ export function answerFor(q = {}) {
       kind: f.file?.kind || ((f.file?.type || 'image/').split('/')[0]),
       width: f.file?.width || null, height: f.file?.height || null,
       trackers: f.trackers || [],
+      // a tap opens the advertiser's website when the creative carries one (30 Nov 2026, user call)
+      click_url: f.landing_url || null,
     },
     exposure: c.exposure,
     /* "Exclusive" on an overlay (user call, 1 Nov 2026): no other ad in this session while it holds.
@@ -165,4 +179,80 @@ export function answerFor(q = {}) {
     surface: { property: property.id, platform, setup: surface.setup },
     skipped,
   }) };
+}
+
+/* THE SPOT. Everything a player's ad library needs to play it: the copies Slike made (the player picks
+   the one its connection can carry), the length, the website, the agency's pixels — and who it is, so
+   Slike's counting can say which campaign a start or a complete belonged to. */
+function spotAnswer(c, f, ag, { property, platform, surface, skipped }) {
+  const media = f.encoding?.renditions?.length ? f.encoding.renditions
+    : [{ width: f.file?.width, height: f.file?.height, kbps: null, url: f.url, type: f.file?.type || 'video/mp4' }];
+  return {
+    answer: 'spot',
+    campaign_id: c.id, agreement_id: c.agreement_id, advertiser_id: ag?.advertiser_id || null,
+    advertiser: advertiser(ag?.advertiser_id)?.name || null,
+    format: c.format, placement: c.placement,
+    creative: {
+      id: f.id, version: f.version || 1, name: f.name,
+      duration_s: Math.round((Number(f.file?.duration_s) || 0) * 1000) / 1000,
+      media, poster: f.file?.poster || null,
+      click_url: f.landing_url || null,
+      trackers: f.trackers || [],
+    },
+    exclusive_session: c.deal_type === 'exclusivity',
+    surface: { property: property.id, platform, setup: surface.setup },
+    skipped,
+  };
+}
+
+/* The same answer in the industry's own words (IAB VAST 4.2), for a player whose ad library asks a
+   URL and reads XML. Inline, one linear creative, the media as progressive MP4s, the agency's pixels
+   on their events. "None" is an empty VAST, so the player falls through to the next line of its
+   setup; the reason rides a header, never the body, because the ad library would only choke on it. */
+const xml = s => String(s ?? '').replace(/[<>&'"]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]));
+const cdata = s => `<![CDATA[${String(s ?? '').replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
+const clock = s => {
+  const ms = Math.round((Number(s) || 0) * 1000);
+  const p = (n, w = 2) => String(n).padStart(w, '0');
+  return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`;
+};
+const QUARTILE = { start: 'start', firstQuartile: 'firstQuartile', midpoint: 'midpoint', thirdQuartile: 'thirdQuartile', complete: 'complete' };
+
+export function vastFor(body, origin = '') {
+  if (body.answer !== 'spot') return '<?xml version="1.0" encoding="UTF-8"?>\n<VAST version="4.2"/>\n';
+  const cr = body.creative;
+  const abs = u => /^https?:/i.test(u || '') ? u : `${origin}${u || ''}`;
+  const px = ev => cr.trackers.filter(t => t.event === ev);
+  const tracking = cr.trackers.filter(t => QUARTILE[t.event])
+    .map(t => `            <Tracking event="${QUARTILE[t.event]}">${cdata(t.url)}</Tracking>`).join('\n');
+  const clicks = [
+    cr.click_url ? `            <ClickThrough id="website">${cdata(cr.click_url)}</ClickThrough>` : '',
+    ...px('click').map(t => `            <ClickTracking>${cdata(t.url)}</ClickTracking>`),
+  ].filter(Boolean).join('\n');
+  const media = cr.media.map(m => `            <MediaFile delivery="progressive" type="${xml(m.type || 'video/mp4')}" width="${m.width || 0}" height="${m.height || 0}"${m.kbps ? ` bitrate="${m.kbps}"` : ''} scalable="true" maintainAspectRatio="true">${cdata(abs(m.url))}</MediaFile>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<VAST version="4.2">
+  <Ad id="${xml(body.campaign_id)}">
+    <InLine>
+      <AdSystem version="1">Campaign Console</AdSystem>
+      <AdTitle>${xml(cr.name)}</AdTitle>
+      ${body.advertiser ? `<Advertiser>${xml(body.advertiser)}</Advertiser>` : ''}
+${px('impression').map(t => `      <Impression>${cdata(t.url)}</Impression>`).join('\n')}
+      <Creatives>
+        <Creative id="${xml(cr.id)}-v${cr.version}" adId="${xml(body.campaign_id)}">
+          <UniversalAdId idRegistry="campaign-console">${xml(cr.id)}</UniversalAdId>
+          <Linear>
+            <Duration>${clock(cr.duration_s)}</Duration>
+${tracking ? `            <TrackingEvents>\n${tracking.replace(/^ {12}/gm, '              ')}\n            </TrackingEvents>` : ''}
+${clicks ? `            <VideoClicks>\n${clicks.replace(/^ {12}/gm, '              ')}\n            </VideoClicks>` : ''}
+            <MediaFiles>
+${media.replace(/^ {12}/gm, '              ')}
+            </MediaFiles>
+          </Linear>
+        </Creative>
+      </Creatives>
+    </InLine>
+  </Ad>
+</VAST>
+`.replace(/^\s*\n/gm, '');
 }

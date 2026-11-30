@@ -10,7 +10,7 @@
 
 import { db, campaign, agreement, advertiser, addDays, today, nextId, normaliseTargeting } from './store.js';
 import { PROPERTIES, PARTNERS, FEEDS, feedsOf } from './inventory.js';
-import { byId as formatById } from './formats.js';
+import { byId as formatById, slotOf } from './formats.js';
 import { zonesOverlap } from './availability.js';
 
 export const facts = [];
@@ -79,9 +79,12 @@ const makeRng = n => () => (n = (Math.imul(n, 1103515245) + 12345) & 0x7fffffff)
 
 // what a feed can carry in a day — overlay seats are finite, and livelier feeds carry more
 const CAP_RANGE = { fast: [18000, 30000], special: [50000, 90000], loop: [10000, 20000] };
-const capOf = (feedId, day, stream) => {
-  const [lo, hi] = CAP_RANGE[stream] || CAP_RANGE.fast;
-  return Math.round(lo + makeRng(hash(feedId + day))() * (hi - lo));
+/* The pre-roll is a different seat: one per viewer who starts the stream, so a feed carries fewer of
+   them than overlay turns, and spots never draw from the overlay strip's pool (or it from theirs). */
+const PREROLL_RANGE = { fast: [6000, 12000], special: [20000, 40000], loop: [4000, 9000] };
+const capOf = (feedId, day, stream, slot = 'outstream') => {
+  const [lo, hi] = (slot === 'preroll' ? PREROLL_RANGE : CAP_RANGE)[stream] || CAP_RANGE.fast;
+  return Math.round(lo + makeRng(hash(slot + feedId + day))() * (hi - lo));
 };
 
 const pickPartner = rng => {
@@ -90,6 +93,8 @@ const pickPartner = rng => {
   return PARTNERS[0].id;
 };
 const VTR = { special: 0.96, loop: 0.94, fast: 0.92 };
+// a spot is watched to its end less often than an overlay holds — people leave a pre-roll
+const SPOT_VTR = { special: 0.82, loop: 0.74, fast: 0.77 };
 
 const dayList = (from, to) => {
   const out = [];
@@ -125,7 +130,7 @@ export function seedDelivery() {
           .filter(d => !t.days?.length || t.days.includes(dow(d))).length)
       : 1;
     const base = c.deal_type === 'impressions' ? (c.goal || 0) / runDays : 2400 + rng() * 1800;
-    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng,
+    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng, slot: slotOf(c.format),
       delivered: 0, expected: 0,
       hold: c.exposure?.hold_s || 10, created: c.created_at || 0 });
   }
@@ -140,8 +145,9 @@ export function seedDelivery() {
       return ax - bx || a.created - b.created;
     });
     const capLeft = new Map();
+    const seat = (m, f) => `${m.slot}|${f.id}`;
     for (const m of active) for (const f of m.feeds) {
-      if (!capLeft.has(f.id)) capLeft.set(f.id, capOf(f.id, day, f.stream));
+      if (!capLeft.has(seat(m, f))) capLeft.set(seat(m, f), capOf(f.id, day, f.stream, m.slot));
     }
     for (const m of active) {
       const shape = m.c.pacing === 'front' ? 1.5 - 0.5 * (m.delivered / Math.max(1, m.c.goal || 1)) : 1;
@@ -151,10 +157,10 @@ export function seedDelivery() {
       const order = [...m.feeds].sort(() => m.rng() - 0.5);
       for (const f of order) {
         if (want <= 0) break;
-        const room = capLeft.get(f.id) || 0;
+        const room = capLeft.get(seat(m, f)) || 0;
         if (room <= 0) continue;
         const take = Math.min(want, room);
-        capLeft.set(f.id, room - take);
+        capLeft.set(seat(m, f), room - take);
         want -= take;
         m.delivered += take;
         // a handful of fact rows per feed-day, split across the partners that carried it
@@ -164,9 +170,10 @@ export function seedDelivery() {
           const part = i === slices - 1 ? left : Math.max(1, Math.round(take * (0.2 + m.rng() * 0.4)));
           const imps = Math.min(part, left);
           left -= imps;
-          const holdRate = Math.max(0.55, (VTR[f.stream] || 0.94) - (m.hold - 10) * 0.011);
+          const holdRate = m.slot === 'preroll' ? (SPOT_VTR[f.stream] || 0.77)
+            : Math.max(0.55, (VTR[f.stream] || 0.94) - (m.hold - 10) * 0.011);
           facts.push({
-            day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format,
+            day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format, slot: m.slot,
             property: f.property, feed: f.id, stream: f.stream,
             partner: pickPartner(m.rng),
             imps,
@@ -305,13 +312,13 @@ const dateOverlapDays = (a, b) => {
   return to < from ? 0 : nDays(from, to);
 };
 
-export function zoneCapacity({ targeting, flight, goal, exclude_campaign }) {
+export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot = 'outstream' }) {
   const t = normaliseTargeting(targeting);
   const props = t.properties.length ? t.properties : PROPERTIES.map(p => p.id);
   const since = addDays(today(), -13);
 
-  // measured: what this zone has been carrying, per day it actually carried anything
-  const rows = facts.filter(f => f.day >= since
+  // measured: what this zone has been carrying IN THIS SEAT, per day it actually carried anything
+  const rows = facts.filter(f => f.day >= since && (f.slot || 'outstream') === slot
     && t.streams.includes(f.stream) && props.includes(f.property));
   const history_days = new Set(rows.map(f => f.day)).size;
   const per_day = history_days ? Math.round(rows.reduce((a, f) => a + f.imps, 0) / history_days) : 0;
@@ -320,7 +327,7 @@ export function zoneCapacity({ targeting, flight, goal, exclude_campaign }) {
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
     c.status !== 'cancelled' && c.status !== 'draft' &&
-    c.deal_type === 'impressions' && c.goal &&
+    c.deal_type === 'impressions' && c.goal && slotOf(c.format) === slot &&
     dateOverlapDays(flight, c.flight) > 0 &&
     zonesOverlap(targeting, c.targeting));
   const detail = others.map(c => {
@@ -367,7 +374,7 @@ export function coverage(c) {
 
   const out = { slots: null, properties: [], creatives: rows.length };
 
-  if (fmt?.asset === 'video') {
+  if (fmt?.durations) {
     const have = new Set(rows.map(a => a.file.file?.duration_s).filter(Boolean));
     out.slots = {
       covered: fmt.durations.filter(d => have.has(d)),

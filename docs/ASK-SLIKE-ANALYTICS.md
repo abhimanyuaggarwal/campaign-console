@@ -47,3 +47,31 @@ yet" rather than a number.
 On-demand is bought per property, like live (product, 1 Nov). When the console sells it: the same
 events on on-demand playback with `content_type = vod`, and for capacity the same count — on-demand
 sessions reaching second N, per property per platform per day.
+
+## 6. Video spots — encoding and counting (added 30 Nov 2026)
+
+Product decided on 30 Nov 2026 that video spots with sound are bookable on live pre-roll now, and
+that **Slike's video pipeline prepares them** — the copies a slow connection needs and the loudness
+evened — because it already does that for everything we publish. The console never encodes.
+
+**Encoding.** When ad-ops saves a spot, the console holds the agency's master (MP4 or MOV, H.264 with
+sound, 16:9, 5–30 s, ≤ 500 MB) and needs Slike to:
+
+1. take the master by URL (an ingest call the console makes — tell us its shape);
+2. make progressive MP4 copies a player can choose between (the console stands in Ad Manager's 16:9
+   ladder: 1080p 4 Mbps, 720p 2 Mbps, 480p 1 Mbps, 360p 0.4 Mbps — yours is the real one), with the
+   loudness brought to −24 LKFS;
+3. call back `POST {console}/v2/creatives/:id/encoded` with
+   `{ version, ok: true, renditions: [{ width, height, kbps, url, type }], loudness_out }` — or
+   `{ version, ok: false, error }` in words a person can act on.
+
+Until the callback arrives the spot reads **Processing** and cannot be approved. Please say how long a
+30-second master usually takes, and whether ProRes masters are welcome (the console refuses anything
+but H.264 inside until you say so).
+
+**Counting.** A spot is counted the way you already count pre-roll (`adplays` · `adfinished`), but
+attributed: the VAST the console answers names the campaign as `<Ad id>` and the creative as
+`<UniversalAdId idRegistry="campaign-console">`. We need starts, quartiles and completes **by those
+two ids**, per property × platform × day, so the console's delivery numbers stay counted, never
+blended with GAM's pre-roll. Taps on a spot's click-through, by the same ids, when the player reports
+them. The same for taps on overlays now that they can carry a website.

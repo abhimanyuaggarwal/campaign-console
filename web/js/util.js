@@ -114,6 +114,8 @@ const everyWords = s => s % 60 === 0
 
 function scheduleLine(c) {
   const e = c.exposure;
+  // a spot has no clock of its own: it plays once, as a viewer arrives (30 Nov 2026)
+  if (c.format === 'spot' || c.placement === 'preroll') return 'Once, as the viewer arrives — before the stream';
   if (!e) return '—';
   const move = e.motion ? ` · ${e.motion === 'flip' ? 'holds and flips' : 'slides across'}` : '';
   const first = e.first_at_s ? `first at ${everyWords(e.first_at_s)} · ` : '';
@@ -126,7 +128,8 @@ function scheduleLine(c) {
 const PLATFORM_WORD = { desktop: 'web', mweb: 'mobile web', amp: 'AMP', android: 'Android', ios: 'iOS', ctv: 'TV' };
 function surfacesWords(s) {
   if (!s) return '';
-  if (!s.on.length) return '<span class="warn">Nowhere yet — no live player on it carries the Campaign Console line, so it cannot air</span>';
+  const line = s.slot === 'preroll' ? 'the Campaign Console pre-roll line' : 'the Campaign Console line';
+  if (!s.on.length) return `<span class="warn">Nowhere yet — no live player on it carries ${line}, so it cannot air</span>`;
   const props = [...new Set(s.on.map(x => x.property))];
   const plats = [...new Set(s.on.map(x => x.platform))].map(p => PLATFORM_WORD[p] || p);
   const head = `${props.length === 1 ? esc(invName('properties', props[0])) : `${props.length} properties`} · ${plats.join(', ')}`;
@@ -145,7 +148,7 @@ function surfacesWords(s) {
 function termsRows(c) {
   const t = c.targeting || {};
   const all = (kind, ids, every) => ids?.length ? ids.map(i => invName(kind, i)).join(', ') : every;
-  const rows = [['How often it shows', scheduleLine(c)]];
+  const rows = [[c.format === 'spot' ? 'When it plays' : 'How often it shows', scheduleLine(c)]];
   rows.push(['What is playing', (t.streams || []).map(x => invName('streams', x)).join(', ') || '—']);
   rows.push(['Properties', all('properties', t.properties, 'All properties')]);
   // only the campaign record carries its surfaces; the row is marked raw because it carries a warning
@@ -180,7 +183,11 @@ function statusPill(status) {
   const map = {
     live: ['green', 'Live'], draft: ['', 'Draft'], complete: ['', 'Complete'], paused: ['amber', 'Paused'],
     'no creative': ['amber', 'No creative'], 'not placed': ['amber', 'Not placed'],
+    'awaiting approval': ['amber', 'Awaiting approval'],
     refused: ['red', 'Refused'], ready: ['green', 'Ready'], ended: ['', 'Ended'],
+    // a creative's own path (30 Nov 2026): Slike, then ad-ops, then on air — or back with a reason
+    processing: ['teal', 'Processing'], 'in review': ['amber', 'In review'], rejected: ['red', 'Rejected'],
+    archived: ['', 'Archived'],
   };
   const [cls, label] = map[status] || ['', status];
   return `<span class="pill ${cls}"><i class="dot"></i>${esc(label)}</span>`;
@@ -188,10 +195,11 @@ function statusPill(status) {
 
 function formatTiles(selected, fn, arg, only) {
   const list = S.formats.filter(f => !only || only.includes(f.id));
-  // each tile leads with the layout the player draws the format in — the picture before the words
+  // each tile leads with the layout the player draws the format in — the picture before the words;
+  // a spot has no layout (it takes the whole picture), so it leads with that picture instead
   return `<div class="tiles">${list.map(x => `
     <button class="tile ${selected === x.id ? 'on' : ''}" onclick="${fn}(${arg ? `'${arg}',` : ''}'${x.id}')">
-      ${x.layout ? layoutPreviewHtml(x.id, x.layout) : ''}
+      ${x.layout ? layoutPreviewHtml(x.id, x.layout) : x.slot === 'preroll' ? spotPreviewHtml() : ''}
       <b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}</div>`;
 }
 

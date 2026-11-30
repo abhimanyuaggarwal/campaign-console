@@ -130,3 +130,66 @@ test({
     expect(r.body.missing, 'fields').toEqual(['session_id', 'property', 'platform', 'country', 'content_type', 'ad_playing']);
   },
 });
+
+/* ---------- 30 Nov 2026: the pre-roll break asks too ---------- */
+
+const pre = (over = {}) => {
+  const q = { session_id: 'sess-1', property: 'toi', platform: 'web', country: 'India',
+    content_type: 'live', content_id: 'toi24', at: at(15), ...over };
+  return '/v2/serve/preroll?' + new URLSearchParams(q).toString();
+};
+
+test({
+  id: 'SV-09', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'The pre-roll break gets the video spot in the player’s own language, with every copy Slike made',
+  given: 'The demo world — the Arena 20s spot runs before FAST and loop lives on TOI, ET and NBT',
+  when: 'A TOI web viewer starts the headlines channel and the pre-roll line asks',
+  then: 'A VAST 4.2 inline linear ad: 20 s, four progressive MP4s, the website as click-through; the overlay line still gets an overlay',
+  async run({ base, api, expect }) {
+    const r = await fetch(base + pre());
+    expect(r.status, 'status').toBe(200);
+    expect(r.headers.get('content-type'), 'xml').toContain('application/xml');
+    expect(r.headers.get('x-console-answer'), 'decision header').toContain('spot; campaign=cmp_1024');
+    const x = await r.text();
+    expect(x, 'VAST').toContain('<VAST version="4.2">');
+    expect(x, 'length').toContain('<Duration>00:00:20.000</Duration>');
+    expect((x.match(/<MediaFile /g) || []).length, 'copies').toBe(4);
+    expect(x, 'absolute media URL').toContain(`${base}/samples/spot_arena_20s.mp4`);
+    expect(x, 'website').toContain('https://marutisuzuki.example/arena');
+    expect(x, 'who it is, for counting').toContain('<UniversalAdId idRegistry="campaign-console">cr_1023</UniversalAdId>');
+    const overlay = await api.post('/v2/serve', ask());
+    expect(overlay.body.answer, 'the out-stream line never gets a spot').toBe('overlay');
+  },
+});
+
+test({
+  id: 'SV-10', journey: J, surface: 'api',
+  title: 'A pre-roll line nobody wired gets an empty answer, and a spot bought there reads not placed',
+  given: 'Maharashtra Times carries the overlay line but not the pre-roll line',
+  when: 'Its pre-roll asks, and a spot campaign is booked on it',
+  then: 'Empty VAST with SURFACE_NOT_WIRED in the header; the campaign is "not placed"; JSON callers get the same',
+  async run({ base, api, expect }) {
+    const r = await fetch(base + pre({ property: 'mt', content_id: '' }));
+    expect(r.headers.get('x-console-answer'), 'reason').toContain('SURFACE_NOT_WIRED');
+    expect(await r.text(), 'empty').toContain('<VAST version="4.2"/>');
+    const j = await api.post('/v2/serve', { ...ask({ property: 'mt', content_id: undefined }), slot: 'preroll' });
+    expect(j.body.reason, 'json').toBe('SURFACE_NOT_WIRED');
+    const b = await api.post('/v2/agreements/ag_1006/campaigns', { format: 'spot', deal_type: 'impressions', goal: 10000,
+      placement: 'preroll', targeting: { properties: ['mt'], streams: ['loop'] }, creatives: [{ creative_id: 'cr_1023' }] });
+    expect(b.body.campaign?.status, 'not placed').toBe('not placed');
+  },
+});
+
+test({
+  id: 'SV-11', journey: J, surface: 'api',
+  title: 'An overlay carries the advertiser’s website when it has one',
+  given: 'The Arena banner, with a website approved on it',
+  when: 'The out-stream line asks',
+  then: 'The creative in the answer carries it as click_url',
+  async run({ api, expect }) {
+    await api.patch('/v2/creatives/cr_1011', { landing_url: 'https://marutisuzuki.example/arena' });
+    await api.post('/v2/creatives/cr_1011/approve');
+    const r = await api.post('/v2/serve', ask());
+    expect(r.body.creative.click_url, 'click_url').toBe('https://marutisuzuki.example/arena');
+  },
+});

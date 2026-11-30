@@ -3,7 +3,7 @@
 /* ═════ builder.js — The campaign builder: steps, targeting accordions, availability + fit card, creatives film, review, book/save. ═════ */
 
 async function startWithCreative(id) {
-  const agId = $('ucAg').value;
+  const agId = selValue('ucAg');
   const c = S.creatives.find(x => x.id === id);
   closeSheet();
   await buildCampaign(agId);
@@ -161,10 +161,10 @@ function renderRail() {
     $('buildRail').innerHTML = `
       <div class="herobox">
         <div class="herohd">Preview
-          <button class="link tune ${B.ribbonOpen ? 'on' : ''}" onclick="toggleRibbon()">
-            ${B.ribbonOpen ? 'Done' : 'Tune ▾'}</button></div>
-        <div class="hero click" id="heroPrev" onclick="toggleRibbon()"></div>
-        ${B.ribbonOpen ? ribbonHtml() : `<div class="herocap">${e ? `<b>${scheduleLine(B)}</b>` : ''}</div>`}
+          ${e ? `<button class="link tune ${B.ribbonOpen ? 'on' : ''}" onclick="toggleRibbon()">
+            ${B.ribbonOpen ? 'Done' : 'Tune ▾'}</button>` : ''}</div>
+        <div class="hero ${e ? 'click' : ''}" id="heroPrev" ${e ? 'onclick="toggleRibbon()"' : ''}></div>
+        ${B.ribbonOpen && e ? ribbonHtml() : `<div class="herocap"><b>${scheduleLine(B)}</b></div>`}
       </div>
       <div id="sharingBox">${sharingHtml()}</div>
       ${a?.verdict === 'blocked' ? `<div class="box clash">
@@ -354,7 +354,7 @@ function runAvailability() {
   B.checking = true; syncNext();
   availTimer = setTimeout(async () => {
     const r = await API.availability.check({ targeting: B.t, flight: B.flight, deal_type: B.deal_type,
-      goal: Number(B.goal) || null, placement: B.placement,
+      goal: Number(B.goal) || null, placement: B.placement, format: B.format,
       exposure: B.exposure, exclude_campaign: B.editing || undefined,
       agreement_id: B.agreement?.id });
     // booking is control plane, so an unanswered check fails CLOSED: no verdict, no Continue
@@ -363,7 +363,7 @@ function runAvailability() {
     renderAvail(); renderRail(); syncNext();
     // which options are even worth offering — held or fully-promised ones grey out where they are.
     // repaint only when the gating actually changed, so a search box never loses its focus to it
-    API.availability.options({ flight: B.flight, goal: Number(B.goal) || null, placement: B.placement,
+    API.availability.options({ flight: B.flight, goal: Number(B.goal) || null, placement: B.placement, format: B.format,
       exclude_campaign: B.editing || undefined, agreement_id: B.agreement?.id })
       .then(o => {
         const next = o.ok ? o.body : null;

@@ -106,5 +106,66 @@
     "name": "Arena ticker line",
     "adv": "Maruti Suzuki",
     "text": "Maruti Arena — 0% interest till September. Book at your nearest showroom."
+  },
+  {
+    "format": "spot",
+    "name": "Tata Punch — 15s spot",
+    "adv": "Tata Motors",
+    "url": "/samples/spot_tata_punch_15s.mp4",
+    "landing_url": "https://tatamotors.example/punch",
+    "language": [
+      "en"
+    ],
+    "labels": [
+      "punch launch"
+    ],
+    "file": {
+      "name": "spot_tata_punch_15s.mp4",
+      "bytes": 5851119,
+      "duration_s": 15,
+      "sha256": "c596b50eaba75efffed91644048e7971d1c9d86aebf52893295ccc92086d6674",
+      "type": "video/mp4",
+      "kind": "video",
+      "codec": "avc1",
+      "fps": 25,
+      "fps_constant": true,
+      "width": 1920,
+      "height": 1080,
+      "audio": true,
+      "audio_codec": "mp4a",
+      "loudness_lufs": -16.7,
+      "poster": "/samples/spot_tata_punch_15s.jpg"
+    }
+  },
+  {
+    "format": "spot",
+    "name": "Arena — 20s spot",
+    "adv": "Maruti Suzuki",
+    "url": "/samples/spot_arena_20s.mp4",
+    "landing_url": "https://marutisuzuki.example/arena",
+    "language": [
+      "hi",
+      "en"
+    ],
+    "labels": [
+      "festive"
+    ],
+    "file": {
+      "name": "spot_arena_20s.mp4",
+      "bytes": 8597640,
+      "duration_s": 20,
+      "sha256": "169c853bfb11ba3e792bf19fff174d0f2367f10ceb86b05f5eef8c17c1561c22",
+      "type": "video/mp4",
+      "kind": "video",
+      "codec": "avc1",
+      "fps": 25,
+      "fps_constant": true,
+      "width": 1920,
+      "height": 1080,
+      "audio": true,
+      "audio_codec": "mp4a",
+      "loudness_lufs": -16.7,
+      "poster": "/samples/spot_arena_20s.jpg"
+    }
   }
 ]

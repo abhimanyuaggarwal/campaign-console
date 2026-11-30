@@ -11,6 +11,9 @@ export const PLACEMENTS = [
   { id: 'around', name: 'Around the picture', what: 'The picture shrinks; the ad fills the L', accepts: ['lband'] },
   { id: 'over', name: 'Over the picture', what: 'A strip across the bottom while it plays', accepts: ['band'] },
   { id: 'crawl', name: 'Along the bottom', what: 'A line of moving text under the picture', accepts: ['ticker'] },
+  /* 30 Nov 2026, user call: video spots are bookable on pre-roll now. Mid-roll on live needs break
+     markers and post-roll does not exist on a stream that never ends — so pre-roll is the one moment. */
+  { id: 'preroll', name: 'Before the stream', what: 'Plays once, with sound, as a viewer arrives', accepts: ['spot'] },
 ];
 export const placementById = id => PLACEMENTS.find(p => p.id === id);
 export const placementsFor = creativeType => PLACEMENTS.filter(p => p.accepts.includes(creativeType));
@@ -109,6 +112,74 @@ export const FORMATS = [
       '1920 to 7680 px wide, under 350 KB',
     ],
   },
+  {
+    /* THE VIDEO SPOT (30 Nov 2026, user call). Not an overlay: it takes the whole picture, with
+       sound, before the live stream starts — the player's pre-roll break, whose Special line points
+       at this console. Any length from 5 to 30 s (no fixed cuts — user call). We host the master the
+       agency sends; Slike's video pipeline makes the smaller copies and evens the loudness (user
+       call), so these checks ask only whether the master is one Slike can work from. The numbers are
+       the common ones across Ad Manager, Campaign Manager, Amazon and FreeWheel (see
+       docs/CREATIVE-INTAKE.md): H.264, 16:9 at 1280 wide or more, a constant broadcast frame rate,
+       a sound track. Loudness is measured and shown, never refused — Slike brings it to −24. */
+    id: 'spot',
+    name: 'Video spot',
+    what: 'A film with sound that plays before the live stream starts',
+    asset: 'video',
+    slot: 'preroll',
+    accepts: ['video/mp4', 'video/quicktime'],
+    max_bytes: 500 * 1024 * 1024,
+    media: {
+      video: { accepts: ['video/mp4', 'video/quicktime'], max_bytes: 500 * 1024 * 1024, min_seconds: 5, max_seconds: 30 },
+    },
+    codecs: { avc1: 'H.264', avc3: 'H.264' },
+    frame_rates: [23.976, 24, 25, 29.97, 30],
+    exact_ratio: 16 / 9,
+    min_width: 1280,
+    ideal: '1920 × 1080',
+    needs_sound: true,
+    loudness_target: -24,
+    platforms: ['desktop', 'mweb', 'amp', 'android', 'ios', 'ctv'],
+    streams: ['fast', 'special', 'loop'],
+    preview: { kind: 'video' },
+    requirements: [
+      'MP4 or MOV, H.264 with sound',
+      '16:9 — 1920 × 1080 (1280 × 720 at least)',
+      'Any length from 5 to 30 seconds',
+      '23.976, 24, 25, 29.97 or 30 frames a second',
+      'Under 500 MB — Slike makes the smaller copies and evens the sound',
+    ],
+  },
+];
+
+/* Which of the player's ad moments a format lives in. Overlays ride the out-stream slot; a spot is
+   the pre-roll break. Each slot is wired separately in the Player Console, so "placed" is per slot. */
+export const SLOTS = [
+  { id: 'outstream', name: 'Over the live picture' },
+  { id: 'preroll', name: 'Before the stream' },
+];
+export const slotOf = formatId => byId(formatId)?.slot || 'outstream';
+
+/* WHAT A CREATIVE CARRIES BEYOND ITS FILE (30 Nov 2026, user call): the language it speaks, free
+   labels, a note for whoever traffics it, and the date an offer in it ends. None of these change what
+   a viewer sees, so editing them never sends a creative back to review. */
+export const LANGUAGES = [
+  { id: 'hi', name: 'Hindi' }, { id: 'en', name: 'English' }, { id: 'mr', name: 'Marathi' },
+  { id: 'bn', name: 'Bengali' }, { id: 'ta', name: 'Tamil' }, { id: 'te', name: 'Telugu' },
+  { id: 'kn', name: 'Kannada' }, { id: 'ml', name: 'Malayalam' }, { id: 'gu', name: 'Gujarati' },
+  { id: 'pa', name: 'Punjabi' }, { id: 'or', name: 'Odia' },
+];
+
+/* WHY A REVIEWER SAYS NO. A rejection always carries one of these, so the uploader knows what to fix
+   without an email thread; "Something else" needs a note. `only` = the formats it applies to. */
+export const REJECT_REASONS = [
+  { id: 'wrong_advertiser', name: 'Not this advertiser’s ad' },
+  { id: 'covers_programme', name: 'Covers the score or the programme', only: ['lband', 'band', 'ticker'] },
+  { id: 'unreadable', name: 'Text too small or too fast to read', only: ['lband', 'band', 'ticker'] },
+  { id: 'disclaimer', name: 'Disclaimer missing or too short to read (ASCI)' },
+  { id: 'website', name: 'Website does not match the ad' },
+  { id: 'sound', name: 'Sound is wrong — distorted, clipped or missing', only: ['spot'] },
+  { id: 'quality', name: 'Picture quality too poor to air' },
+  { id: 'other', name: 'Something else', needs_note: true },
 ];
 
 /* WHAT THE PLAYER CAN DRAW — its display slots, by the keys the Player Console carries on the wire
@@ -147,7 +218,10 @@ export function formatsPayload() {
     const L = layoutFor(f.id)?.geometry || {};
     const out = { ...f, layout: layoutPayload(f.id),
       layouts: layoutsFor(f.id).map(l => ({ id: l.id, name: l.name, what: l.what, geometry: l.geometry, drawn: l.id === layoutFor(f.id)?.id })) };
-    if (f.id === 'lband') {
+    if (f.slot === 'preroll') {
+      // a spot takes the whole picture — there is no display slot to draw, and nothing to fold in
+      out.preview = { ...f.preview };
+    } else if (f.id === 'lband') {
       out.preview = { ...f.preview, corner: L.corner, content: { w: L.content_w, h: L.content_h } };
     } else if (f.id === 'ticker') {
       out.preview = { ...f.preview, edge: L.edge, band_h: +(L.band_h / 1080 * 100).toFixed(2) };
@@ -280,8 +354,12 @@ export const TRACK_EVENTS = [
   { id: 'firstQuartile', name: 'First quartile', what: '25% watched' },
   { id: 'midpoint', name: 'Midpoint', what: '50% watched' },
   { id: 'thirdQuartile', name: 'Third quartile', what: '75% watched' },
-  { id: 'complete', name: 'Complete', what: 'Held its full time on screen — the billable moment' },
+  { id: 'complete', name: 'Complete', what: 'Played to the end — the billable moment' },
+  { id: 'click', name: 'Click', what: 'The viewer opened the website' },
 ];
+/* An agency's own pixels ride a video spot only (30 Nov 2026, user call: pixels were not picked for
+   overlays). The overlay keeps the impression pixel it always took, so records already on file stay
+   valid; nothing on screen offers one. */
 export const trackEventsFor = format => {
   const f = byId(format);
   return f?.asset === 'video' ? TRACK_EVENTS : TRACK_EVENTS.filter(e => e.all);
@@ -305,6 +383,8 @@ export function check(format, file) {
   const f = byId(format);
   if (!f) return [{ ok: false, label: 'Format', detail: 'Unknown format' }];
   const out = [];
+
+  if (f.slot === 'preroll') return checkSpot(f, file || {});
 
   if (f.asset === 'text' && file && file.text == null && (file.name || file.width)) {
     return checkArtwork(f, file);
@@ -371,6 +451,74 @@ export function check(format, file) {
   return out;
 }
 
+/* A video spot's master, read by the browser from the file itself (container, codec, frame rate,
+   whether there is a sound track, and the sound's loudness measured to ITU-R BS.1770) and checked
+   here. Every refusal names the number found beside the number needed; anything the browser could
+   not read is refused as unread — never assumed to be fine. */
+const CODEC_NAMES = { avc1: 'H.264', avc3: 'H.264', hvc1: 'HEVC', hev1: 'HEVC', apcn: 'ProRes', apch: 'ProRes',
+  apcs: 'ProRes', apco: 'ProRes', ap4h: 'ProRes', vp09: 'VP9', av01: 'AV1', mp4v: 'MPEG-4' };
+const fpsLabel = v => (Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : v.toFixed(3).replace(/0+$/, ''));
+
+function checkSpot(f, file) {
+  const m = f.media.video;
+  const out = [];
+  const type = (file.type || '').toLowerCase();
+  if (!m.accepts.includes(type)) {
+    out.push({ ok: false, label: 'File type', detail: `${type || 'unknown'} — a spot is an MP4 or MOV` });
+    return out;
+  }
+  out.push({ ok: true, label: 'File type', detail: type === 'video/quicktime' ? 'MOV' : 'MP4' });
+
+  const size = Number(file.bytes) || 0;
+  out.push(size && size <= m.max_bytes
+    ? { ok: true, label: 'File size', detail: mb(size) }
+    : { ok: false, label: 'File size', detail: `${mb(size)} — the limit is ${mb(m.max_bytes)}` });
+
+  const codec = String(file.codec || '').toLowerCase();
+  out.push(f.codecs[codec]
+    ? { ok: true, label: 'Codec', detail: 'H.264' }
+    : { ok: false, label: 'Codec', detail: codec
+        ? `${CODEC_NAMES[codec] || codec} — a spot must be H.264`
+        : 'could not read the video codec — send an H.264 MP4' });
+
+  // half a second of slack: encoders pad a 30-second cut to 30.04 more often than not
+  const d = Number(file.duration_s) || 0;
+  out.push(d >= m.min_seconds && d <= m.max_seconds + 0.5
+    ? { ok: true, label: 'Length', detail: `${d.toFixed(1)}s` }
+    : { ok: false, label: 'Length', detail: d
+        ? `${d.toFixed(1)}s — a spot runs ${m.min_seconds} to ${m.max_seconds} seconds`
+        : 'could not read the length' });
+
+  const w = Number(file.width) || 0, h = Number(file.height) || 0;
+  const ratioOk = h && Math.abs(w / h - f.exact_ratio) < 0.02;
+  out.push(ratioOk && w >= f.min_width
+    ? { ok: true, label: 'Size', detail: `${w} × ${h}` }
+    : { ok: false, label: 'Size', detail: ratioOk
+        ? `${w} × ${h} — 16:9 is right, but we need ${f.min_width} wide or more`
+        : `${w} × ${h} — a spot fills the picture: 16:9, ${f.ideal}` });
+
+  const fps = Number(file.fps) || 0;
+  const known = f.frame_rates.find(r => Math.abs(r - fps) < 0.02);
+  out.push(file.fps_constant === false
+    ? { ok: false, label: 'Frame rate', detail: 'the frame rate varies — a spot needs a constant rate' }
+    : known
+      ? { ok: true, label: 'Frame rate', detail: `${fpsLabel(known)} fps` }
+      : { ok: false, label: 'Frame rate', detail: fps
+          ? `${fpsLabel(fps)} fps — we take ${f.frame_rates.map(fpsLabel).join(', ')}`
+          : 'could not read the frame rate' });
+
+  // the sound: there has to be some; how loud it is gets measured and shown, and Slike evens it
+  const lufs = file.loudness_lufs == null ? null : Number(file.loudness_lufs);
+  out.push(!file.audio
+    ? { ok: false, label: 'Sound', detail: 'no sound track — a spot plays with sound' }
+    : lufs != null && lufs < -60
+      ? { ok: false, label: 'Sound', detail: `${lufs.toFixed(1)} LUFS — the sound track is silent` }
+      : { ok: true, label: 'Sound', detail: lufs != null
+          ? `${lufs.toFixed(1)} LUFS — Slike evens it to ${f.loudness_target}`
+          : 'sound track — Slike measures and evens it' });
+  return out;
+}
+
 /* One pass of a strip, in seconds — width over speed. Arithmetic, so it can be quoted at a client. */
 export const passSeconds = (f, file) =>
   f?.artwork && file?.width ? Math.round((file.width / layoutFor('ticker').geometry.speed_px_s) * 10) / 10 : null;
@@ -411,6 +559,36 @@ function checkArtwork(f, file) {
     : { ok: true, label: 'Colour', detail: 'RGB' });
 
   return out;
+}
+
+/* WHICH AD TYPE A FILE IS — asked of the file before anyone is asked (30 Nov 2026). Every format's
+   checks are run against it; the one it passes is the answer. When two pass (a short 16:9 clip is
+   both an L-band and a spot) the sound decides: a sound track means a spot, because an overlay
+   plays muted. When none pass, the nearest is the one with the fewest failures — a wrong file type
+   counts as far — so the uploader shows the fixes for the type the file was most likely meant as.
+   Every other type comes back too, with its reasons, so the screen can grey it out where it sits. */
+export function fitsOf(file) {
+  return FORMATS.map(f => {
+    const checks = check(f.id, file || {});
+    const bad = checks.filter(c => !c.ok);
+    return { format: f.id, ok: !bad.length, checks,
+      weight: bad.reduce((t, c) => t + (c.label === 'File type' || c.label === 'Typed text' ? 100 : 1), 0) };
+  });
+}
+
+/* How far a file's shape is from what a format is drawn at — the tie-break when nothing passes, so a
+   1920 × 300 strip reads as a banner with the wrong height, not an L-band with the wrong everything. */
+const shapeOf = f => f.exact_ratio || (f.sizes ? f.sizes[0][0] / f.sizes[0][1] : f.artwork ? f.artwork.min_width / f.artwork.height : 16 / 9);
+const shapeGap = (f, file) => file?.width && file?.height ? Math.abs(Math.log((file.width / file.height) / shapeOf(f))) : 0;
+
+export function guessFormat(file) {
+  const fits = fitsOf(file);
+  const prefer = file?.audio ? ['spot', 'lband', 'band', 'ticker'] : ['lband', 'band', 'ticker', 'spot'];
+  const rank = x => prefer.indexOf(x.format);
+  const gap = x => shapeGap(byId(x.format), file);
+  const passing = fits.filter(x => x.ok).sort((a, b) => rank(a) - rank(b));
+  const best = passing[0] || fits.slice().sort((a, b) => a.weight - b.weight || gap(a) - gap(b) || rank(a) - rank(b))[0];
+  return { format: best.format, sure: passing.length === 1, fits: fits.map(({ weight, ...x }) => x) };
 }
 
 /* Where a creative of this format may run. Anything the format cannot physically do is

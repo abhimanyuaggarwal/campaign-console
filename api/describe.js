@@ -23,7 +23,8 @@ const STREAM_WORD = { fast: 'FAST streams', special: 'special live', loop: 'live
    be a paragraph about breaks is now a sentence about the clock. */
 function whatShows(c) {
   const pl = placementById(c.placement);
-  return { around: 'The L-band', over: 'The banner', crawl: 'The ticker' }[pl?.id] || 'The ad';
+  return { around: 'The L-band', over: 'The banner', crawl: 'The ticker',
+    preroll: 'The video spot, before the stream' }[pl?.id] || 'The ad';
 }
 
 /* The schedule, read back as a client would hear it in a call. */

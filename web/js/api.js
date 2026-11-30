@@ -75,8 +75,29 @@ const API = {
     update: (id, body) => PATCH(`/v2/creatives/${id}`, body),
     remove: id => DEL(`/v2/creatives/${id}`),
     /* the bytes, kept so every screen can show the file in place rather than only the uploader */
-    putFile: (id, blob, type) => TRANSPORT('PUT', `/v2/creatives/${id}/file`, blob,
+    putFile: (id, blob, type, version) => TRANSPORT('PUT', `/v2/creatives/${id}/file${q({ version })}`, blob,
       { 'content-type': type || 'application/octet-stream' }),
+    /* The same PUT, with progress — a 300 MB master takes long enough that a silent wait reads as a
+       hang. fetch cannot report upload progress, so this one operation rides XMLHttpRequest. It is
+       still declared here, and still the only way bytes leave. */
+    putFileProgress: (id, blob, type, version, onProgress) => new Promise(resolve => {
+      const x = new XMLHttpRequest();
+      x.open('PUT', `${API_BASE()}/v2/creatives/${id}/file${q({ version })}`);
+      x.setRequestHeader('content-type', type || 'application/octet-stream');
+      x.setRequestHeader('x-user', USER);
+      x.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
+      x.onload = () => { let body = null; try { body = JSON.parse(x.responseText); } catch { /* empty */ }
+        resolve({ ok: x.status < 300, status: x.status, body }); };
+      x.onerror = () => resolve({ ok: false, status: 0, body: { error: 'NETWORK', hint: 'The upload did not reach the server' } });
+      x.send(blob);
+    }),
+    /* a corrected file: a new version of the same creative, checked and then reviewed */
+    replace: (id, body) => POST(`/v2/creatives/${id}/versions`, body),
+    withdraw: id => DEL(`/v2/creatives/${id}/pending`),
+    approve: id => POST(`/v2/creatives/${id}/approve`),
+    reject: (id, reason, note) => POST(`/v2/creatives/${id}/reject`, { reason, note }),
+    archive: id => POST(`/v2/creatives/${id}/archive`),
+    restore: id => POST(`/v2/creatives/${id}/restore`),
   },
 
   /* ---------- booking, before anything is booked ---------- */

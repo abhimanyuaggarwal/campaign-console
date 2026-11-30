@@ -78,6 +78,42 @@ function demo() {
 
   cmp2.history = [{ at: cmp2.created_at, by: OWNER, changes: ['Campaign booked'] },
     { at: Date.now() - 36 * 36e5, by: OWNER, changes: ['Goal 15,00,000 → 20,00,000', 'Targeting changed'] }];
+
+  /* 30 Nov 2026 — the video spot on pre-roll, and a library part-way through review: a new upload
+     waiting for ad-ops, a rejected one with its reason, and a live L-band whose corrected file waits
+     beside it while the approved one keeps airing. Allocated last, so every older id stays put. */
+  const arenaSpot = w.creatives.find(c => c.format === 'spot' && c.advertiser_id === maruti.id);
+  const cmp3 = campaign({ agreement_id: ag2.id, name: 'Arena spot — before the news',
+    format: 'spot', goal: 800000, placement: 'preroll', exposure: null,
+    targeting: normaliseTargeting({ properties: ['toi', 'et', 'nbt'], streams: ['fast', 'loop'] }),
+    flight: { starts, ends }, status: 'live', created_at: Date.now() - 2 * 864e5 });
+  attach(cmp3, arenaSpot);
+  w.campaigns.push(cmp3);
+
+  const hour = 36e5;
+  const PEER = 'neha.kapoor';
+  w.creatives.push(creativeRecord({ format: 'lband', name: 'Punch teaser L-band', advertiser_id: tata.id,
+    url: '/samples/spare_lband_image.png', language: ['en'], labels: ['punch launch'],
+    landing_url: 'https://tatamotors.example/punch',
+    notes: 'Teaser for the launch week — swap for the price version on day 3.',
+    file: { name: 'punch_teaser_lband.png', type: 'image/png', kind: 'image', bytes: 87157, width: 1920, height: 1080 },
+    uploaded_by: PEER, created_at: Date.now() - 3 * hour,
+    review: { state: 'pending' }, history: [{ at: Date.now() - 3 * hour, by: PEER, changes: ['Uploaded · version 1'] }] }));
+  w.creatives.push(creativeRecord({ format: 'band', name: 'Freshfizz Diwali banner', advertiser_id: fresh.id,
+    url: '/samples/spare_banner_gif.gif', language: ['hi'], labels: ['diwali'],
+    file: { name: 'freshfizz_diwali.gif', type: 'image/gif', kind: 'gif', bytes: 222084, width: 1280, height: 214 },
+    uploaded_by: PEER, created_at: Date.now() - 26 * hour,
+    review: { state: 'rejected', by: OWNER, at: Date.now() - 20 * hour, reason: 'unreadable',
+      reason_name: 'Text too small or too fast to read',
+      note: 'The price line is about 14 px tall on a phone — make it at least twice that.' },
+    history: [{ at: Date.now() - 26 * hour, by: PEER, changes: ['Uploaded · version 1'] },
+      { at: Date.now() - 20 * hour, by: OWNER, changes: ['Rejected version 1 — Text too small or too fast to read'] }] }));
+  lband.pending = { version: 2, url: '/samples/spare_lband_image.png', checks: [],
+    file: { name: 'freshfizz_lband_v2.png', type: 'image/png', kind: 'image', bytes: 87157, width: 1920, height: 1080 },
+    landing_url: null, trackers: [], encoding: null, review: { state: 'pending' },
+    version_by: PEER, version_at: Date.now() - 5 * hour, changes: ['New file'] };
+  lband.history.push({ at: Date.now() - 5 * hour, by: PEER,
+    changes: ['Version 2 · New file — waits for approval; version 1 keeps airing'] });
   return w;
 }
 

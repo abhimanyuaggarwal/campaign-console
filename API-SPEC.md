@@ -15,23 +15,43 @@ machine-readable code and `hint` is a sentence a seller could read · booking co
 |---|---|
 | `GET /v2/inventory` | Properties, the three kinds of viewing (`streams` — each bought at property level), FAST channels, events and loops (reporting and serving vocabulary: nothing is bought by name, 1 Nov 2026), dayparts, regions, tentpole **moments**, and the commercial vocabulary (categories, agencies, rate types, payment terms) |
 | `GET /v2/formats` | Formats (with per-kind `media` accepts: image/GIF/video; each with its `layout` — the player's display slot it is drawn in — and `layouts`, every slot the player can draw for it), `layouts` (the catalogue: `l_50` · `player_bottom` · `player_top`), placements, rotations, exposure dials — `first_at_s` (First shows at, default 30 s) · `hold_s` · `gap_s` (counted from the first showing) · motion. No geometry dial: where it sits is the player's (1 Nov 2026) |
-| `GET /v2/formats/:id/template.svg` | Downloadable artwork template carrying our geometry |
+| `GET /v2/formats/:id/template.svg` | Downloadable artwork template carrying our geometry (for `spot`: a 1920 × 1080 safe-area guide — action-safe, title-safe, and the strip the player's controls cover) |
 | `GET /v2/formats/:id/reach` | Streams/platforms a format can physically reach |
 
 ## Creatives
 
+Since 30 Nov 2026 (see `docs/CREATIVE-INTAKE.md`) a creative is checked, then — for a video spot —
+encoded by Slike, then approved by a person in ad-ops, before it can air. A corrected file, a new
+website or new pixels make a new **version**; the approved one keeps airing until the new one is
+approved. `GET /v2/formats` also carries `languages`, `reject_reasons` and `slots`.
+
 | Route | What |
 |---|---|
-| `GET /v2/creatives` | Library, each with `used_by` count |
-| `GET /v2/creatives/:id` | Full record + detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format), and `deals` that could carry a new campaign |
-| `POST /v2/creatives/preview` | Dry-run the checks for a file's metadata |
-| `POST /v2/creatives` | Create; refuses with the full `checks` array (`CREATIVE_NOT_ACCEPTABLE`). Status is **derived**: all checks pass → `ready`, else `refused`. A ticker is a **strip** — a typed `text` is refused `TYPED_TEXT_NOT_YET` (1 Nov 2026), and a stored typed ticker reads `refused` on the `Typed text` check |
-| `PUT /v2/creatives/:id/file` | Store the raw bytes (served back from `/uploads`) |
-| `PATCH /v2/creatives/:id` · `DELETE /v2/creatives/:id` | Rename/retag · delete (refused while any campaign uses it) |
+| `GET /v2/creatives` | Library, each with `used_by` count and `pending` (a replacement waiting, with its own `status`) |
+| `GET /v2/creatives/:id` | Full record + `history`, `versions` (retired ones), `pending`, detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format, and only while the creative is `ready` or on its way through review), and `deals` that could carry a new campaign |
+| `POST /v2/creatives/preview` | Dry-run. With `format`: that format's `checks` (+ `fits`). **Without** one: `format` (the ad type the file is — the one it passes; sound breaks a tie toward `spot`; when none passes, the fewest failures and the nearest shape), `sure`, `checks`, and `fits[]` — every type's verdict and checks, for greying out. A `file.sha256` already in the library comes back as `duplicate_of { id, name }` (named, never refused) |
+| `POST /v2/creatives` | Create. Refuses with the full `checks` array (`CREATIVE_NOT_ACCEPTABLE`), `ADVERTISER_REQUIRED`, `CREATIVE_DETAILS_INVALID` (website or pixel not a full `https://` address; one click tracker). Takes `language[]` · `labels[]` · `notes` · `ends_on` (the offer's last day) · `landing_url` · `trackers[]` (the agency's pixels — on a spot every event, on an overlay the impression only). Starts `in review`; a spot starts `processing`. A ticker is a **strip** — a typed `text` is refused `TYPED_TEXT_NOT_YET` |
+| `PUT /v2/creatives/:id/file?version=N` | Store the raw bytes of that version (the one on air when omitted), served back from `/uploads`. A spot's bytes are handed to Slike for encoding |
+| `POST /v2/creatives/:id/encoded` | **Slike's callback**: `{ version, ok, renditions: [{ width, height, kbps, url, type }], loudness_out }` or `{ ok: false, error }`. `RENDITIONS_REQUIRED` · `NOT_ENCODING` · `VERSION_UNKNOWN` |
+| `POST /v2/creatives/:id/versions` | A replacement file → the next version. Checked against the creative's format (`CREATIVE_NOT_ACCEPTABLE` changes nothing). Never approved yet → it takes the old one's place; approved → it waits in `pending` beside it. Returns `new_version` |
+| `DELETE /v2/creatives/:id/pending` | Withdraw the waiting replacement; the version on air carries on |
+| `PATCH /v2/creatives/:id` | `name` · `advertiser_id` (only while unused) · `language` · `labels` · `notes` · `ends_on` apply at once. `landing_url` / `trackers` are what a viewer meets or what fires, so they become a new version waiting for approval (or join the replacement already waiting) |
+| `POST /v2/creatives/:id/approve` | Approves whatever waits (the replacement first). `409 STILL_PROCESSING` while Slike works · `409 NOTHING_TO_REVIEW` |
+| `POST /v2/creatives/:id/reject` | `{ reason, note }` — `reason` from `reject_reasons` (`REASON_REQUIRED`); `other` needs a `note` (`NOTE_REQUIRED`). A rejected replacement leaves the version on air airing |
+| `POST /v2/creatives/:id/archive` · `…/restore` | Out of every list and picker, history kept. Refused `CREATIVE_IN_USE` (campaigns named) while a campaign that can still run holds it |
+| `DELETE /v2/creatives/:id` | Only a creative no campaign has ever held (`CREATIVE_IN_USE`) |
 
-Video/GIF rules: MP4 (H.264) muted ≤ 15 s loops to fill the booked hold; a first-frame `poster`
-rides in `file` as thumbnail and decode fallback. Checks name the number found next to the number
-required.
+Overlay video/GIF rules: MP4 (H.264) muted ≤ 15 s loops to fill the booked hold; a first-frame
+`poster` rides in `file` as thumbnail and decode fallback. **Video spot** rules: MP4 or MOV, H.264,
+16:9 at 1280 wide or more, 5–30 s (half a second of encoder slack), 23.976 / 24 / 25 / 29.97 / 30 fps
+constant, a sound track; ≤ 500 MB. The browser reads all of it from the file (`probe.js`: codec, frame
+rate and sound from the MP4 boxes, loudness to BS.1770) — loudness is shown, never refused, because
+Slike evens it to −24. Checks name the number found next to the number required; a fact the file did
+not say is refused as unread.
+
+Booking: a creative that is `ready`, `in review` or `processing` may be attached (the campaign then
+reads `awaiting approval` until one is approved); `refused` · `rejected` · `ended` · `archived` are
+refused `CREATIVE_NOT_CLEARED` with the reason, and one of another format `CREATIVE_WRONG_FORMAT`.
 
 ## Advertisers & deals (agreements)
 
@@ -55,21 +75,26 @@ required.
 | `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |
 | `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast) |
 
-Statuses (documented fully in `README.md`): campaign `draft | live | no creative | not placed | paused |
-complete`, creative `ready | refused`, deal `draft | live | complete | cancelled`.
+Statuses (documented fully in `README.md`): campaign `draft | live | awaiting approval | no creative |
+not placed | paused | complete`, creative `processing | in review | ready | rejected | refused | ended |
+archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
+request is answered, so an offer that ended at midnight reads `ended` on the next request.
 
 ## Serving — the answer a live player gets (1 Nov 2026)
 
 | Route | What |
 |---|---|
-| `POST /v2/serve` (or `GET` with a query string) | Body: `session_id` · `property` · `platform` (`web`/`desktop`, `mweb`, `amp`, `android`, `ios`) · `country` · `content_type` · `ad_playing`, optionally `content_id` (a feed id — the catalogue then knows the kind of live), `live_kind` (`fast` · `special` · `loop`) and `at` (ISO time, for tests). Answers **one overlay or none** |
+| `POST /v2/serve` (or `GET` with a query string) | Body: `session_id` · `property` · `platform` (`web`/`desktop`, `mweb`, `amp`, `android`, `ios`) · `country` · `content_type` · `ad_playing`, optionally `content_id` (a feed id — the catalogue then knows the kind of live), `live_kind` (`fast` · `special` · `loop`), `at` (ISO time, for tests) and `slot` (`outstream`, the default, or `preroll`). Answers **one overlay or none** — or, for `slot: preroll`, **one spot or none** |
+| `GET /v2/serve/preroll?…` | The pre-roll break's Special line points here (30 Nov 2026). Same facts as a query string (`ad_playing` not needed). Always `200 application/xml`: a **VAST 4.2** inline linear ad — `Duration`, one progressive `MediaFile` per Slike copy (absolute URLs), `ClickThrough` (the website), the agency's `Impression` / `Tracking` / `ClickTracking` pixels, `UniversalAdId idRegistry="campaign-console"` = the creative id and `Ad id` = the campaign id (what Slike counts by) — or an empty `<VAST version="4.2"/>` so the player falls through. The decision rides `x-console-answer` (`spot; campaign=…; creative=…` or `none; reason=…`) and `x-answered-in-ms` |
 
 Answer `overlay`: `campaign_id` · `agreement_id` · `advertiser_id` · `format` · `placement` · `layout { id, name, what, geometry }` (the player's display slot, by the Player Console's own key) ·
-`creative { id, url, poster, kind, width, height, trackers }` · `exposure` (the campaign's dials) ·
+`creative { id, url, poster, kind, width, height, trackers, click_url }` (`click_url` = the creative's website, or null) · `exposure` (the campaign's dials) ·
 `exclusive_session` (true for an exclusivity campaign: the player runs no other ad in the session) ·
 `surface { property, platform, setup }` · `skipped[]` · `answered_in_ms`.
 
-Answer `none` carries a `reason`: `AD_PLAYING` · `CONTENT_TYPE_NOT_SOLD` (anything but `live`) ·
+Answer `spot` (pre-roll): the same ids · `advertiser` · `creative { id, version, name, duration_s, media[] { width, height, kbps, url, type }, poster, click_url, trackers }` · `exclusive_session` · `surface` · `skipped[]`. Each slot is answered only with its own kind of campaign, and is wired separately: a surface is matched on its `slot`.
+
+Answer `none` carries a `reason`: `AD_PLAYING` (out-stream only) · `CONTENT_TYPE_NOT_SOLD` (anything but `live`) ·
 `PLATFORM_UNKNOWN` · `PROPERTY_UNKNOWN` · `SURFACE_NOT_WIRED` (no live player on that property ×
 platform carries the console's line) · `CONTENT_UNKNOWN` · `CONTENT_NOT_ON_PROPERTY` · `LIVE_KIND_UNKNOWN` · `NOTHING_BOOKED`
 (with `skipped[]`: a campaign bought on fewer than all three kinds of live is reported `NEEDS_LIVE_KIND`
@@ -119,8 +144,15 @@ Scenarios: `demo` (what the console opens on) · `empty` (nothing sold) · `excl
 already promised, plus a deal that wants it) · `contended` (two campaigns sharing, both on track) ·
 `overbooked` (the same zone promised past capacity) · `no-creative` (live with nothing attached) ·
 `not-placed` (live on MensXP, whose live players carry no Campaign Console line). Every scenario seeds
-the same `placements` — the wired surfaces: six properties on all five platforms, Gadgets Now and
-Speaking Tree on the web only, MensXP not at all.
+the same `placements` — the wired surfaces: the out-stream line on six properties on all five
+platforms, Gadgets Now and Speaking Tree on the web only, MensXP not at all; the **pre-roll** line
+(`slot: 'preroll'`) on TOI, ET, NBT, Cricbuzz and Times Now on every platform — Maharashtra Times not
+yet. The demo world also holds a live pre-roll spot campaign (`cmp_1024`, the Arena 20 s spot), a new
+L-band in review (`cr_1025`), a rejected banner with its reason (`cr_1026`), and a live L-band whose
+version 2 waits beside it (`cr_1013`).
+
+Slike's pipeline is stood in by `mock/slike.js`: a spot's bytes come back "encoded" after
+`MOCK_ENCODE_MS` (default 2.5 s) as the master at Ad Manager's 16:9 ladder sizes, marked `stand_in`.
 
 A reset re-issues ids from the same counter, so `cr_1011` is always the Arena banner — records stay
 addressable by name across resets, which is what lets the test suite start every case from a known

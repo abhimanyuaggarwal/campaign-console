@@ -47,11 +47,19 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
   let stage = '', caption = '';
 
   if (kind === 'video') {
+    /* A spot takes the whole picture, with sound, before the stream — so the preview is a player:
+       its own controls, the sound on when you press play, the length where a viewer sees it. A still
+       (a thumbnail) is the poster Slike's copies fall back to. */
+    const len = file?.duration_s ? `0:${String(Math.round(file.duration_s)).padStart(2, '0')}` : '';
     stage = url
-      ? `<video src="${url}" controls playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video>
-         <span class="badge">ad 1 of 3</span>`
-      : `${scene()}${CHROME}<span class="veil"></span><span class="badge">the film plays here</span>`;
-    caption = 'Takes the whole picture. The programme resumes when it ends.';
+      ? (opts.still
+        ? `${poster ? `<img src="${poster}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : scene()}
+           <span class="badge">Ad${len ? ` · ${len}` : ''}</span><span class="playmark">▶</span>`
+        : `<video src="${url}"${poster ? ` poster="${poster}"` : ''} controls playsinline preload="metadata"
+             style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video>
+           <span class="badge">Ad${len ? ` · ${len}` : ''}</span>`)
+      : `${scene()}${CHROME}<span class="veil"></span><span class="badge">the spot plays here</span>`;
+    caption = 'Takes the whole picture, with sound, before the live stream starts.';
 
   } else if (kind === 'squeeze') {
     const cw = geom.cw, ch = geom.ch;
@@ -109,6 +117,13 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
     <div class="stagebar">${sub}${w ? ` · ${w} × ${h}` : ''}</div>
     ${url && kind !== 'video' ? `<div class="stagebar"><button class="link" onclick="toggleRaw(this)">See the file on its own</button></div>` : ''}`;
   if (url && kind !== 'video') { mount.dataset.raw = url; mount.dataset.mediaKind = mediaKind; }
+}
+
+/* A spot has no display slot — it IS the picture — so its tile shows the picture taken over. */
+function spotPreviewHtml() {
+  return `<div class="stage mini"><span class="scene" style="filter:brightness(.35)">${SCENE}</span>
+    <span class="adslot" style="inset:0;background:linear-gradient(135deg,var(--accent),#22B8CF)">▶</span>
+    <span class="badge" style="left:6px;top:6px;font-size:8px;padding:1px 5px">Ad · 0:15</span></div>`;
 }
 
 /* THE PLAYER'S LAYOUTS (1 Nov 2026, user call) — each slot the player can draw, previewed clean:

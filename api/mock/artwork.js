@@ -46,12 +46,12 @@ export function png(width, height, rgba, hole) {
     chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/* Give every creative in the world bytes on disk, its checks, and the status those checks imply.
-   Status follows the checks, always — a spec change must not leave a refused file marked ready. */
+/* Give every creative in the world bytes on disk and its checks. The status those imply is derived
+   by the store (creativeStatus) — a spec change must not leave a refused file marked ready. */
 export function ensureArtwork(creatives, uploadsDir, check) {
   fs.mkdirSync(uploadsDir, { recursive: true });
   for (const c of creatives) {
-    if (c.file?.text) { c.checks = check(c.format, c.file); c.status = c.checks.every(x => x.ok) ? 'ready' : 'refused'; continue; }
+    if (c.file?.text) { c.checks = check(c.format, c.file); continue; }
     if (!c.url && c.file) {
       const spec = c.format === 'lband'
         ? { w: 1920, h: 1080, rgba: [15, 118, 110, 255], hole: { w: 1440, h: 810 } }
@@ -62,6 +62,5 @@ export function ensureArtwork(creatives, uploadsDir, check) {
       c.file = { ...c.file, bytes: bytes.length, width: spec.w, height: spec.h };
     }
     if (!c.checks?.length && c.file) c.checks = check(c.format, c.file);
-    if (c.checks?.length) c.status = c.checks.every(x => x.ok) ? 'ready' : 'refused';
   }
 }

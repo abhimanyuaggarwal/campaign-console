@@ -332,14 +332,14 @@ test({
 
 test({
   id: 'CR-02', journey: J, surface: 'api',
-  title: 'Status follows the checks, both ways',
+  title: 'Status follows the checks, then the review — never set by hand',
   given: 'The demo world',
   when: 'A conforming file and a failing file are both saved',
-  then: 'The first is ready and the second is refused — status is derived, never set by hand',
+  then: 'The first waits for ad-ops (in review) and the second is refused at the door',
   async run({ api, expect }) {
     const good = await api.post('/v2/creatives', { format: 'band', name: 'QA good', advertiser_id: 'adv_1001',
       file: { name: 'g.png', type: 'image/png', bytes: 120_000, width: 1920, height: 320 } });
-    expect(good.body.status ?? good.body.creative?.status, 'good is ready').toBe('ready');
+    expect(good.body.status ?? good.body.creative?.status, 'good waits for a person').toBe('in review');
     const bad = await api.post('/v2/creatives', { format: 'band', name: 'QA bad', advertiser_id: 'adv_1001',
       file: { name: 'b.png', type: 'image/png', bytes: 120_000, width: 300, height: 50 } });
     const status = bad.body.status ?? bad.body.creative?.status ?? (bad.ok ? null : 'refused');

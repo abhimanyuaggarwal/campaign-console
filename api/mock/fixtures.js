@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { nextId, today, addDays, normaliseTargeting } from '../store.js';
+import { encodedNow } from './slike.js';
 
 const OWNER = 'abhimanyu.aggarwal';
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,10 +57,22 @@ export const campaign = (over = {}) => ({
 
 /* ---------- creatives ---------- */
 
-export const creativeRecord = (over = {}) => ({
-  id: nextId('cr'), format: 'band', name: 'untitled', advertiser_id: null, trackers: [],
-  file: null, checks: [], status: 'ready', uploaded_by: OWNER, created_at: Date.now(), ...over,
-});
+/* A seeded creative is one that has already been through intake: checked, approved by ad-ops, and
+   (for a spot) encoded by Slike. A fixture that wants another state says so with `review`. */
+export const creativeRecord = (over = {}) => {
+  const at = over.created_at || Date.now();
+  const by = over.uploaded_by || OWNER;
+  return {
+    id: nextId('cr'), format: 'band', name: 'untitled', advertiser_id: null, trackers: [],
+    file: null, url: null, checks: [], status: 'ready', uploaded_by: by, created_at: at,
+    language: [], labels: [], notes: '', ends_on: null, landing_url: null,
+    version: 1, version_by: by, version_at: at, changes: ['Uploaded'],
+    encoding: null, review: { state: 'approved', by: OWNER, at: at + 36e5 },
+    pending: null, versions: [], archived_at: null,
+    history: [{ at, by, changes: ['Uploaded · version 1'] }, { at: at + 36e5, by: OWNER, changes: ['Approved version 1'] }],
+    ...over,
+  };
+};
 
 /* The gallery: one ready creative of every format × media kind, always here to preview. */
 export function sampleCreatives(advs) {
@@ -70,6 +83,8 @@ export function sampleCreatives(advs) {
     out.push(creativeRecord({
       format: s.format, name: s.name, advertiser_id: adv.id,
       file: s.text ? { text: s.text } : s.file, url: s.url || null,
+      landing_url: s.landing_url || null, language: s.language || [], labels: s.labels || [],
+      encoding: s.format === 'spot' ? encodedNow(s.url) : null,
       created_at: Date.now() - 4 * 864e5,
     }));
   }
@@ -102,6 +117,12 @@ export function placements() {
   for (const p of ['toi', 'et', 'nbt', 'mt', 'cb', 'tn']) wire(p, [...WEB, ...APPS]);
   wire('gn', WEB);
   wire('st', WEB);
+  /* The pre-roll break's line (30 Nov 2026) is wired separately, per surface: the four news and
+     sport properties on every platform, Maharashtra Times not yet — so a spot bought there reads
+     "not placed" while an overlay bought there airs. */
+  for (const property of ['toi', 'et', 'nbt', 'cb', 'tn']) for (const platform of [...WEB, ...APPS]) {
+    out.push({ property, platform, slot: 'preroll', setup: `${SHORT[property]} · live pre-roll`, since: addDays(today(), -6) });
+  }
   return out;
 }
 

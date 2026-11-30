@@ -89,3 +89,28 @@ What the player does with it:
 
 GAM line items (the console answers, GAM does not see these campaigns), a per-session cap, a beacon
 endpoint on the console, any viewer identity.
+
+## 6. The pre-roll line (added 30 Nov 2026)
+
+Product decided on 30 Nov 2026 that **video spots with sound are bookable on live pre-roll now**, not
+in a later phase. The console answers; your player plays what it answers through its ad library, the
+same way it plays any pre-roll today.
+
+1. **One more Special line, on the pre-roll break of each live surface**, pointing at
+   `GET {console}/v2/serve/preroll?session_id=…&property=…&platform=…&country=…&content_type=live`
+   (plus `content_id` or `live_kind` when you have it). Wired per surface, separately from the
+   out-stream line: a surface can take overlays before it takes spots. Please say which surfaces get
+   it first. Until then the console seeds TOI, ET, NBT, Cricbuzz and Times Now on every platform.
+2. **The answer is VAST 4.2**: one inline linear ad, several progressive MP4 copies (made by Slike's
+   pipeline), a click-through when the advertiser gave a website, and the agency's own impression,
+   quartile and click pixels. **Always a 200** — an empty `<VAST version="4.2"/>` means "nothing from
+   us": fall through to the next line as you would on any no-fill. The reason is in the
+   `x-console-answer` header for debugging, never in the body.
+3. **Skipping is your break's setting**, never the file's. Tell us what the live pre-roll break is set
+   to today, so the console can say it as a fact on the campaign.
+4. **Exclusive.** An answer for an exclusivity campaign is one whose advertiser holds the zone; the
+   console never answers a rival there. If an exclusive overlay holds the session, it is the same
+   advertiser's or nobody's.
+5. **Where a tap works.** Overlays now carry `click_url` (the advertiser's website, when given) on the
+   out-stream answer. Please say on which platforms a tap on an overlay can open it in a new tab while
+   the stream keeps playing — web and mobile web surely; AMP and the apps are yours to say.

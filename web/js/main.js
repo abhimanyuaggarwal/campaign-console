@@ -29,7 +29,7 @@ document.addEventListener('click', e => { if (!e.target.closest('#me')) $('me')?
 function paintNav() {
   const set = (id, n) => { const el = $(id); if (el) el.textContent = n ? String(n) : ''; };
   set('nav-agreements', S.agreements.length);
-  set('nav-creatives', S.creatives.length);
+  set('nav-creatives', S.creatives.filter(c => c.status !== 'archived').length);
   set('nav-reporting', S.reports.length);
 }
 
@@ -84,6 +84,8 @@ async function boot() {
   S.layouts = fmts.body.layouts || [];
   S.dialGroups = fmts.body.dial_groups || [];
   S.trackEvents = fmts.body.track_events || [];
+  S.languages = fmts.body.languages || [];
+  S.rejectReasons = fmts.body.reject_reasons || [];
   renderMe();
   await refresh();
   render();

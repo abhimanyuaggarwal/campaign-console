@@ -9,7 +9,10 @@
    re-issued from the same counter every time, which keeps records addressable (cr_1011 is always the
    Arena banner) and keeps delivery deterministic — the RNG is seeded from the campaign id.         */
 
-import { db, resetIds, normaliseTargeting, normaliseCreatives, normaliseExposure, deriveStatus } from '../store.js';
+import { db, resetIds, normaliseTargeting, normaliseCreatives, normaliseExposure, deriveStatus,
+  creativeStatus } from '../store.js';
+import { useEncoder } from '../encode.js';
+import { mockSlike } from './slike.js';
 import { describeCampaign } from '../describe.js';
 import { check } from '../formats.js';
 import { seedDelivery } from '../reporting.js';
@@ -35,6 +38,14 @@ export function loadScenario(id = 'demo', { uploads } = {}) {
   const w = s.build();
   for (const k of Object.keys(w)) db[k].push(...w[k]);
 
+  // creatives first: a campaign's state reads theirs
+  if (uploads) ensureArtwork(db.creatives, uploads, check);
+  for (const c of db.creatives) {
+    if (!c.checks?.length && c.file) c.checks = check(c.format, c.file);
+    if (c.pending && !c.pending.checks?.length && c.pending.file) c.pending.checks = check(c.format, c.pending.file);
+    c.status = creativeStatus(c);
+  }
+
   for (const c of db.campaigns) {
     c.targeting = normaliseTargeting(c.targeting);
     c.creatives = normaliseCreatives(c);
@@ -45,7 +56,6 @@ export function loadScenario(id = 'demo', { uploads } = {}) {
     c.owns = describeCampaign(c);
     c.history ||= [{ at: c.created_at, by: c.owner || 'abhimanyu.aggarwal', changes: ['Campaign booked'] }];
   }
-  if (uploads) ensureArtwork(db.creatives, uploads, check);
   seedDelivery();
 
   current = s.id;
@@ -63,6 +73,8 @@ export const summary = () => ({
 /* Three routes, all of them about the fixtures rather than the product. */
 export function mockRoutes(app, { uploads } = {}) {
   if (!MOCK_CONTROL) return;
+  // Slike's pipeline, stood in: a spot's bytes come back "encoded" a moment later (mock/slike.js)
+  useEncoder(mockSlike);
 
   app.get('/v2/mock/scenarios', (_req, res) => res.json({
     current, scenarios: SCENARIOS.map(({ id, name, what }) => ({ id, name, what })),

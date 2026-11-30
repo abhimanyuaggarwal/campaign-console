@@ -4,7 +4,7 @@
    Nothing invented lives here — the demo records are in mock/, and this file only holds the shape
    they go into and the rules for normalising one. */
 
-import { defaultExposure, EXPOSURE, dialsFor } from './formats.js';
+import { defaultExposure, EXPOSURE, dialsFor, slotOf } from './formats.js';
 import { PROPERTIES, OVERLAY_PLATFORMS } from './inventory.js';
 
 export const db = {
@@ -37,16 +37,23 @@ export const campaignsOf = agId => db.campaigns.filter(c => c.agreement_id === a
    touching the setup again (user call, 1 Nov 2026). Mirrored from the Player Console — a seeded
    list today, its publish plane later. A campaign with no wired surface under its targeting holds
    its zone and cannot air, which the status says out loud (`not placed`) rather than a quiet zero. */
-export function surfacesOf(t = {}) {
+/* Wired PER SLOT (30 Nov 2026): the out-stream line carries overlays and the pre-roll break's line
+   carries video spots; ops wires each one separately, so a property can take overlays and not yet
+   spots. A record without a slot is an out-stream line — that is all there was before spots. */
+export const slotOfWire = w => w.slot || 'outstream';
+export const wiredAt = (property, platform, slot = 'outstream') =>
+  db.placements.find(p => p.property === property && p.platform === platform && slotOfWire(p) === slot);
+
+export function surfacesOf(t = {}, slot = 'outstream') {
   const props = t.properties?.length ? t.properties : PROPERTIES.map(p => p.id);
   const on = [], off = [];
   for (const property of props) {
     for (const platform of OVERLAY_PLATFORMS) {
-      const w = db.placements.find(p => p.property === property && p.platform === platform);
+      const w = wiredAt(property, platform, slot);
       if (w) on.push({ property, platform, setup: w.setup }); else off.push({ property, platform });
     }
   }
-  return { on, off };
+  return { on, off, slot };
 }
 
 /* Targeting is properties, then the kinds of live viewing on them (FAST · Special Live · loop
@@ -111,9 +118,71 @@ export function normaliseExposure(c = {}) {
    run; no live player wired to ask for it and it cannot run either; a goal already met and it is done. Draft and paused are the two states a person chooses —
    everything else follows from the record, so no fixture and no patch can claim a state the
    platform would not produce itself. */
-export const deriveStatus = c => !(c.creatives || []).length ? 'no creative'
-  : !surfacesOf(c.targeting).on.length ? 'not placed'
-  : (c.goal && c.delivered >= c.goal) ? 'complete' : 'live';
+/* Since 30 Nov 2026 a creative needs ad-ops approval before it airs, and it may be attached while it
+   waits (so booking never queues behind review). A campaign holding only creatives that cannot play
+   yet is `awaiting approval`; one whose creatives can never play (rejected, offer ended, archived)
+   has nothing to run — `no creative`, the same as an empty one. */
+export const deriveStatus = c => {
+  const held = (c.creatives || []).map(a => creative(a.creative_id)).filter(Boolean);
+  if (!held.length) return 'no creative';
+  if (!held.some(x => x.status === 'ready')) {
+    return held.some(x => WAITING.includes(x.status)) ? 'awaiting approval' : 'no creative';
+  }
+  if (!surfacesOf(c.targeting, slotOf(c.format)).on.length) return 'not placed';
+  return (c.goal && c.delivered >= c.goal) ? 'complete' : 'live';
+};
+
+/* The statuses the platform re-derives on its own. `draft` and `paused` are a person's choice and
+   are never touched; `complete` stays complete; `cancelled` belongs to the deal. */
+export const DERIVED = ['live', 'no creative', 'not placed', 'awaiting approval'];
+
+/* ---------- a creative's status ----------
+
+   Derived, never typed (CLAUDE.md principle 7, widened 30 Nov 2026 by the user's call for ad-ops
+   approval): first the file checks, then — for a spot — Slike's encoding, then a person's review,
+   then the dates.
+
+     refused     a check failed; it never reaches a reviewer
+     processing  a spot whose master Slike is still encoding
+     in review   checks passed, waiting for ad-ops
+     rejected    a reviewer said no, with a reason
+     ready       approved — the only state that airs
+     ended       approved, but the offer in it ended (`ends_on` has passed)
+     archived    put away; it keeps its history and leaves every picker
+
+   The status describes the version ON AIR. A replacement waiting its turn is `pending` beside it and
+   has its own state, so a live creative never stops airing because a fix is under review. */
+export const WAITING = ['processing', 'in review'];
+
+export function versionState(v) {
+  if (!v) return null;
+  if ((v.checks || []).some(x => !x.ok)) return 'refused';
+  if (v.encoding && v.encoding.state === 'processing') return 'processing';
+  if (v.encoding && v.encoding.state === 'failed') return 'refused';
+  const r = v.review?.state || 'pending';
+  return r === 'approved' ? 'ready' : r === 'rejected' ? 'rejected' : 'in review';
+}
+
+export function creativeStatus(c, on = today()) {
+  if (c.archived_at) return 'archived';
+  const s = versionState(c);
+  if (s === 'ready' && c.ends_on && c.ends_on < on) return 'ended';
+  return s;
+}
+
+/* What a creative carries beyond its file. Cleaned here so no route can store a shape the screens
+   would have to second-guess. */
+export function normaliseDetails(b = {}, langs = []) {
+  const out = {};
+  if (b.language !== undefined) out.language = [...new Set(arr(b.language))].filter(l => langs.includes(l));
+  if (b.labels !== undefined) {
+    out.labels = [...new Set(arr(b.labels).map(x => String(x).trim().toLowerCase()).filter(Boolean))]
+      .map(x => x.slice(0, 24)).slice(0, 12);
+  }
+  if (b.notes !== undefined) out.notes = String(b.notes || '').trim().slice(0, 600);
+  if (b.ends_on !== undefined) out.ends_on = /^\d{4}-\d{2}-\d{2}$/.test(String(b.ends_on || '')) ? b.ends_on : null;
+  return out;
+}
 
 export function normaliseCreatives(c = {}) {
   const list = Array.isArray(c.creatives) && c.creatives.length
@@ -154,3 +223,12 @@ export function normaliseTargeting(t = {}) {
 /* There was a seeded run-rate here that produced a "free to promise" number. It was invented, and a
    made-up figure sitting next to counted ones is exactly what this platform is not allowed to do. It
    comes back the day we actually measure overlay opportunities per zone. */
+
+/* Statuses follow the records and the calendar — an offer ends at midnight whether or not anybody
+   edits anything — so they are re-derived before every request is answered. In-memory and a few
+   hundred records at most: arithmetic, not a job. Creatives first, because a campaign's state reads
+   theirs. */
+export function rederive(on = today()) {
+  for (const c of db.creatives) c.status = creativeStatus(c, on);
+  for (const c of db.campaigns) if (DERIVED.includes(c.status)) c.status = deriveStatus(c);
+}

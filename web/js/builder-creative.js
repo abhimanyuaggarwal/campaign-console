@@ -28,6 +28,12 @@ const defaultExposure = format => {
 /* Editing reuses the builder. Format and deal type are shown locked, because both were the
    basis of the availability check and of the creative already attached. */
 
+/* What may go on a campaign (30 Nov 2026): ready, or on its way through Slike and review — the
+   campaign then waits and airs the moment ad-ops approves. The server says the same (attachRefusal). */
+const ATTACHABLE = ['ready', 'in review', 'processing'];
+const UNATTACHABLE_WHY = { refused: 'did not pass its checks', rejected: 'rejected in review',
+  ended: 'its offer has ended', archived: 'archived' };
+
 function filmItem(a, i) {
   const c = S.creatives.find(x => x.id === a.creative_id);
   if (!c) return '';
@@ -45,6 +51,7 @@ function filmItem(a, i) {
     <span class="fprev" id="cp-${a.creative_id}"></span>
     ${badge}
     <span class="fname ell">${esc(c.name)}</span>
+    ${c.status !== 'ready' ? `<span class="fwait">${c.status === 'processing' ? 'Processing' : 'In review'}</span>` : ''}
     <span class="fx" onclick="event.stopPropagation();dropAttach('${a.creative_id}')">✕</span>
   </button>`;
 }
@@ -102,7 +109,7 @@ function coverageHtml() {
   const rows = B.creatives.map(a => S.creatives.find(c => c.id === a.creative_id)).filter(Boolean);
   if (!rows.length) return '<div class="smallnote">Nothing attached yet.</div>';
   const out = [];
-  if (f.asset === 'video') {
+  if (f.durations) {
     const have = new Set(rows.map(c => c.file?.duration_s).filter(Boolean));
     const missing = f.durations.filter(d => !have.has(d));
     out.push(`<div class="cvr ok"><span class="pill green">Covered</span>
@@ -300,7 +307,7 @@ function stepCreative() {
   const f = fmt();
   const usable = S.creatives.filter(c => c.format === B.format
     && c.advertiser_id === B.agreement.advertiser_id
-    && c.status === 'ready' && !B.creatives.some(a => a.creative_id === c.id));
+    && ATTACHABLE.includes(c.status) && !B.creatives.some(a => a.creative_id === c.id));
   const rot = S.rotations || [];
   const sm = B.rotation === 'share' ? shareMap() : null;
   const many = B.creatives.length > 1;
@@ -330,12 +337,18 @@ function stepCreative() {
           The shares come to ${sm.claimed}%. Bring them under 100.</div>` : ''}
       </section>` : ''}
 
-      <section class="rsb">
+      ${f.slot === 'preroll' ? `<section class="rsb">
+        <div class="rsh"><h2>When it plays</h2></div>
+        <div class="rules"><div class="rule"><label>Plays</label><div class="rctl fact">Once, as the viewer arrives
+          <span>· before the live stream, with sound</span></div></div>
+          <div class="rule"><label>Skippable</label><div class="rctl fact">As the player's pre-roll is set
+          <span>· the break's setting in the Player Console, never the file's</span></div></div></div>
+      </section>` : `<section class="rsb">
         <div class="rsh"><h2>How often it shows</h2>
           ${(S.dials || []).some(d => B.exposure && d.id in B.exposure && B.exposure[d.id] !== (defaultExposure(B.format) || {})[d.id])
             ? `<button class="link" onclick="resetDials()">Reset</button>` : ''}</div>
         ${rhythmHtml()}
-      </section>
+      </section>`}
     </div>`;
 
   restorePickers();
@@ -365,10 +378,11 @@ let PICK = { chosen: [] };
 function paintPick() {
   const grid = $('pickGrid');
   if (!grid) return;
-  const all = S.creatives.filter(c => c.format === B.format);
+  // archived creatives are out of every picker; everything else shows, the unusable ones with why
+  const all = S.creatives.filter(c => c.format === B.format && c.status !== 'archived');
   const advId = B.agreement.advertiser_id;
-  const state = c => !B.creatives.some(a => a.creative_id === c.id) === false ? 'on this campaign'
-    : c.advertiser_id !== advId ? 'other' : c.status !== 'ready' ? 'not cleared' : 'ok';
+  const state = c => B.creatives.some(a => a.creative_id === c.id) ? 'on this campaign'
+    : c.advertiser_id !== advId ? 'other' : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
 
   grid.innerHTML = all.length ? all.map(c => {
     const st = state(c);
@@ -377,7 +391,8 @@ function paintPick() {
       ${st === 'ok' ? `onclick="togglePick('${c.id}')" role="button" tabindex="0"` : ''}>
       <span class="pprev" id="pp-${c.id}"></span>
       <span class="pn ell">${esc(c.name)}</span>
-      ${st === 'ok' ? '<span class="ptick">✓</span>'
+      ${st === 'ok' ? `<span class="ptick">✓</span>${c.status !== 'ready'
+          ? `<span class="pwait">${c.status === 'processing' ? 'Slike is preparing it' : 'In review'} · airs once approved</span>` : ''}`
         : `<span class="pwhy">${st === 'other'
             ? (c.used_by
                 ? `${esc(advName)}'s · on ${c.used_by} campaign${c.used_by > 1 ? 's' : ''}`
@@ -426,19 +441,22 @@ function addChosen() {
 
 /* A file you need mid-campaign should cost one dialog, not a detour. */
 
+/* Upload straight into the campaign: the ad type and the advertiser are the campaign's, so the sheet
+   asks for the files and nothing else. Several at once; each passing one is attached, and one still
+   waiting for approval is attached too — the campaign airs it the moment ad-ops says yes. */
 function addNewCreative() {
   const f = fmt();
   const u = makeUploader({
-    id: 'inline', format: B.format, lock: true, minimal: true,
+    id: 'inline', mode: 'inline', format: B.format,
     advertiser_id: B.agreement.advertiser_id || '',
-    onSaved: c => { closeSheet(); addAttach(c.id); },
+    onSaved: list => { closeSheet(); list.forEach(c => addAttach(c.id)); },
     onCancel: () => closeSheet(),
   });
-  openSheet(`<div class="sh"><h2>New ${esc(f.name)}</h2>
+  openSheet(`<div class="sh"><h2>Upload ${esc(f.name.toLowerCase())}s for ${esc(B.agreement.advertiser)}</h2>
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb"><div id="up-inline"></div></div>
-    <div class="sf" id="up-foot"></div>`);
-  upRender(u);
+    <div class="sf upfoot" id="upfoot-inline"></div>`, true);
+  upPaint(u);
 }
 
 function moveAttach(id, dir) {

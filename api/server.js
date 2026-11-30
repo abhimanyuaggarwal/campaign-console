@@ -7,16 +7,18 @@ import fs from 'node:fs';
 import { ALL, PROPERTIES, PLATFORMS, REGIONS,
   CATEGORIES, RATE_TYPES, PAYMENT_TERMS } from './inventory.js';
 import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, check, reachOf,
-  TRACK_EVENTS, trackEventsFor,
+  TRACK_EVENTS, trackEventsFor, LANGUAGES, REJECT_REASONS, SLOTS, slotOf, guessFormat,
   EXPOSURE, EXPOSURE_DIALS, DIAL_GROUPS, dialsFor, defaultExposure, checkExposure,
   LAYOUTS, layoutPayload, formatsPayload } from './formats.js';
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
-  deriveStatus, surfacesOf, namedFeedsIn } from './store.js';
+  deriveStatus, surfacesOf, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
+  WAITING, rederive } from './store.js';
+import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
 import { describeCampaign, everyWords } from './describe.js';
-import { answerFor } from './serve.js';
+import { answerFor, vastFor } from './serve.js';
 import { runReport, reportCsv, seedDelivery, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues } from './reporting.js';
 
@@ -38,11 +40,15 @@ app.use('/samples', express.static(path.join(here, '..', 'samples'), { maxAge: '
 const bad = (res, error, hint) => res.status(422).json({ error, hint });
 const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
 
+/* Statuses follow the records and the calendar, so they are re-derived before any answer goes out
+   (store.js rederive) — an offer that ended at midnight reads ended on the first request after it. */
+app.use('/v2', (_req, _res, next) => { rederive(); next(); });
+
 /* ---------- what we have to sell ---------- */
 app.get('/v2/inventory', (_req, res) => res.json(ALL));
 app.get('/v2/formats', (_req, res) => res.json({ formats: formatsPayload(), placements: PLACEMENTS, rotations: ROTATIONS,
   exposure: EXPOSURE, dials: EXPOSURE_DIALS, dial_groups: DIAL_GROUPS, layouts: LAYOUTS,
-  track_events: TRACK_EVENTS }));
+  track_events: TRACK_EVENTS, languages: LANGUAGES, reject_reasons: REJECT_REASONS, slots: SLOTS }));
 /* An artwork template, so an agency designs against our geometry instead of discovering it through
    a rejection. SVG rather than PNG on purpose: it opens in Illustrator, Figma, XD and Photoshop,
    it carries the measurements as text, and the designer can place it as a guide layer at any scale. */
@@ -50,13 +56,25 @@ app.get('/v2/formats/:id/template.svg', (req, res) => {
   const f = formatById(req.params.id);
   if (!f) return res.status(404).json({ error: 'FORMAT_UNKNOWN' });
   const fp = formatsPayload().find(x => x.id === f.id);
-  const [W, H] = f.id === 'lband' ? [1920, 1080]
+  const [W, H] = f.id === 'lband' || f.id === 'spot' ? [1920, 1080]
     : fp.artwork ? [fp.artwork.min_width, fp.artwork.height] : [1920, 320];
   const label = (x, y, t, size = 26, fill = '#5B6B67', anchor = 'start', weight = 500) =>
     `<text x="${x}" y="${y}" font-family="Helvetica,Arial,sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${t}</text>`;
 
   let body;
-  if (f.id === 'lband') {
+  if (f.id === 'spot') {
+    /* A spot fills the picture, so the guide is the broadcast one: action-safe (93%) and title-safe
+       (90%) boxes, and the strip along the foot where the player draws its own controls. */
+    const a = { x: W * 0.035, y: H * 0.035 }, t = { x: W * 0.05, y: H * 0.05 };
+    body = `
+      <rect width="${W}" height="${H}" fill="#0E6A63" fill-opacity="0.08"/>
+      <rect x="${a.x}" y="${a.y}" width="${W - a.x * 2}" height="${H - a.y * 2}" fill="none" stroke="#8B9995" stroke-width="3" stroke-dasharray="10 8"/>
+      <rect x="${t.x}" y="${t.y}" width="${W - t.x * 2}" height="${H - t.y * 2}" fill="none" stroke="#A65021" stroke-width="4" stroke-dasharray="18 12"/>
+      <rect x="0" y="${H - 120}" width="${W}" height="120" fill="url(#hatch)" fill-opacity="0.6"/>
+      ${label(W / 2, H / 2 - 10, 'YOUR FILM — 16:9, 1920 × 1080', 40, '#0A544E', 'middle', 700)}
+      ${label(W / 2, H / 2 + 34, 'keep logo, copy and disclaimers inside the orange title-safe box', 26, '#A65021', 'middle')}
+      ${label(W / 2, H - 52, 'the player draws "Ad · 0:15" and its controls along here — nothing that must be read', 22, '#8B9995', 'middle')}`;
+  } else if (f.id === 'lband') {
     const cw = Math.round(W * fp.preview.content.w / 100);  // the window we cut
     const ch = Math.round(H * fp.preview.content.h / 100);
     body = `
@@ -97,10 +115,12 @@ app.get('/v2/formats/:id/template.svg', (req, res) => {
   <rect width="${W}" height="${H}" fill="#FFFFFF"/>
   ${body}
   <rect x="1" y="1" width="${W - 2}" height="${H - 2}" fill="none" stroke="#0E6A63" stroke-width="2"/>
-  ${label(24, H - 22, `StreamAds · ${f.name} artwork template · ${W} × ${H} · PNG or JPG, RGB, under ${Math.round((fp.artwork?.max_bytes || f.max_bytes) / 1024)} KB`, 22, '#8B9995')}
+  ${label(24, H - 22, f.id === 'spot'
+    ? `Campaign Console · ${f.name} guide · ${W} × ${H} · MP4 or MOV, H.264 with sound, 5 to 30 seconds`
+    : `Campaign Console · ${f.name} artwork template · ${W} × ${H} · PNG or JPG, RGB, under ${Math.round((fp.artwork?.max_bytes || f.max_bytes) / 1024)} KB`, 22, '#8B9995')}
 </svg>`;
   res.type('image/svg+xml');
-  res.setHeader('content-disposition', `attachment; filename="streamads-${f.id}-template.svg"`);
+  res.setHeader('content-disposition', `attachment; filename="campaign-console-${f.id}-template.svg"`);
   res.send(svg);
 });
 
@@ -109,13 +129,25 @@ app.get('/v2/formats/:id/reach', (req, res) => {
   return r ? res.json(r) : bad(res, 'FORMAT_UNKNOWN');
 });
 
-/* ---------- creatives ---------- */
+/* ---------- creatives ----------
+
+   30 Nov 2026 (user calls, after a study of Ad Manager, Campaign Manager, DV360, FreeWheel and Meta —
+   docs/CREATIVE-INTAKE.md): a creative is checked by the platform, then approved by a person in
+   ad-ops, before it may air. A corrected file is a new VERSION of the same creative: the approved one
+   keeps airing until the new one is approved, and every version stays in its history. It carries a
+   language, labels, a note and the date its offer ends; a website a viewer may open; and — on a video
+   spot only — the agency's own pixels. Only a file, a website or the pixels send it back to review. */
+
+const usedBy = c => db.campaigns.filter(x => (x.creatives || []).some(a => a.creative_id === c.id));
+const withPending = c => ({ ...c, pending: c.pending ? { ...c.pending, status: versionState(c.pending) } : null });
+const LANGUAGE_IDS = LANGUAGES.map(l => l.id);
+
 app.get('/v2/creatives', (_req, res) => res.json({
-  creatives: db.creatives.map(c => ({ ...c, used_by: db.campaigns.filter(x => (x.creatives || []).some(a => a.creative_id === c.id)).length })),
+  creatives: db.creatives.map(c => ({ ...withPending(c), used_by: usedBy(c).length })),
 }));
 
-/* A creative is only ever asked two things: where is it running, and where else could it go.
-   Both are answered here, because the server is the only thing that knows every campaign. */
+/* A creative is asked three things: where is it running, where else could it go, and what happened
+   to it. All three are answered here, because the server is the only thing that knows every campaign. */
 app.get('/v2/creatives/:id', (req, res) => {
   const c = creative(req.params.id);
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
@@ -124,58 +156,118 @@ app.get('/v2/creatives/:id', (req, res) => {
     agreement_id: x.agreement_id, agreement: agreement(x.agreement_id)?.name || '',
     flight: x.flight, deal_type: x.deal_type, goal: x.goal, delivered: x.delivered, owns: x.owns });
   const holds = x => (x.creatives || []).some(a => a.creative_id === c.id);
+  const canGo = c.status === 'ready' || WAITING.includes(c.status);
 
   res.json({
-    ...c,
+    ...withPending(c),
     reach: reachOf(c.format),
     used_by: db.campaigns.filter(holds).map(brief),
     /* Where else it may go: same advertiser (a creative can only run on its own advertiser's deals),
-       same format (the file physically cannot play anywhere else), and still open to changes. */
-    placeable: db.campaigns.filter(x => !holds(x)
+       same format (the file physically cannot play anywhere else), still open to changes — and only
+       while the creative itself can still air (ready, or on its way through review). */
+    placeable: !canGo ? [] : db.campaigns.filter(x => !holds(x)
       && x.format === c.format
       && advOf(x) === c.advertiser_id
       && !['complete', 'cancelled'].includes(x.status)).map(brief),
     // deals that could carry a brand-new campaign for it
-    deals: db.agreements.filter(a => a.advertiser_id === c.advertiser_id
+    deals: !canGo ? [] : db.agreements.filter(a => a.advertiser_id === c.advertiser_id
       && !['complete', 'cancelled'].includes(a.status))
       .map(a => ({ id: a.id, name: a.name, starts: a.starts, ends: a.ends })),
   });
 });
 
+/* Run the checks without saving anything. Given a format, those checks; given none, the platform
+   says which ad type the file is (guessFormat) and returns every type's checks so a screen can grey
+   out the ones it fails, with the reason. A file already in the library is named, never refused. */
+const sameFile = file => file?.sha256
+  ? db.creatives.find(c => [c, c.pending, ...(c.versions || [])].some(v => v?.file?.sha256 === file.sha256))
+  : null;
+
 app.post('/v2/creatives/preview', (req, res) => {
   const { format, file } = req.body || {};
-  if (!formatById(format)) return bad(res, 'FORMAT_UNKNOWN');
+  if (format && !formatById(format)) return bad(res, 'FORMAT_UNKNOWN');
   if (!file) return bad(res, 'FILE_REQUIRED');
-  res.json({ checks: check(format, file) });
+  const dup = sameFile(file);
+  const duplicate_of = dup ? { id: dup.id, name: dup.name } : null;
+  if (format) return res.json({ checks: check(format, file), fits: guessFormat(file).fits, duplicate_of });
+  const g = guessFormat(file);
+  res.json({ ...g, checks: g.fits.find(x => x.format === g.format).checks, duplicate_of });
 });
 
 const httpsUrl = u => /^https:\/\/[^\s]+$/i.test(String(u || '').trim());
 
-/* Everything the record carries besides the file. Validated here so the UI cannot be the only guard. */
+/* Everything a version carries besides the file: the website a viewer may open, and the agency's
+   pixels. Validated here so the UI cannot be the only guard. */
 function creativeMeta(b, format) {
   const errs = [];
-  const allowed = trackEventsFor(format).map(e => e.id);
-  const trackers = (b.trackers || [])
-    .map(t => ({ event: t.event, url: String(t.url || '').trim() }))
-    .filter(t => t.url);
-  for (const t of trackers) {
-    if (!allowed.includes(t.event)) errs.push(`${t.event} is not an event this format can fire`);
-    if (!httpsUrl(t.url)) errs.push(`The ${t.event} pixel must be a full https:// address`);
+  const meta = {};
+  if (b.trackers !== undefined) {
+    const allowed = trackEventsFor(format).map(e => e.id);
+    meta.trackers = (b.trackers || [])
+      .map(t => ({ event: t.event, url: String(t.url || '').trim() }))
+      .filter(t => t.url);
+    for (const t of meta.trackers) {
+      if (!allowed.includes(t.event)) errs.push(`${t.event} is not an event this format can fire`);
+      if (!httpsUrl(t.url)) errs.push(`The ${t.event} pixel must be a full https:// address`);
+    }
+    if (meta.trackers.filter(t => t.event === 'click').length > 1) errs.push('One click tracker only');
   }
-  return { errs, meta: { trackers } };
+  if (b.landing_url !== undefined) {
+    const u = String(b.landing_url || '').trim();
+    if (u && !httpsUrl(u)) errs.push('The website must be a full https:// address');
+    meta.landing_url = u || null;
+  }
+  return { errs, meta };
+}
+
+/* The parts of a creative that make up one VERSION — what a viewer sees and what fires. Name,
+   labels, language, notes and the offer date belong to the creative and are never versioned. */
+const VERSION_KEYS = ['version', 'file', 'url', 'checks', 'landing_url', 'trackers', 'encoding', 'review',
+  'version_by', 'version_at', 'changes'];
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+const onAir = c => c.review?.state === 'approved' && !(c.checks || []).some(x => !x.ok);
+const isSpot = c => slotOf(c.format) === 'preroll';
+const nextVersion = c => Math.max(c.version || 1, c.pending?.version || 0, ...(c.versions || []).map(v => v.version)) + 1;
+const note = (c, by, ...changes) => (c.history ||= []).push({ at: Date.now(), by, changes });
+
+/* A new version: a new file, or the same file with a new website or new pixels. If nothing of this
+   creative has been approved yet there is nothing on air to protect, so it simply takes the old one's
+   place; otherwise it waits beside the approved one, which keeps airing until this is approved. */
+function startVersion(c, fields, what, by) {
+  const at = Date.now();
+  const n = nextVersion(c);
+  const fresh = fields.file !== undefined;
+  const v = {
+    ...pick(c, VERSION_KEYS), ...fields, version: n,
+    encoding: fresh ? (isSpot(c) ? { state: 'processing', since: at } : null) : c.encoding,
+    review: { state: 'pending' }, version_by: by, version_at: at, changes: what,
+  };
+  if (fresh) v.url = null;
+  if (!onAir(c)) {
+    c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: 'replaced before approval' }];
+    if (c.pending) c.versions.push({ ...c.pending, retired_at: at, retired: 'replaced' });
+    Object.assign(c, v);
+    c.pending = null;
+    note(c, by, `Version ${n} · ${what.join(' · ')}`);
+  } else {
+    if (c.pending) c.versions = [...(c.versions || []), { ...c.pending, retired_at: at, retired: 'replaced' }];
+    c.pending = v;
+    note(c, by, `Version ${n} · ${what.join(' · ')} — waits for approval; version ${c.version} keeps airing`);
+  }
+  return n;
 }
 
 app.post('/v2/creatives', (req, res) => {
-  const { format, name } = req.body || {};
-  const fmt = formatById(format);
+  const b = req.body || {};
+  const fmt = formatById(b.format);
   if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Pick what kind of ad this is');
   /* A ticker arrives as a strip the client drew. It used to take a typed line too; that path is
      refused by name until the player can draw type on every surface (user call, 1 Nov 2026). */
-  const asText = fmt.asset === 'text' && !req.body?.file?.width;
+  const asText = fmt.asset === 'text' && !b.file?.width;
   if (asText) return bad(res, 'TYPED_TEXT_NOT_YET', 'The player cannot draw typed text yet — upload a strip 120 px tall instead');
-  const file = req.body?.file;
+  const file = b.file;
   if (!file) return bad(res, 'FILE_REQUIRED', 'Drop a file first');
-  const checks = check(format, file);
+  const checks = check(b.format, file);
   const failed = checks.filter(c => !c.ok);
   if (failed.length) {
     return res.status(422).json({
@@ -183,55 +275,230 @@ app.post('/v2/creatives', (req, res) => {
       hint: failed.map(f => `${f.label}: ${f.detail}`).join(' · '),
     });
   }
-  const b = req.body || {};
   if (!advertiser(b.advertiser_id)) return bad(res, 'ADVERTISER_REQUIRED',
-    'Say whose ad this is — a creative can only run on that advertiser\u2019s deals');
-  const { errs, meta } = creativeMeta(b, format);
+    'Say whose ad this is — a creative can only run on that advertiser’s deals');
+  const { errs, meta } = creativeMeta({ trackers: b.trackers || [], landing_url: b.landing_url ?? null }, b.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
 
+  const at = Date.now(), by = user(req);
   const cr = {
-    id: nextId('cr'), format,
-    name: (name || file.name || file.text || 'untitled').replace(/\.[a-z0-9]+$/i, '').slice(0, 60),
+    id: nextId('cr'), format: b.format,
+    name: (b.name || file.name || 'untitled').replace(/\.[a-z0-9]+$/i, '').trim().slice(0, 60) || 'untitled',
     advertiser_id: b.advertiser_id,
+    language: [], labels: [], notes: '', ends_on: null,
+    ...normaliseDetails(b, LANGUAGE_IDS),
     ...meta,
-    file, checks, status: checks.every(x => x.ok) ? 'ready' : 'refused',
-    uploaded_by: user(req), created_at: Date.now(),
+    file, url: null, checks,
+    version: 1, version_by: by, version_at: at, changes: ['Uploaded'],
+    encoding: fmt.slot === 'preroll' ? { state: 'processing', since: at } : null,
+    review: { state: 'pending' },
+    pending: null, versions: [], archived_at: null,
+    uploaded_by: by, created_at: at,
+    history: [{ at, by, changes: ['Uploaded · version 1'] }],
   };
+  cr.status = creativeStatus(cr);
   db.creatives.push(cr);
-  res.status(201).json(cr);
+  res.status(201).json(withPending(cr));
 });
 
-const EXT = { 'video/mp4': 'mp4', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
+const EXT = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
 
-app.put('/v2/creatives/:id/file', express.raw({ type: '*/*', limit: '120mb' }), (req, res) => {
+/* The bytes, for the version they belong to (`?version=`; the one on air when omitted). A spot's
+   bytes are handed straight to Slike for encoding — the version stays `processing` until it answers. */
+app.put('/v2/creatives/:id/file', express.raw({ type: '*/*', limit: '520mb' }), (req, res) => {
   const c = creative(req.params.id);
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
-  const ext = EXT[c.file?.type] || 'bin';
-  const name = `${c.id}.${ext}`;
+  const n = req.query.version ? Number(req.query.version) : c.version;
+  const v = versionOf(c, n);
+  if (!v) return res.status(404).json({ error: 'VERSION_UNKNOWN', hint: `${c.name} has no version ${n}` });
+  const ext = EXT[v.file?.type] || 'bin';
+  const name = `${c.id}${n > 1 ? `-v${n}` : ''}.${ext}`;
   fs.writeFileSync(path.join(UPLOADS, name), req.body);
-  c.url = `/uploads/${name}`;
-  res.json({ ok: true, url: c.url });
+  v.url = `/uploads/${name}`;
+  if (v.encoding?.state === 'processing') submitForEncoding({ creative_id: c.id, version: n, url: v.url, file: v.file });
+  res.json({ ok: true, url: v.url, version: n });
+});
+
+/* SLIKE'S ANSWER — the one route Slike calls (encode.js). Renditions it made, or why it could not. */
+app.post('/v2/creatives/:id/encoded', (req, res) => {
+  const b = req.body || {};
+  const err = finishEncoding(req.params.id, b.version, b);
+  if (err === 'CREATIVE_UNKNOWN') return res.status(404).json({ error: err });
+  if (err) return bad(res, err, {
+    VERSION_UNKNOWN: 'No such version of this creative',
+    NOT_ENCODING: 'That version is not waiting for Slike',
+    RENDITIONS_REQUIRED: 'Say which copies were made — width, height, bitrate and where each one is',
+  }[err]);
+  rederive();
+  res.json(withPending(creative(req.params.id)));
+});
+
+/* A REPLACEMENT FILE — a new version of the same creative, checked against the same format. A file
+   that fails is refused as a new upload would be, and nothing about the creative changes. */
+app.post('/v2/creatives/:id/versions', (req, res) => {
+  const c = creative(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
+  if (c.archived_at) return bad(res, 'CREATIVE_ARCHIVED', 'Restore it from the archive first');
+  const b = req.body || {};
+  if (!b.file) return bad(res, 'FILE_REQUIRED', 'Drop the corrected file');
+  const checks = check(c.format, b.file);
+  const failed = checks.filter(x => !x.ok);
+  if (failed.length) return res.status(422).json({ error: 'CREATIVE_NOT_ACCEPTABLE', checks,
+    hint: failed.map(f => `${f.label}: ${f.detail}`).join(' · ') });
+  const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
+  if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
+  const n = startVersion(c, { file: b.file, checks, ...meta }, ['New file'], user(req));
+  rederive();
+  res.status(201).json({ ...withPending(c), new_version: n });
+});
+
+/* Withdraw a replacement that is still waiting — the version on air simply carries on. */
+app.delete('/v2/creatives/:id/pending', (req, res) => {
+  const c = creative(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
+  if (!c.pending) return bad(res, 'NOTHING_PENDING', 'No replacement is waiting');
+  c.versions = [...(c.versions || []), { ...c.pending, retired_at: Date.now(), retired: 'withdrawn' }];
+  note(c, user(req), `Version ${c.pending.version} withdrawn — version ${c.version} carries on`);
+  c.pending = null;
+  rederive();
+  res.json(withPending(c));
 });
 
 app.patch('/v2/creatives/:id', (req, res) => {
   const c = creative(req.params.id);
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
   const b = req.body || {};
-  const { errs, meta } = creativeMeta({ ...c, ...b }, c.format);
+  const by = user(req);
+  const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
-  if (b.name !== undefined) c.name = String(b.name).trim().slice(0, 60) || c.name;
   /* Moving a creative to another advertiser is the fix for the commonest intake mistake — the wrong
      name picked at upload. Only while nothing is booked on it, because a campaign already running it
      was checked against the advertiser it had at the time. */
   if (b.advertiser_id && b.advertiser_id !== c.advertiser_id) {
     if (!advertiser(b.advertiser_id)) return bad(res, 'ADVERTISER_UNKNOWN', 'No such advertiser');
-    const used = db.campaigns.filter(x => (x.creatives || []).some(a => a.creative_id === c.id));
+    const used = usedBy(c);
     if (used.length) return bad(res, 'CREATIVE_IN_USE',
       `${c.name} is on ${used.length} campaign${used.length > 1 ? 's' : ''}. Take it off those first.`);
+    note(c, by, `Advertiser → ${advertiser(b.advertiser_id).name}`);
     c.advertiser_id = b.advertiser_id;
   }
-  Object.assign(c, meta);
-  res.json(c);
+
+  // what never needs a second look: the creative's own words about itself
+  const said = [];
+  if (b.name !== undefined) {
+    const nm = String(b.name).trim().slice(0, 60);
+    if (nm && nm !== c.name) { said.push(`Renamed “${c.name}” → “${nm}”`); c.name = nm; }
+  }
+  const d = normaliseDetails(b, LANGUAGE_IDS);
+  const WORDS = { language: 'Language', labels: 'Labels', notes: 'Note', ends_on: 'Offer ends' };
+  for (const [k, v] of Object.entries(d)) {
+    if (JSON.stringify(v) !== JSON.stringify(c[k] ?? (Array.isArray(v) ? [] : null))) {
+      said.push(k === 'ends_on' ? (v ? `Offer ends ${v}` : 'Offer end date cleared') : `${WORDS[k]} changed`);
+      c[k] = v;
+    }
+  }
+  if (said.length) note(c, by, ...said);
+
+  /* What a viewer meets or what fires: a new website or new pixels are a new version, approved
+     before they air. On a replacement still waiting, they simply join it. */
+  const base = c.pending || c;
+  const moved = Object.keys(meta).filter(k => JSON.stringify(meta[k]) !== JSON.stringify(base[k] ?? (k === 'trackers' ? [] : null)));
+  if (moved.length) {
+    const what = moved.map(k => k === 'landing_url' ? 'Website changed' : 'Pixels changed');
+    if (c.pending && versionState(c.pending) !== 'rejected') {
+      Object.assign(c.pending, pick(meta, moved));
+      c.pending.changes = [...new Set([...(c.pending.changes || []), ...what])];
+      note(c, by, `Version ${c.pending.version} · ${what.join(' · ')}`);
+    } else if (!onAir(c) && versionState(c) === 'in review') {
+      Object.assign(c, pick(meta, moved));
+      note(c, by, `Version ${c.version} · ${what.join(' · ')}`);
+    } else {
+      startVersion(c, pick(meta, moved), what, by);
+    }
+  }
+  rederive();
+  res.json(withPending(c));
+});
+
+/* ---------- the review ----------
+   Ad-ops approves what the checks passed (user call, 30 Nov 2026: anyone in ad-ops, their own uploads
+   included). A reviewer looks at the replacement when one waits, else at the creative itself. */
+const awaitingReview = c => {
+  if (c.archived_at) return null;
+  if (c.pending && versionState(c.pending) === 'in review') return c.pending;
+  if (versionState(c) === 'in review') return c;
+  return null;
+};
+const notReviewable = (res, c) => {
+  const s = c.pending ? versionState(c.pending) : versionState(c);
+  if (s === 'processing') return res.status(409).json({ error: 'STILL_PROCESSING',
+    hint: 'Slike is still encoding it — it can be reviewed once that finishes' });
+  return res.status(409).json({ error: 'NOTHING_TO_REVIEW', hint: `${c.name} is not waiting for approval` });
+};
+
+app.post('/v2/creatives/:id/approve', (req, res) => {
+  const c = creative(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
+  const v = awaitingReview(c);
+  if (!v) return notReviewable(res, c);
+  const at = Date.now(), by = user(req);
+  v.review = { state: 'approved', by, at };
+  if (v === c.pending) {
+    // the replacement goes on air; the one it replaces joins the history
+    c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: `replaced by version ${v.version}` }];
+    Object.assign(c, pick(v, VERSION_KEYS));
+    c.pending = null;
+    note(c, by, `Approved version ${v.version} — it is now the one that airs`);
+  } else {
+    note(c, by, `Approved version ${v.version}`);
+  }
+  rederive();
+  res.json(withPending(c));
+});
+
+app.post('/v2/creatives/:id/reject', (req, res) => {
+  const c = creative(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
+  const b = req.body || {};
+  const reason = REJECT_REASONS.find(r => r.id === b.reason);
+  if (!reason) return bad(res, 'REASON_REQUIRED', 'Say why — pick a reason, so the fix is obvious');
+  const said = String(b.note || '').trim().slice(0, 400);
+  if (reason.needs_note && !said) return bad(res, 'NOTE_REQUIRED', 'Say in a line what is wrong');
+  const v = awaitingReview(c);
+  if (!v) return notReviewable(res, c);
+  const at = Date.now(), by = user(req);
+  v.review = { state: 'rejected', by, at, reason: reason.id, reason_name: reason.name, note: said || null };
+  note(c, by, `Rejected version ${v.version} — ${reason.name}${said ? `: ${said}` : ''}`
+    + (v === c.pending ? ` · version ${c.version} keeps airing` : ''));
+  rederive();
+  res.json(withPending(c));
+});
+
+/* ---------- archive ----------
+   A creative that has run can never be deleted (its delivery points at it), so the library is kept
+   clean by archiving: out of every list and picker, history intact, back in one click. Not while a
+   campaign that can still run holds it — that would take it off air behind the seller's back. */
+const stillRunning = x => !['complete'].includes(x.status) && x.flight.ends >= today()
+  && agreement(x.agreement_id)?.status !== 'cancelled';
+
+app.post('/v2/creatives/:id/:act(archive|restore)', (req, res) => {
+  const c = creative(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
+  const by = user(req);
+  if (req.params.act === 'archive') {
+    if (c.archived_at) return bad(res, 'ALREADY_ARCHIVED');
+    const live = usedBy(c).filter(stillRunning);
+    if (live.length) return bad(res, 'CREATIVE_IN_USE',
+      `${live.map(x => x.name).join(', ')} can still run it — take it off ${live.length > 1 ? 'those campaigns' : 'that campaign'} first`);
+    c.archived_at = Date.now(); c.archived_by = by;
+    note(c, by, 'Archived');
+  } else {
+    if (!c.archived_at) return bad(res, 'NOT_ARCHIVED');
+    c.archived_at = null; c.archived_by = null;
+    note(c, by, 'Restored from the archive');
+  }
+  rederive();
+  res.json(withPending(c));
 });
 
 app.delete('/v2/creatives/:id', (req, res) => {
@@ -330,6 +597,25 @@ app.patch('/v2/agreements/:id', (req, res) => {
 });
 
 /* ---------- campaigns ---------- */
+
+/* What may be put on a campaign (30 Nov 2026): a creative that is ready, or one still on its way
+   through Slike and review — the campaign then waits (`awaiting approval`) and airs the moment it is
+   approved, so booking never queues behind a reviewer. Never one that was refused, rejected, whose
+   offer ended or that is archived; never one of another format. Each refusal names why. */
+const WHY_NOT = {
+  refused: 'has not passed its checks', rejected: 'was rejected in review',
+  ended: 'carries an offer that has ended', archived: 'is archived',
+};
+function attachRefusal(list, format) {
+  for (const a of list) {
+    const cr = creative(a.creative_id);
+    if (format && cr.format !== format) return ['CREATIVE_WRONG_FORMAT',
+      `${cr.name} cannot play here — this campaign plays ${formatById(format)?.name} creatives only`];
+    if (WHY_NOT[cr.status]) return ['CREATIVE_NOT_CLEARED', `${cr.name} ${WHY_NOT[cr.status]}, so it cannot be booked`];
+  }
+  return null;
+}
+
 app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const ag = agreement(req.params.id);
   if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
@@ -371,9 +657,8 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   if (!draft && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
 
   const creatives = normaliseCreatives(b).filter(a => creative(a.creative_id));
-  const notCleared = creatives.find(a => creative(a.creative_id).status !== 'ready');
-  if (notCleared) return bad(res, 'CREATIVE_NOT_CLEARED',
-    `${creative(notCleared.creative_id).name} has not passed its checks, so it cannot be booked`);
+  const refusal = attachRefusal(creatives, b.format);
+  if (refusal) return bad(res, ...refusal);
   const wrongAdv = creatives.find(a => creative(a.creative_id).advertiser_id
     && creative(a.creative_id).advertiser_id !== ag.advertiser_id);
   if (wrongAdv) return bad(res, 'CREATIVE_WRONG_ADVERTISER',
@@ -389,7 +674,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
     placement: pl.id, exposure,
     targeting, flight, creatives, rotation,
     delivered: 0,
-    status: draft ? 'draft' : deriveStatus({ creatives, goal: b.goal, delivered: 0, targeting }),
+    status: draft ? 'draft' : deriveStatus({ format: b.format, creatives, goal: b.goal, delivered: 0, targeting }),
     created_at: Date.now(),
     history: [{ at: Date.now(), by: user(req), changes: [draft ? 'Saved as a draft' : 'Campaign booked'] }],
   };
@@ -403,7 +688,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
 app.get('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
-  res.json({ ...c, coverage: coverage(c), surfaces: surfacesOf(c.targeting), layout: layoutPayload(c.format),
+  res.json({ ...c, coverage: coverage(c), surfaces: surfacesOf(c.targeting, slotOf(c.format)), layout: layoutPayload(c.format),
     creatives: (c.creatives || []).map(a => ({ ...a, file: creative(a.creative_id) })) });
 });
 
@@ -489,9 +774,8 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (c.status !== 'draft' && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
   if (b.creatives !== undefined || b.creative_ids !== undefined) next.creatives = normaliseCreatives(b);
   next.creatives = (next.creatives || []).filter(a => creative(a.creative_id));
-  const stillBad = next.creatives.find(a => creative(a.creative_id).status !== 'ready');
-  if (stillBad) return bad(res, 'CREATIVE_NOT_CLEARED',
-    `${creative(stillBad.creative_id).name} has not passed its checks, so it cannot be booked`);
+  const refusal = attachRefusal(next.creatives, c.format);
+  if (refusal) return bad(res, ...refusal);
   Object.assign(c, next);
   c.owns = describeCampaign(c);
   if (c.status !== 'paused' && c.status !== 'draft') c.status = deriveStatus(c);
@@ -516,6 +800,7 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
   if (avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
 
   c.status = 'live';
+  c.status = deriveStatus(c);
   seedDelivery();
   (c.history ||= []).push({ at: Date.now(), by: user(req), changes: ['Activated'] });
   const ag = agreement(c.agreement_id);
@@ -592,6 +877,16 @@ app.get('/v2/campaigns/:id/delivery', (req, res) => {
    under a millisecond and says how long it took — the player's setup names how long it will wait. */
 app.post('/v2/serve', (req, res) => { const { status, body } = answerFor(req.body || {}); res.status(status).json(body); });
 app.get('/v2/serve', (req, res) => { const { status, body } = answerFor(req.query || {}); res.status(status).json(body); });
+/* The pre-roll break's Special line points here (30 Nov 2026): the player's ad library asks a URL and
+   reads XML. Always a 200 — an empty answer is how "none" is said, so the player falls through to the
+   next line of its setup — with the decision in a header for whoever is debugging. */
+app.get('/v2/serve/preroll', (req, res) => {
+  const { body } = answerFor(req.query || {}, 'preroll');
+  res.set('x-console-answer', body.answer === 'spot'
+    ? `spot; campaign=${body.campaign_id}; creative=${body.creative.id}` : `none; reason=${body.reason}`);
+  res.set('x-answered-in-ms', String(body.answered_in_ms));
+  res.type('application/xml').send(vastFor(body, `${req.protocol}://${req.get('host')}`));
+});
 
 /* ---------- availability ---------- */
 app.post('/v2/availability', (req, res) => {
@@ -613,12 +908,16 @@ app.post('/v2/availability', (req, res) => {
     advertiser_id: agreement(b.agreement_id)?.advertiser_id,
   });
   out.describes = describeCampaign({ targeting, placement: b.placement, exposure: b.exposure });
+  /* Pre-roll and the overlay strip are different seats: a spot shares the pre-roll with other spots,
+     and an overlay shares the strip with other overlays — so capacity is counted per slot, and the
+     strip's queue means nothing to a spot. Exclusivity above stays zone-wide, every format. */
+  const slot = b.format ? slotOf(b.format) : askedPl?.accepts?.includes('spot') ? 'preroll' : 'outstream';
   // the SAME defaulted flight as the block check — two answers about two windows would disagree
-  out.sharing = sharingTheStrip({ targeting, flight, deal_type: b.deal_type,
-    exclude_campaign: b.exclude_campaign, exposure: b.exposure });
+  out.sharing = slot === 'outstream' ? sharingTheStrip({ targeting, flight, deal_type: b.deal_type,
+    exclude_campaign: b.exclude_campaign, exposure: b.exposure }) : null;
   if (out.verdict === 'clear') {
     out.capacity = zoneCapacity({ targeting, flight, goal: Number(b.goal) || null,
-      exclude_campaign: b.exclude_campaign });
+      exclude_campaign: b.exclude_campaign, slot });
   }
   res.json(out);
 });
@@ -634,6 +933,7 @@ app.post('/v2/availability/options', (req, res) => {
   const flight = { starts: b.flight?.starts || today(), ends: b.flight?.ends || addDays(today(), 27) };
   const asked = Number(b.goal) || null;
   const advertiser_id = agreement(b.agreement_id)?.advertiser_id;
+  const slot = b.format ? slotOf(b.format) : placementById(b.placement)?.accepts?.includes('spot') ? 'preroll' : 'outstream';
 
   const verdictFor = t => {
     const targeting = normaliseTargeting(t);
@@ -644,7 +944,7 @@ app.post('/v2/availability/options', (req, res) => {
       return { status: 'held', why: `${bl.advertiser} holds this until ${bl.until} — free from ${avail.free_from}` };
     }
     if (asked) {
-      const cap = zoneCapacity({ targeting, flight, goal: asked, exclude_campaign: b.exclude_campaign });
+      const cap = zoneCapacity({ targeting, flight, goal: asked, exclude_campaign: b.exclude_campaign, slot });
       if (cap.history_days && cap.free <= 0) {
         return { status: 'full', why: `Everything this carries (~${cap.per_day.toLocaleString('en-IN')}/day, counted) is already promised in your dates` };
       }

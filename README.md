@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  62 automated cases (npm run test:api for the fast lane)
+    npm test              →  92 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -27,8 +27,8 @@ and count as one impression.
 |---|---|
 | Screens | Web, mobile web, AMP, app and connected TV — measured, never sold; overlays render on all but TV |
 | Deal types | Both — a number of impressions, and exclusivity |
-| Creative | We host the files. No partner VAST tags. |
-| What we accept | Four kinds of file, all inside the player: video film · L-band · band · full-screen image |
+| Creative | We host the files. No partner VAST tags. The agency may add its own pixels on a video spot (30 Nov 2026) |
+| What we accept | Inside the player only: the overlays (L-band · banner · ticker strip) and, since 30 Nov 2026, the **video spot** — a film with sound on the live pre-roll. The full-screen still (pause, end card) is decided, not built |
 | Placement | A property of the campaign, not the file — in a break (seat + which break) · around the picture · over the picture · on pause · when the video ends |
 | Page display | Out. It belongs to the display stack; two systems booking one slot makes availability a lie. |
 | Bundling | Agreement → Campaign → Creative, one format per campaign |
@@ -50,9 +50,48 @@ and count as one impression.
 ## The two journeys are one
 
 Needing a creative mid-campaign must never cost you the campaign. The uploader is one component used
-two ways: as its own page, and inline inside step 3 of the builder with the format already fixed.
-Saving there attaches the file and leaves you exactly where you were. From the other side, a cleared
-creative offers **Use in a campaign**, which opens the builder with the deal, format and creative set.
+three ways: as its own page, inline inside step 3 of the builder with the ad type and advertiser
+already fixed (saving attaches every file that passes and leaves you exactly where you were), and
+inside a creative's sheet as **Replace file**. From the other side, a creative offers **Use in a
+campaign**, which opens the builder with the deal, format and creative set.
+
+## Creative intake (30 Nov 2026)
+
+Studied against Ad Manager, Campaign Manager 360, DV360, The Trade Desk, FreeWheel and Meta
+(`docs/CREATIVE-INTAKE.md`), then decided with the user:
+
+- **Drop first, ask nothing.** Ad-ops chooses the advertiser and drops a whole delivery at once (up to
+  50 files, any mix). The browser reads each file's own facts (`probe.js` — pixels, length, codec,
+  frame rate, sound, loudness to BS.1770, a fingerprint) and the server's checks say which ad type it
+  is: the one it passes; sound tips a tie toward a spot; when nothing passes, the nearest by failures
+  and shape — so the fixes shown are for the type it was meant as. Every other type greys out where it
+  sits with its reason. A file already in the library is named, never refused.
+- **Two gates before air.** The platform's checks (unchanged: the number found next to the number
+  needed), then **ad-ops approval** — Needs review → Ready, or Rejected with a reason from a fixed list
+  and a line on what to fix. Anyone in ad-ops may approve, their own uploads included (user call).
+- **A corrected file is a new version** of the same creative. The approved version keeps airing until
+  the new one is approved; a rejected replacement leaves it airing; every version stays in the history.
+  A new website or new pixels are versions too — they change what a viewer meets or what fires.
+  Name, labels, language, note and the offer date never send anything back to review.
+- **The details**: language (searchable), labels, a note for whoever traffics it, the **offer's last
+  day** (after it the creative reads `ended` and stops airing everywhere, by itself), and a **website**
+  a tap opens while the stream keeps playing (optional; the player decides where taps work).
+- **Archive, not delete.** A creative something has run is archived — out of every list and picker,
+  history intact, one click back — and never while a campaign that can still run holds it.
+- **The review queue is a filter**, one button from the library head, counted.
+
+## The video spot (30 Nov 2026)
+
+A film with sound that plays once as a viewer arrives, before the live stream — the player's pre-roll
+break, whose Special line points at this console (`GET /v2/serve/preroll`, answered in VAST 4.2). Any
+length from 5 to 30 s, no companion (page display stays out), no fixed cuts. We host the master; the
+agency may add its own pixels. **Slike's video pipeline** makes the copies a player picks from and
+evens the loudness to −24 (user call) — the console never encodes: a spot reads `processing` until
+Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, and cannot be approved before then.
+Pre-roll is its own seat: capacity is counted from pre-roll delivery only, spots never draw on the
+overlay strip's turns (or it on theirs), and the pre-roll line is wired per surface separately from the
+out-stream one. Exclusivity stays zone-wide, every format, both directions. Skipping is the break's
+setting in the Player Console, never the file's.
 
 We keep the uploaded bytes (`uploads/`, served at `/uploads`), so every screen can show a creative
 in place — the list, the builder tiles, the review step — not only the session that uploaded it.
@@ -71,7 +110,8 @@ typed. An exclusivity on the last seat no longer collides with one on the first.
 | Video film | In a break — any seat / first / last, and any / pre / mid / post |
 | L-band | Around the picture |
 | Band | Over the picture |
-| Full-screen image | On pause · When the video ends |
+| Full-screen image | On pause · When the video ends (decided, not built) |
+| Video spot | Before the stream — once, with sound (pre-roll) |
 
 ## Previews
 
@@ -178,6 +218,17 @@ sets) leads the schedule, and the gap counts from it. The ticker takes **strips 
 refused by name (`TYPED_TEXT_NOT_YET`) until the player can draw type on every surface. Surfaces are
 web, mobile web, AMP, Android and iOS; connected TV is measured, never a surface.
 
+## The pre-roll seam (30 Nov 2026)
+
+The pre-roll break of a live surface carries its own Special line, pointing at
+`GET /v2/serve/preroll` with the same facts as the overlay request (no `ad_playing` — nothing is on
+screen yet). The answer is VAST 4.2: one inline linear ad with every copy Slike made, the website as
+the click-through, the agency's pixels on their events, and the campaign and creative ids that Slike's
+counting attributes starts and completes to — or an empty VAST, so the player falls through to the
+next line of its setup. The reason for a "none" rides a header, never the body. The asks are in
+`docs/ASK-PLAYER-TEAM.md` (wire the line) and `docs/ASK-SLIKE-ANALYTICS.md` (encode on hand-off; count
+by ad id).
+
 ## Not built yet
 
 A live inventory adapter (properties and platforms from the panel's integrations, events and loops from
@@ -215,7 +266,8 @@ Set by the platform, never typed by a seller. `paused` is the only one a human s
 |---|---|---|---|
 | `draft` | Saved, holds **no inventory**. Someone else can still take the zone. | Save as draft in the builder | No |
 | `live` | Booked and delivering. | Booked, or a draft is activated | Yes |
-| `no creative` | Booked and holding its zone, but nothing is attached to play. | Last creative removed from a live campaign | No — the seat goes unfilled |
+| `awaiting approval` | Booked and holding its zone; its creatives are still with Slike or ad-ops. Airs the moment one is approved. | Booked with a creative in review (30 Nov 2026) | No — not yet |
+| `no creative` | Booked and holding its zone, but nothing attached can play — none attached, or every one rejected, refused, past its offer date or archived. | Last creative removed, or the last playable one stops being playable | No — the seat goes unfilled |
 | `not placed` | Booked and holding its zone, but no live player under its targeting carries the Campaign Console line, so nothing can ask for it. | Booked or edited onto properties whose live players are not wired (`surfaces.on` empty) | No — nothing asks |
 | `paused` | Deliberately stopped; keeps its zone and its counts. | `POST /v2/campaigns/:id/pause` | No |
 | `complete` | Reached the impressions it was sold. | `delivered >= goal` on an impressions campaign | No |
@@ -228,23 +280,35 @@ Notes for engineering:
 - `not placed` is derived from the Player Console's wiring (`surfacesOf` in `store.js`: property ×
   platform surfaces whose live ad setup carries the console's line — seeded in `mock/fixtures.js`
   today, read from the panel's publish plane later). It delivers nothing and is skipped by the seed.
-- Editing a live campaign re-derives the status (`no creative` ↔ `not placed` ↔ `live` ↔ `complete`); `paused` and
-  `draft` are left alone so an edit never silently restarts something.
+- Editing a live campaign re-derives the status (`awaiting approval` ↔ `no creative` ↔ `not placed` ↔ `live` ↔ `complete`); `paused` and
+  `draft` are left alone so an edit never silently restarts something. Since 30 Nov 2026 the derived
+  statuses are re-derived before every request (`rederive` in `store.js`), so an approval or an offer
+  date passing moves a campaign without anyone editing it. `not placed` reads the wiring of the
+  campaign's own slot — a spot needs the pre-roll line, an overlay the out-stream line.
 
 ### Creative status
-Derived from its checks — never set by hand.
+Derived from its checks, then Slike's encoding (a spot), then ad-ops' review, then the calendar —
+never set by hand (`creativeStatus` in `store.js`). It describes the version **on air**; a replacement
+waiting beside it carries its own status in `pending`.
 
-| Value | Means |
-|---|---|
-| `ready` | Every check passed. This is the only state that may be attached to a campaign. |
-| `refused` | At least one check failed (wrong size, over the byte ceiling, CMYK, clip too long…). Each failure is machine-readable and names the number found next to the number required. |
+| Value | Means | Airs? |
+|---|---|---|
+| `processing` | A video spot whose master Slike is still encoding. Cannot be approved yet. | No |
+| `in review` | Every check passed; waiting for ad-ops. May be attached — the campaign waits. | No |
+| `ready` | Approved. The only state that airs. | Yes |
+| `rejected` | A reviewer said no, with a reason and a line on what to fix. Replace the file to try again. | No |
+| `refused` | A check failed (wrong size, over the byte ceiling, CMYK, no sound…), or Slike could not encode it. Each failure names the number found next to the number required. | No |
+| `ended` | Approved, but the offer's last day (`ends_on`) has passed. Move the date to bring it back. | No |
+| `archived` | Put away: out of every list and picker, history kept. | No |
 
 Notes for engineering:
 - Intake refuses on create (`422 CREATIVE_NOT_ACCEPTABLE` with the full `checks` array), so a
   `refused` record normally only appears when the **spec changes under an existing file**.
-- Booking re-checks: attaching a non-`ready` creative fails with `CREATIVE_NOT_CLEARED`.
-- Status is per creative, not per campaign — the same file may be `ready` for a Banner and refused
-  for an L-band, because the checks are format-specific.
+- Booking re-checks: `ready`, `in review` and `processing` may be attached; anything else fails
+  `CREATIVE_NOT_CLEARED` naming why, and a creative of another format `CREATIVE_WRONG_FORMAT`.
+- Serving re-checks: only a `ready` creative is ever answered.
+- Status is per creative, not per campaign — the same file may pass for a Banner and fail for an
+  L-band, because the checks are format-specific (which is exactly how the ad type is detected).
 
 ### Deal (agreement) status
 
@@ -268,19 +332,21 @@ handful of consts read at load time.
 | `js/sheet.js` | The modal sheet + our own `ask`/`askName` dialogs (no native dialogs anywhere) |
 | `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), listing toolbars/filters |
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
-| `js/uploader.js` | Creative intake: guided uploader, file reading, poster capture |
+| `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |
+| `js/uploader.js` | Creative intake: many files at once, each typed and checked; shared details; the page, the builder's inline sheet and Replace in a creative's sheet |
 | `js/dealform.js` | The New-deal sheet (insertion-order fields) |
 | `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
 | `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |
 | `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review |
 | `js/views-deals.js` | Deals listing, deal page, campaign page (`go('campaign')`), deal peek (a sheet) |
-| `js/views-creatives.js` | Creatives listing + the creative sheet |
+| `js/views-creatives.js` | Creatives listing (with the review queue) + the creative sheet (review, versions, details, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |
 
 Server side, one concern per file too: `server.js` (routes), `store.js` (shape + normalising),
 `inventory.js` / `formats.js` (what we sell), `availability.js` (the selling brain),
-`reporting.js` (facts + the report engine), `describe.js` (records into sentences) — and
+`reporting.js` (facts + the report engine), `describe.js` (records into sentences), `serve.js` (the
+overlay answer and the pre-roll VAST), `encode.js` (the hand-off to Slike and its callback) — and
 `mock/` holding every invented record, which is what gets deleted when a real backend arrives.
 `test/` is the suite; `TEST-CASES.md` is generated from it.
 

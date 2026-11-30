@@ -174,7 +174,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closePickers
 
 const FL = {
   deals: { q: '', status: '', dates: null, cal: null },
-  creatives: { q: '', format: '', use: '', dates: null, cal: null },
+  creatives: { q: '', format: '', use: '', status: '', lang: '', dates: null, cal: null },
   campaigns: { q: '', status: '', dates: null, cal: null },
 };
 
@@ -286,7 +286,7 @@ function setFilter(key, field, value) {
 }
 
 function clearFilters(key) {
-  Object.assign(FL[key], { q: '', status: '', format: '', use: '', dates: null, cal: null });
+  Object.assign(FL[key], { q: '', status: '', format: '', use: '', lang: '', dates: null, cal: null });
   PAGE[key] = 0;
   ({ deals: viewAgreements, creatives: viewCreatives, campaigns: viewAgreement })[key]?.();
 }
@@ -316,13 +316,13 @@ function paintCount(key, shown, total) {
     ? `${total} ${NOUN[key] || ''}${total === 1 ? '' : 's'}`
     : `${shown} of ${total}`;
   // the bar reflects its own state on every repaint — it is painted once and must not go stale
-  const anyOn = !!(FL[key].q || FL[key].status || FL[key].format || FL[key].use || FL[key].dates);
+  const anyOn = !!(FL[key].q || FL[key].status || FL[key].format || FL[key].use || FL[key].lang || FL[key].dates);
   el?.closest('.tbar')?.classList.toggle('filtered', anyOn);
   const clear = $(`clear-${key}`);
   if (clear) clear.hidden = !anyOn;
   const qx = $(`qx-${key}`);
   if (qx) qx.hidden = !FL[key].q;
-  for (const k of ['status', 'format', 'use']) $(`chip-${key}-${k}`)?.classList.toggle('on', !!FL[key][k]);
+  for (const k of ['status', 'format', 'use', 'lang']) $(`chip-${key}-${k}`)?.classList.toggle('on', !!FL[key][k]);
   $(`chip-${key}-dates`)?.classList.toggle('on', !!FL[key].dates);
 }
 
@@ -371,9 +371,12 @@ const RANGE_CTX = {
 };
 
 function rangeCalHtml(ctx) {
-  const c = RANGE_CTX[ctx], range = c.get();
+  const c = RANGE_CTX[ctx], range = c.get() || {};
+  /* A SINGLE DAY is the same calendar with one click instead of two (`single` contexts — an offer's
+     last day, 30 Nov 2026). Still one control: the grid, the bounds and the months are this one. */
+  const one = !!c.single;
   // open where the action is: the range's start, but never a month wholly in the past
-  const startMonth = range.starts.slice(0, 7), nowMonth = today().slice(0, 7);
+  const startMonth = (range.starts || today()).slice(0, 7), nowMonth = today().slice(0, 7);
   const cal = c.cal() || { month: startMonth < nowMonth ? nowMonth : startMonth, pick: null };
   const [y, m] = cal.month.split('-').map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
@@ -383,7 +386,7 @@ function rangeCalHtml(ctx) {
      today, a per-creative window sits inside its campaign's flight. Same calendar throughout. */
   const min = c.min ? c.min() : (c.past ? '0000-01-01' : today());
   const max = c.max ? c.max() : '9999-12-31';
-  const from = cal.pick || range.starts, to = cal.pick ? null : range.ends;
+  const from = one ? range.ends : (cal.pick || range.starts), to = one || cal.pick ? null : range.ends;
   const moDays = new Set((S.inv.moments || []).flatMap(mo => {
     const out = []; for (let d = mo.starts; d <= mo.ends; d = addDays(d, 1)) out.push(d); return out;
   }));
@@ -405,7 +408,9 @@ function rangeCalHtml(ctx) {
       <button onclick="rangeMonth('${ctx}',1)" ${cal.month >= max.slice(0, 7) ? 'disabled' : ''}>›</button>
     </div>
     <div class="calgrid">${['M','T','W','T','F','S','S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
-    <div class="calfoot">${cal.pick ? `${fmtDate(cal.pick)} — now pick the end` : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`}</div>`;
+    <div class="calfoot">${one
+      ? (range.ends ? `Last day ${fmtDate(range.ends)} · <button class="link" onclick="rangeClear('${ctx}')">No end date</button>` : 'Pick the last day')
+      : cal.pick ? `${fmtDate(cal.pick)} — now pick the end` : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`}</div>`;
 }
 
 const flightCalHtml = () => rangeCalHtml('flight');
@@ -421,14 +426,22 @@ function repaintRange(ctx) {
   const c = RANGE_CTX[ctx], root = $(c.id);
   if (!root) return;
   root.querySelector('.plist').innerHTML = rangeCalHtml(ctx);
-  const range = c.get();
+  const range = c.get() || {};
   const lbl = root.querySelector('.pickbtn .lbl');
-  if (lbl) lbl.textContent = `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`;
+  if (lbl) lbl.textContent = c.single ? (range.ends ? fmtDate(range.ends) : 'No end date')
+    : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`;
+}
+
+function rangeClear(ctx) {
+  const c = RANGE_CTX[ctx];
+  c.clear?.();
+  repaintRange(ctx);
+  c.done();
 }
 
 function rangeMonth(ctx, d) {
   const c = RANGE_CTX[ctx];
-  const cal = c.cal() || { month: c.get().starts.slice(0, 7), pick: null };
+  const cal = c.cal() || { month: (c.get()?.starts || today()).slice(0, 7), pick: null };
   const [y, m] = cal.month.split('-').map(Number);
   c.setCal({ ...cal, month: new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7) });
   repaintRange(ctx);
@@ -438,7 +451,8 @@ function rangePick(ctx, dt) {
   const c = RANGE_CTX[ctx];
   const cal = c.cal() || { month: dt.slice(0, 7), pick: null };
   let done = false;
-  if (!cal.pick || dt < cal.pick) { c.setCal({ ...cal, pick: dt }); }
+  if (c.single) { c.set({ starts: dt, ends: dt }); c.setCal({ month: dt.slice(0, 7), pick: null }); done = true; }
+  else if (!cal.pick || dt < cal.pick) { c.setCal({ ...cal, pick: dt }); }
   else { c.set({ starts: cal.pick, ends: dt }); c.setCal({ month: dt.slice(0, 7), pick: null }); done = true; }
   repaintRange(ctx);
   if (done) c.done();   // new dates mean a new answer, wherever this range lives
