@@ -57,6 +57,7 @@ const API = {
 
   /* ---------- campaigns ---------- */
   campaigns: {
+    list: () => GET('/v2/campaigns'),     // the book: every campaign on every deal, for the Campaigns room
     get: id => GET(`/v2/campaigns/${id}`),
     update: (id, body) => PATCH(`/v2/campaigns/${id}`, body),
     remove: id => DEL(`/v2/campaigns/${id}`),

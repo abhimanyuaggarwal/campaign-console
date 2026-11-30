@@ -114,6 +114,41 @@ function demo() {
     version_by: PEER, version_at: Date.now() - 5 * hour, changes: ['New file'] };
   lband.history.push({ at: Date.now() - 5 * hour, by: PEER,
     changes: ['Version 2 · New file — waits for approval; version 1 keeps airing'] });
+
+  /* 30 Nov 2026 — the Campaigns room needs a book with something to say, one campaign per thing it
+     flags. Every one sits on a feed no other demo campaign or test books into (NBT Live, Times Now
+     Live, Maharashtra Times' events, ET's events), so the counted history of the three above never
+     moves. The flags come from real contention, not typed numbers, and hold on any day:
+       · NBT Live carries at most 30,000 turns a day; this banner wants ~45,000 → always behind.
+       · Times Now Live carries at most 20,000 a day; 2L over nine days is past its whole capacity
+         → it ended short, and says how much is owed.
+       · Maharashtra Times has no pre-roll line wired → not placed.
+       · the weekend banner starts in two days with nothing attached → no creative.
+       · the cricket L-band's only creative's offer ends in three days → it runs out mid-flight.
+     Both banners run the live Arena banner (cr_1011), so the library's unused banners stay unused.
+     Allocated last, so every older id stays put. */
+  const book = (over, cr) => { const c = campaign({ agreement_id: ag2.id, format: 'band', placement: 'over',
+    exposure: { hold_s: 10, gap_s: 300 }, status: 'live', created_at: Date.now() - 864e5, ...over });
+    if (cr) attach(c, cr);
+    c.history = [{ at: c.created_at, by: OWNER, changes: [c.status === 'draft' ? 'Saved as draft' : 'Campaign booked'] }];
+    w.campaigns.push(c); return c; };
+  book({ name: 'Arena banner — NBT Live', goal: 1000000,
+    targeting: normaliseTargeting({ properties: ['nbt'], streams: ['fast'] }),
+    flight: { starts: addDays(today(), -5), ends } }, banner);
+  book({ name: 'Arena spot — Maharashtra Times', format: 'spot', placement: 'preroll', exposure: null, goal: 300000,
+    targeting: normaliseTargeting({ properties: ['mt'], streams: ['special'] }),
+    flight: { starts: addDays(today(), -4), ends } }, arenaSpot);
+  book({ name: 'Arena banner — Times Now weekend', goal: 500000,
+    targeting: normaliseTargeting({ properties: ['tn'], streams: ['loop'] }),
+    flight: { starts: addDays(today(), 2), ends } });
+  book({ name: 'Arena banner — Times Now evenings', goal: 200000,
+    targeting: normaliseTargeting({ properties: ['tn'], streams: ['loop'] }),
+    flight: { starts, ends: addDays(today(), -3) }, created_at: Date.now() - 11 * 864e5 }, banner);
+  book({ agreement_id: ag1.id, name: 'Diwali week L-band', format: 'lband', placement: 'around',
+    exposure: { hold_s: 20, gap_s: 480 }, goal: 400000, status: 'draft',
+    targeting: normaliseTargeting({ properties: ['et'], streams: ['special'] }),
+    flight: { starts: addDays(today(), 9), ends } });
+  lband.ends_on = addDays(today(), 3);
   return w;
 }
 
@@ -222,7 +257,7 @@ function notPlaced() {
 }
 
 export const SCENARIOS = [
-  { id: 'demo', name: 'Demo world', what: 'Three advertisers, two live campaigns, the full creative gallery. What the console opens on.', build: demo },
+  { id: 'demo', name: 'Demo world', what: 'Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on.', build: demo },
   { id: 'empty', name: 'Nothing sold yet', what: 'Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states.', build: empty },
   { id: 'exclusive-hold', name: 'Zone already promised', what: 'One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused.', build: exclusiveHold },
   { id: 'contended', name: 'Two campaigns, one zone', what: 'Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order.', build: contended },

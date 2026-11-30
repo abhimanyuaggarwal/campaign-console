@@ -22,14 +22,16 @@ const B = {
   creatives: [], rotation: 'even', avail: null, checking: false, exposure: null,
 };
 
-async function editCampaign(id) {
+/* `step` opens the editor where the fix is (the Campaigns room's "Add creative" lands on How it runs);
+   `from` remembers the room it came from, so finishing or going back returns there. */
+async function editCampaign(id, step = 1, from = null) {
   const r = await API.campaigns.get(id);
   if (!r.ok) return toast('Campaign not found', true);
   const c = r.body;
   const ag = await API.deals.get(c.agreement_id);
   if (!ag.ok) return toast('Deal not found', true);
   Object.assign(B, {
-    agreement: ag.body, editing: c.id, step: 1,
+    agreement: ag.body, editing: c.id, step, from,
     format: c.format, deal_type: c.deal_type,
     goal: c.goal || '', note: c.note || '',
     t: emptyTargeting(c.targeting),
@@ -43,11 +45,11 @@ async function editCampaign(id) {
   S.view = 'build'; renderBuild(); runAvailability();
 }
 
-async function buildCampaign(agreementId) {
+async function buildCampaign(agreementId, from = null) {
   const r = await API.deals.get(agreementId);
   if (!r.ok) return toast('Deal not found', true);
   Object.assign(B, {
-    agreement: r.body, step: 1, format: null, deal_type: 'impressions',
+    agreement: r.body, step: 1, from, format: null, deal_type: 'impressions',
     goal: '', note: '',
     t: emptyTargeting(),
     propMode: 'all',
@@ -114,11 +116,14 @@ const canGo = () => {
 
 function viewBuild() { renderBuild(); }
 
+// back is the room it was opened from: the Campaigns room, or the deal
+function builderBack() { B.from === 'book' ? go('campaigns') : go('agreement', { id: B.agreement.id }); }
+
 function renderBuild() {
   const steps = ['What they bought', 'Where it runs', 'How it runs', 'Review'];
   $('main').innerHTML = `
     <div class="ehead">
-      <button class="eh-back" onclick="go('agreement',{id:'${B.agreement.id}'})">←</button>
+      <button class="eh-back" onclick="builderBack()">←</button>
       <div class="eh-title"><h1>${B.editing ? 'Edit campaign' : 'Add campaign'}</h1>
         <div class="eh-sub">${esc(B.agreement.name)}</div></div>
       ${B.editing ? `<span class="pill">${esc(statusWord())}</span>` : ''}</div>
@@ -453,8 +458,7 @@ async function saveCampaign() {
   }
   await refresh();
   B.left = true;   // finishing, not abandoning
-  go('agreement', { id: B.agreement.id });
-  openCampaign(B.editing);
+  openCampaign(B.editing, B.from);
   toast(r.body.changes.length ? `Saved — ${r.body.changes.length} change${r.body.changes.length > 1 ? 's' : ''}` : 'Nothing changed');
 }
 
@@ -469,8 +473,7 @@ async function saveDraft() {
   if (!r.ok) return toast(r.body?.hint || r.body?.error || 'Could not save the draft', true);
   await refresh();
   B.left = true;   // finishing, not abandoning
-  go('agreement', { id: B.agreement.id });
-  openCampaign((r.body.campaign || r.body).id);
+  openCampaign((r.body.campaign || r.body).id, B.from);
   toast('Draft saved');
 }
 
@@ -493,7 +496,6 @@ async function bookCampaign() {
   }
   await refresh();
   B.left = true;   // finishing, not abandoning
-  go('agreement', { id: B.agreement.id });
-  openCampaign(r.body.campaign.id);
+  openCampaign(r.body.campaign.id, B.from);
   toast('Campaign booked');
 }

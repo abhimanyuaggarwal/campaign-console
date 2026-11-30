@@ -8,9 +8,10 @@ test({
   id: 'DL-01', journey: J, tags: ['smoke'],
   title: 'The list shows every deal with its dates and its state',
   given: 'The demo world',
-  when: 'The console opens',
+  when: 'Deals is opened',
   then: 'Three deals are listed, and the columns carry the dates a seller sorts by',
-  async run({ ev, expect }) {
+  async run({ ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'rows').toBe(3);
     const cols = await ev(() => [...document.querySelectorAll('#list-deals th')].map(t => t.textContent.trim()));
     expect(cols.join(' '), 'a date column').toContain('Runs');
@@ -24,6 +25,7 @@ test({
   when: 'An agency name is typed into the search box',
   then: 'The list narrows to one and the box still has focus',
   async run({ page, ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(400);
     await page.type('#q-deals', 'groupm');
     await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'rows').toBe(1);
@@ -38,6 +40,7 @@ test({
   when: 'The running-now preset is chosen',
   then: 'Only the deals live today remain, the chip lights up, and Clear appears',
   async run({ ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(400);
     await ev(() => setDatePreset('deals', 'now'));
     await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'rows').toBe(2);

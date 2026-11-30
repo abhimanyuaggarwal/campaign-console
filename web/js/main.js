@@ -12,8 +12,9 @@ function go(view, params = {}) {
     return;
   }
   S.view = view; S.params = params;
-  // the room tab stays lit through its own pages: a deal and the builder are Deals, the uploader is Creatives
-  const room = { agreement: 'agreements', campaign: 'agreements', build: 'agreements', upload: 'creatives' }[view] || view;
+  // the room tab stays lit through its own pages: a deal is Deals; a campaign and the builder are
+  // Campaigns, wherever they were opened from; the uploader is Creatives
+  const room = { agreement: 'agreements', campaign: 'campaigns', build: 'campaigns', upload: 'creatives' }[view] || view;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === room));
   render();
 }
@@ -28,6 +29,7 @@ document.addEventListener('click', e => { if (!e.target.closest('#me')) $('me')?
 /* THE BAND'S COUNTS — each room says how much it holds. */
 function paintNav() {
   const set = (id, n) => { const el = $(id); if (el) el.textContent = n ? String(n) : ''; };
+  set('nav-campaigns', S.agreements.reduce((n, a) => n + (a.campaigns || 0), 0));
   set('nav-agreements', S.agreements.length);
   set('nav-creatives', S.creatives.filter(c => c.status !== 'archived').length);
   set('nav-reporting', S.reports.length);
@@ -65,9 +67,9 @@ function render() {
   const m = $('main');
   if (m) { m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }
   document.body.classList.toggle('has-actbar', S.view === 'build' || S.view === 'upload');
-  const views = { agreements: viewAgreements, agreement: viewAgreement, campaign: viewCampaign,
+  const views = { campaigns: viewCampaigns, agreements: viewAgreements, agreement: viewAgreement, campaign: viewCampaign,
     creatives: viewCreatives, build: viewBuild, upload: renderUpload, reporting: viewReporting };
-  (views[S.view] || viewAgreements)();
+  (views[S.view] || viewCampaigns)();
 }
 
 /* ================= finding things =================

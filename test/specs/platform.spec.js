@@ -110,10 +110,12 @@ test({
   when: 'The world is reset to the empty scenario and the page reloaded',
   then: 'The console reflects the new world immediately',
   async run({ api, page, ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'demo rows').toBe(3);
     await api.post('/v2/mock/reset', { scenario: 'empty' });
     await page.reload({ waitUntil: 'networkidle2' });
     await wait(1000);
+    await ev(() => go('agreements')); await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'empty rows').toBe(0);
   },
 });

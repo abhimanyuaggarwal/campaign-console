@@ -1,0 +1,98 @@
+/* ═════ book.js — the Campaigns room: every campaign on every deal, where it stands, and what needs ad-ops. ═════
+
+   Ad-ops is the only user of this console (30 Nov 2026), and their day starts with one question:
+   which campaigns need me? This file answers it for every campaign at once, from the same records
+   and the same counted delivery the campaign page reads — so the room and the page can never
+   disagree.
+
+   PHASE is where a campaign is in its life, from its status and its dates:
+     draft     saved, holds nothing            paused    stopped by a person
+     upcoming  booked, first day still ahead   live      booked and in its flight
+     ended     past its last day, or its goal reached
+
+   ATTENTION is at most one thing, the worst first. Every one is a fact about the records or
+   arithmetic on counted delivery — nothing estimated (CLAUDE.md principle 1):
+     no_creative        booked, and nothing attached can play — named before the first day
+     not_placed         booked, and no player on its properties carries its line
+     awaiting_approval  its creatives still wait for Slike or a reviewer
+     behind             counted delivery at or under 95% of goal × the share of the flight gone
+                        (the campaign page's own pace arithmetic, reporting.campaignDelivery)
+     runs_out           every creative that can play ends before the flight does
+     ended_short        ended under its goal — the impressions owed (an outcome, not a to-do)
+   Drafts and paused campaigns carry none: a draft holds nothing yet, a pause is somebody's choice. */
+
+import { db, today, agreement, advertiser, creative, surfacesOf } from './store.js';
+import { slotOf } from './formats.js';
+import { campaignDelivery, nDays } from './reporting.js';
+import { PROPERTIES } from './inventory.js';
+
+export const ATTENTION_ORDER = ['no_creative', 'not_placed', 'awaiting_approval', 'behind', 'runs_out', 'ended_short'];
+
+export function phaseOf(c, on = today()) {
+  if (c.status === 'draft') return 'draft';
+  if (c.status === 'paused') return 'paused';
+  if (c.status === 'complete' || c.flight.ends < on) return 'ended';
+  if (c.flight.starts > on) return 'upcoming';
+  return 'live';
+}
+
+// the last day any playable creative can air — null while one of them runs open-ended
+function lastPlayableDay(c) {
+  const ready = (c.creatives || []).map(a => creative(a.creative_id)).filter(x => x && x.status === 'ready');
+  if (!ready.length || ready.some(x => !x.ends_on)) return null;
+  return { day: ready.map(x => x.ends_on).sort().pop(), count: ready.length };
+}
+
+const propertyName = id => PROPERTIES.find(p => p.id === id)?.name || id;
+
+function attentionOf(c, phase, pace, flightPct) {
+  if (phase === 'draft' || phase === 'paused') return null;
+  if (phase === 'ended') {
+    return c.deal_type === 'impressions' && c.goal && c.delivered < c.goal
+      ? { kind: 'ended_short', owed: c.goal - c.delivered } : null;
+  }
+  if (c.status === 'no creative') return { kind: 'no_creative', starts: phase === 'upcoming' ? c.flight.starts : null };
+  if (c.status === 'not placed') {
+    const slot = slotOf(c.format);
+    const props = [...new Set(surfacesOf(c.targeting, slot).off.map(s => s.property))].map(propertyName);
+    return { kind: 'not_placed', properties: props, slot };
+  }
+  if (c.status === 'awaiting approval') return { kind: 'awaiting_approval' };
+  if (phase === 'live' && pace?.state === 'behind') {
+    return { kind: 'behind', delivered_pct: Math.round((c.delivered / c.goal) * 100), flight_pct: flightPct };
+  }
+  const last = lastPlayableDay(c);
+  if (last && last.day < c.flight.ends) {
+    return { kind: 'runs_out', creative_ends: last.day, flight_ends: c.flight.ends, creatives: last.count };
+  }
+  return null;
+}
+
+export function bookRow(c, on = today()) {
+  const ag = agreement(c.agreement_id);
+  const adv = advertiser(ag?.advertiser_id);
+  const phase = phaseOf(c, on);
+  const d = campaignDelivery(c.id);
+  const pace = d?.pace || null;
+  const total = nDays(c.flight.starts, c.flight.ends);
+  const gone = on < c.flight.starts ? 0 : Math.min(total, nDays(c.flight.starts, on < c.flight.ends ? on : c.flight.ends));
+  const flightPct = Math.round((gone / total) * 100);
+  const pausedAt = phase === 'paused'
+    ? [...(c.history || [])].reverse().find(h => h.changes?.includes('Paused'))?.at || null : null;
+  const row = {
+    id: c.id, name: c.name, agreement_id: c.agreement_id, deal: ag?.name || '',
+    advertiser_id: adv?.id || null, advertiser: adv?.name || '',
+    format: c.format, deal_type: c.deal_type, goal: c.goal || null,
+    delivered: d ? d.delivered : (c.delivered || 0),
+    expected: pace && pace.expected ? pace.expected : null,
+    pace: pace ? pace.state : null,
+    flight: { ...c.flight }, flight_pct: flightPct,
+    days_left: on > c.flight.ends ? 0 : Math.max(0, nDays(on, c.flight.ends) - 1),
+    starts_in: c.flight.starts > on ? nDays(on, c.flight.starts) - 1 : 0,
+    status: c.status, phase, paused_at: pausedAt,
+  };
+  row.attention = attentionOf({ ...c, delivered: row.delivered }, phase, pace, flightPct);
+  return row;
+}
+
+export const theBook = (on = today()) => db.campaigns.map(c => bookRow(c, on));

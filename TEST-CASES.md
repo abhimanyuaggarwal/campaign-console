@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-92 cases across 7 journeys. 46 run over HTTP alone (about half a second for the lot); 46 drive the console in headless Chrome.
+103 cases across 8 journeys. 52 run over HTTP alone (about half a second for the lot); 51 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, two live campaigns, the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, BK-10, BK-11, INV-01, INV-02, DEAL-01, DEAL-02, AV-09, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, BK-10, BK-11, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, INV-01, INV-02, DEAL-01, DEAL-02, AV-09, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order. | BK-07, AV-04, AV-06, CAP-01, DEL-02 |
@@ -47,6 +47,22 @@ inherits what the one before it booked.
 | **BK-09** | Leaving a half-built campaign asks in our own dialog | A campaign part-way through | The seller navigates away | Our own confirmation appears — never the browser one | `demo` | Console |
 | **BK-10** | The first showing is a dial the seller sets, and leads the schedule | A banner campaign at the "how often it shows" step | The rows are read | First shows at is the first row, starts at 30 seconds, and the derived line counts from it | `demo` | Console |
 | **BK-11** | Where it sits is the player’s layout — a fact with a preview, never a dial | An L-band campaign at the "how often it shows" step | The rows and the preview are read | A "Drawn as" row names L-band 50, no corner or size dial is offered, and the layout is previewed on a lit card | `demo` | Console |
+
+## Campaigns room
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **CP-01** | Every campaign on every deal is in one list, each saying where it stands | The demo world — three deals, eight campaigns | The book is read | All eight come back with their deal and advertiser named, and each sits in exactly one phase | `demo` | HTTP |
+| **CP-02** | “Behind” is arithmetic on counted delivery, the same arithmetic as the campaign page | A banner whose goal is far past what its only feed carries | The book is read and the campaign’s own delivery is read | It is flagged behind, with the delivered and due-by-today figures the campaign page counts | `demo` | HTTP |
+| **CP-03** | “Not placed” names the property whose players lack the line | A spot booked on Maharashtra Times, whose players carry no pre-roll line | The book is read | It is flagged not placed, naming Maharashtra Times and the pre-roll slot | `demo` | HTTP |
+| **CP-04** | A booked campaign with nothing to play is flagged before its first day | A banner booked to start in two days with no creative attached | The book is read | It is upcoming, flagged no creative, and the flag carries the day it starts | `demo` | HTTP |
+| **CP-05** | A creative that ends before its flight does is flagged, and moving its date clears the flag | The cricket L-band, whose only creative’s offer ends three days in | The book is read, then the creative’s last day is moved past the flight | First it is flagged with both dates; after the move it says nothing | `demo` | HTTP |
+| **CP-06** | An ended campaign counts what is owed; a draft says nothing | A banner that ended on a goal larger than its feed’s whole capacity, and a draft | The book is read | The ended one owes exactly goal minus delivered; the draft carries no flag | `demo` | HTTP |
+| **CP-07** | The console opens on Campaigns, on what needs attention, worst first | The demo world | The console opens | Campaigns is the lit room, Needs attention is the tab, its four campaigns are listed with the one that cannot air first | `demo` | Console |
+| **CP-08** | Tabs sort the book, and typing narrows every tab’s count without losing the caret | The demo world, on the Campaigns room | Live is chosen, then “arena” is typed | Live lists what is in flight; the counts follow the search and the box keeps focus | `demo` | Console |
+| **CP-09** | “Add creative” lands on that campaign’s creative step | The weekend banner, booked with nothing to play | Its Add creative is pressed in Needs attention | The campaign opens for editing at How it runs, where the creative is chosen | `demo` | Console |
+| **CP-10** | A row opens its campaign, and the way back is the room it came from | The demo world, on the Campaigns room | A campaign is opened from Live and its back arrow pressed | The campaign page shows it; back returns to Campaigns on the same tab | `demo` | Console |
+| **CP-11** | New campaign asks which deal first | The demo world, on the Campaigns room | New campaign is opened and the Tata Punch deal chosen | The builder opens on that deal | `demo` | Console |
 
 ## Contract — what the platform promises
 
@@ -111,7 +127,7 @@ inherits what the one before it booked.
 
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
-| **DL-01** | The list shows every deal with its dates and its state | The demo world | The console opens | Three deals are listed, and the columns carry the dates a seller sorts by | `demo` | Console |
+| **DL-01** | The list shows every deal with its dates and its state | The demo world | Deals is opened | Three deals are listed, and the columns carry the dates a seller sorts by | `demo` | Console |
 | **DL-02** | Typing narrows the list without losing the caret | The demo world | An agency name is typed into the search box | The list narrows to one and the box still has focus | `demo` | Console |
 | **DL-03** | The date filter answers "what is running now" | The demo world | The running-now preset is chosen | Only the deals live today remain, the chip lights up, and Clear appears | `demo` | Console |
 | **DL-04** | With nothing sold, the list says so instead of showing an empty grid | Nothing sold yet | The console opens | An empty state is shown rather than a table with no rows | `empty` | Console |
@@ -161,13 +177,15 @@ inherits what the one before it booked.
 
 ## The smoke set
 
-36 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+38 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — Targeting is properties first, then viewing — and nothing else
 - **BK-03** — The availability answer sits in view, not below the fold
 - **BK-05** — No availability answer means no Continue
 - **BK-06** — A clear zone books end to end
+- **CP-01** — Every campaign on every deal is in one list, each saying where it stands
+- **CP-07** — The console opens on Campaigns, on what needs attention, worst first
 - **INV-01** — Inventory is properties, viewing and time — never people
 - **DEAL-01** — A deal keeps the billing facts an insertion order carries
 - **AV-01** — An open zone answers clear, and says it has no history rather than guessing

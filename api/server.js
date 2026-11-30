@@ -19,6 +19,7 @@ import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
 import { describeCampaign, everyWords } from './describe.js';
 import { answerFor, vastFor } from './serve.js';
+import { theBook } from './book.js';
 import { runReport, reportCsv, seedDelivery, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues } from './reporting.js';
 
@@ -684,6 +685,11 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   if (!draft && ag.status === 'draft') ag.status = 'live';
   res.status(201).json({ campaign: c, availability: avail });
 });
+
+/* THE BOOK — every campaign on every deal, for the Campaigns room (30 Nov 2026): where each one stands
+   and the one thing, if any, that needs ad-ops. Derived per request from the records and the counted
+   delivery; book.js says how. */
+app.get('/v2/campaigns', (_req, res) => res.json({ campaigns: theBook(), today: today() }));
 
 app.get('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);

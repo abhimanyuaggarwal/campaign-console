@@ -68,12 +68,31 @@ refused `CREATIVE_NOT_CLEARED` with the reason, and one of another format `CREAT
 | Route | What |
 |---|---|
 | `POST /v2/agreements/:id/campaigns` | Book (or `draft: true`). One format, one deal type (`impressions` goal or `exclusivity`). Re-checks availability and creative clearance. Targeting is properties × kinds of viewing × time — a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` (1 Nov 2026: nothing is bought by name) |
+| `GET /v2/campaigns` | **The book** (30 Nov 2026) — every campaign on every deal, for the Campaigns room: `{ campaigns: [row], today }`. See below |
 | `GET /v2/campaigns/:id` | Record with creatives hydrated, `coverage`, `layout` (the player's display slot it is drawn in), and `surfaces` `{ on, off }` — the property × platform live surfaces whose Player Console setup carries this console's line, and the ones that do not |
 | `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check and the by-name refusal; appends to `history`; re-derives status |
 | `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing) |
 | `POST /v2/campaigns/:id/pause` · `/resume` | The only human-set status |
 | `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |
 | `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast) |
+
+**A book row** (`api/book.js`) carries `id, name, agreement_id, deal, advertiser_id, advertiser, format,
+deal_type, goal, delivered, expected, pace, flight, flight_pct, days_left, starts_in, status, phase,
+paused_at, attention`. `delivered` and `expected`/`pace` are the same counted figure and arithmetic as
+`GET /v2/campaigns/:id/delivery`. `phase` is where the campaign is in its life — `draft | paused |
+upcoming | live | ended` (ended = past its last day, or `complete`). `attention` is the one thing, worst
+first, that needs ad-ops, or `null`:
+
+| `kind` | When | Carries |
+|---|---|---|
+| `no_creative` | Booked, nothing attached can play | `starts` (its first day, while upcoming) |
+| `not_placed` | Booked, no player on its properties carries its line | `properties` (names), `slot` |
+| `awaiting_approval` | Its creatives still wait for Slike or a reviewer | — |
+| `behind` | Live, counted delivery ≤ 95% of goal × the share of the flight gone | `delivered_pct`, `flight_pct` |
+| `runs_out` | Every playable creative ends before the flight does | `creative_ends`, `flight_ends`, `creatives` |
+| `ended_short` | Ended under its goal — an outcome, not a to-do | `owed` (goal − delivered) |
+
+Drafts and paused campaigns carry none.
 
 Statuses (documented fully in `README.md`): campaign `draft | live | awaiting approval | no creative |
 not placed | paused | complete`, creative `processing | in review | ready | rejected | refused | ended |
@@ -149,7 +168,11 @@ platforms, Gadgets Now and Speaking Tree on the web only, MensXP not at all; the
 (`slot: 'preroll'`) on TOI, ET, NBT, Cricbuzz and Times Now on every platform — Maharashtra Times not
 yet. The demo world also holds a live pre-roll spot campaign (`cmp_1024`, the Arena 20 s spot), a new
 L-band in review (`cr_1025`), a rejected banner with its reason (`cr_1026`), and a live L-band whose
-version 2 waits beside it (`cr_1013`).
+version 2 waits beside it (`cr_1013`, whose offer now ends three days in). Since 30 Nov 2026 it also holds
+one campaign for each thing the Campaigns room flags, on feeds nothing else books (NBT Live, Times Now
+Live, Maharashtra Times, ET's events): a banner whose goal NBT Live can never carry (behind), a spot on
+Maharashtra Times (not placed), a banner starting in two days with nothing attached (no creative), a
+banner that ended short on Times Now Live, and a draft — eight campaigns in all.
 
 Slike's pipeline is stood in by `mock/slike.js`: a spot's bytes come back "encoded" after
 `MOCK_ENCODE_MS` (default 2.5 s) as the master at Ad Manager's 16:9 ladder sizes, marked `stand_in`.

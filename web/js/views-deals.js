@@ -107,7 +107,7 @@ async function removeCampaign(id) {
   const r = await API.campaigns.remove(id);
   if (!r.ok) return toast('Could not remove it', true);
   await refresh();
-  go('agreement', { id: CAMP?.agreement_id });   // back to the deal it sat under
+  campaignBack();   // back to where it was opened from
   toast('Campaign removed');
 }
 
@@ -130,7 +130,9 @@ function historyHtml(list) {
 let CAMP = null;        // the campaign on screen
 let campPrev = null;    // which creative the stage is showing
 
-function openCampaign(id) { go('campaign', { id }); }
+function openCampaign(id, from = null) { go('campaign', { id, from }); }
+// the way back is the room it was opened from — the Campaigns room, or the deal it sits under
+function campaignBack() { S.params.from === 'book' ? go('campaigns') : go('agreement', { id: CAMP?.agreement_id }); }
 
 async function viewCampaign() {
   const r = await API.campaigns.get(S.params.id);
@@ -141,7 +143,7 @@ async function viewCampaign() {
   if (!creatives.some(x => x.f.id === campPrev)) campPrev = creatives[0]?.f.id || null;
 
   // the acts, quiet to loud: the one that changes its state is the accent
-  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}')">Edit</button>`];
+  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}', 1, ${S.params.from ? `'${S.params.from}'` : 'null'})">Edit</button>`];
   if (['live', 'no creative', 'not placed'].includes(c.status))
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
@@ -150,7 +152,7 @@ async function viewCampaign() {
 
   $('main').innerHTML = `
     <div class="ehead">
-      <button class="eh-back" onclick="go('agreement',{id:'${c.agreement_id}'})">←</button>
+      <button class="eh-back" onclick="campaignBack()">←</button>
       <div class="eh-title">
         <h1>${esc(c.name)}</h1>
         <div class="eh-sub">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)} · ${esc(formatName(c.format))}</div>

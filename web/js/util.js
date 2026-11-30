@@ -3,7 +3,7 @@
 /* Shell, router and the two list screens. The journeys live in journeys.js. */
 
 const S = {
-  view: 'agreements', params: {},
+  view: 'campaigns', params: {},
   inv: null, formats: [], placements: [],
   agreements: [], creatives: [], advertisers: [], reports: [],
 };
@@ -29,10 +29,10 @@ const num = n => (Number(n) || 0).toLocaleString('en-IN');
 
 const lk = n => {
   const v = Math.abs(Number(n) || 0);
+  // one dialect (30 Nov 2026): lakh and crore, and below a lakh the exact figure — never "46.4k"
   const s = v >= 1e7 ? (v / 1e7).toFixed(v < 1e8 ? 1 : 0).replace(/\.0$/, '') + 'Cr'
     : v >= 1e5 ? (v / 1e5).toFixed(v < 1e6 ? 1 : 0).replace(/\.0$/, '') + 'L'
-    : v >= 1000 ? (Math.round(v / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k'
-    : String(Math.round(v));
+    : Math.round(v).toLocaleString('en-IN');
   return s;
 };
 

@@ -175,7 +175,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closePickers
 const FL = {
   deals: { q: '', status: '', dates: null, cal: null },
   creatives: { q: '', format: '', use: '', status: '', lang: '', dates: null, cal: null },
-  campaigns: { q: '', status: '', dates: null, cal: null },
+  campaigns: { q: '', status: '', dates: null, cal: null },   // the campaign list on a deal's page
+  book: { q: '' },                                            // the Campaigns room
 };
 
 const hay = (...bits) => bits.filter(Boolean).join(' ').toLowerCase();
@@ -309,7 +310,7 @@ function pageOf(key, rows) {
 
 function gotoPage(key, d) { PAGE[key] = (PAGE[key] || 0) + d; REPAINT[key]?.(); }
 
-const NOUN = { deals: 'deal', creatives: 'creative', campaigns: 'campaign' };
+const NOUN = { deals: 'deal', creatives: 'creative', campaigns: 'campaign', book: 'campaign' };
 function paintCount(key, shown, total) {
   const el = $(`count-${key}`);
   if (el) el.textContent = shown === total

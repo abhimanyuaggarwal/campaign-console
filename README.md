@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  92 automated cases (npm run test:api for the fast lane)
+    npm test              →  103 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -42,6 +42,7 @@ and count as one impression.
     api/formats.js       the four creative types, the placements, and every check
     api/store.js         in-memory stores, seed data, the measured run-rate
     api/availability.js  zone overlap, the clash rule, the free-to-promise ledger
+    api/book.js          the Campaigns room: every campaign's phase and the one thing that needs ad-ops
     api/server.js        routes, and the file store behind /uploads
     web/css/01-base.css  the house — tokens, the band, every shared control (the Player Console's grammar)
     web/css/02-screens.css  the screens
@@ -181,6 +182,36 @@ sheet, the deal and any report cannot disagree.
 Every figure is counted or is arithmetic on counted figures. The one forecast — projected finish —
 says so on screen.
 
+## The Campaigns room (30 Nov 2026)
+
+Ad-ops is the only user of this console, and their day starts with one question: which campaigns need
+me? So the console opens on **Campaigns** — every campaign on every deal in one list — and the first tab
+answers that question, worst first. The other three cut the same book by where a campaign is in its
+life: **Live** (paused ones sit here and say so), **Upcoming** (drafts sit here and say so) and **Ended**.
+One search box narrows every tab, and the tabs' counts follow it.
+
+Four columns and nothing else: the campaign (advertiser · ad type under it), its flight (with how long
+it has, or when it starts), its delivery (lakh and crore, exact on hover; the bar fills toward the goal
+and its mark is where the goal × the share of the flight gone says it should be by today), and
+**attention** — blank when all is well. What needs attention is decided by the server (`api/book.js`,
+`GET /v2/campaigns`) and is always a fact or arithmetic on counted delivery, never an estimate:
+
+| Shown | Means |
+|---|---|
+| **No creative** | Booked, and nothing attached can play — named before its first day |
+| **Not placed** | Booked, and no player on its properties carries its line (names them) |
+| **Waiting for approval** | Its creatives still wait for Slike or a reviewer |
+| **Behind** | Counted delivery at or under 95% of what is due by today — the campaign page's own pace |
+| **Creative runs out** | Every creative that can play ends before the flight does |
+| **Ended short** | (Ended tab) the impressions owed |
+
+A button appears only where one press fixes the problem: **Add creative** opens that campaign's editor
+on the creative step. **New campaign** asks which deal first. A campaign opened from the room goes back
+to the room, and so does the builder; opened from a deal, they go back to the deal.
+
+Numbers speak one dialect across the console since the same day: lakh and crore, and below a lakh the
+exact figure (`46,406`, never `46.4k`).
+
 ## Rules the code keeps
 
 - A refusal names the number we found next to the number we needed.
@@ -243,7 +274,7 @@ against the Player Console is `docs/DESIGN-SYSTEM-AUDIT.md` (applied 31 Oct).
 ## Design
 
 Since 28 Sep 2026 the console wears the Player Console's design system (the "Player Console" system in
-Claude Design): one dark band carrying the three rooms and who is signed in, page heads that own the
+Claude Design): one dark band carrying the rooms (Campaigns · Deals · Creatives · Reports since 30 Nov 2026 — Campaigns first, and the room the console opens on) and who is signed in, page heads that own the
 room's primary act, a sticky editor header on detail pages, three inks on white, one accent for every act
 and selection, state as a dot and a word, the search pill and filter pills above the table card, and a
 three-frame dialog ladder (440 confirm · 620 sheet · 860 wide). The stylesheet is split the way the
@@ -338,14 +369,15 @@ handful of consts read at load time.
 | `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
 | `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |
 | `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review |
-| `js/views-deals.js` | Deals listing, deal page, campaign page (`go('campaign')`), deal peek (a sheet) |
+| `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
+| `js/views-deals.js` | Deals listing, deal page, campaign page (`go('campaign')`; back returns where it was opened from), deal peek (a sheet) |
 | `js/views-creatives.js` | Creatives listing (with the review queue) + the creative sheet (review, versions, details, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |
 
 Server side, one concern per file too: `server.js` (routes), `store.js` (shape + normalising),
 `inventory.js` / `formats.js` (what we sell), `availability.js` (the selling brain),
-`reporting.js` (facts + the report engine), `describe.js` (records into sentences), `serve.js` (the
+`reporting.js` (facts + the report engine), `book.js` (the Campaigns room's phase and attention), `describe.js` (records into sentences), `serve.js` (the
 overlay answer and the pre-roll VAST), `encode.js` (the hand-off to Slike and its callback) — and
 `mock/` holding every invented record, which is what gets deleted when a real backend arrives.
 `test/` is the suite; `TEST-CASES.md` is generated from it.
