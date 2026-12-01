@@ -141,7 +141,7 @@ test({
   title: 'A campaign is a page under its deal, with its acts in the sticky head',
   given: 'A booked campaign',
   when: 'It is opened from the deal\'s list',
-  then: 'The page carries its name, its state, Edit · Pause · Remove, what airs and how it is going — no drawer',
+  then: 'The page carries its name, its state, Edit · Pause (Remove campaign behind ⋯), what airs and how it is going — no drawer',
   async run({ ev, expect, wait }) {
     await ev(() => go('agreement', { id: 'ag_1006' }));
     await wait(700);
@@ -152,7 +152,7 @@ test({
     expect(await ev(() => !!document.querySelector('.ehead h1')), 'name in the head').toBe(true);
     const acts = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
     expect(acts.join(' | '), 'the acts').toContain('Edit');
-    expect(acts.join(' | '), 'the acts').toContain('Remove');
+    expect(await ev(() => !!document.querySelector('.ehead #cpMore')), 'Remove campaign behind ⋯').toBe(true);
     expect(await ev(() => !!document.getElementById('delivBox')), 'delivery on the page').toBe(true);
     expect(await ev(() => !!document.querySelector('.drawer, #cdrawer')), 'no drawer').toBe(false);
     await ev(() => document.querySelector('.ehead .eh-back').click());

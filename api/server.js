@@ -728,17 +728,40 @@ function diffExposure(a = {}, b = {}) {
   return out;
 }
 
+/* "19 Nov" — the history reads dates the way every screen does, never as ISO strings */
+const dayOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const rotationName = id => ROTATIONS.find(r => r.id === id)?.name || id;
+
+/* What moved among the creatives, by name (30 Nov 2026 — the campaign page swaps, adds and removes in
+   place, so "Creatives changed" told whoever reads the history nothing). A swap is one creative out
+   and another in at the same place; anything else is named as added and removed. */
+function creativesDiff(before = [], after = []) {
+  const name = id => creative(id)?.name || id;
+  const was = before.map(a => a.creative_id), now = after.map(a => a.creative_id);
+  if (was.length === now.length) {
+    const moved = was.map((id, i) => (id !== now[i] ? i : -1)).filter(i => i >= 0);
+    if (moved.length === 1 && !was.includes(now[moved[0]])) return [`Creative ${name(was[moved[0]])} → ${name(now[moved[0]])}`];
+  }
+  const added = now.filter(id => !was.includes(id)), removed = was.filter(id => !now.includes(id));
+  const out = [];
+  if (added.length) out.push(`Creative added: ${added.map(name).join(', ')}`);
+  if (removed.length) out.push(`Creative removed: ${removed.map(name).join(', ')}`);
+  if (out.length) return out;
+  if (was.join() !== now.join()) return ['Creatives reordered'];
+  return JSON.stringify(before) !== JSON.stringify(after) ? ['Where or when a creative runs changed'] : [];
+}
+
 function diffOf(before, after) {
   const out = [];
   if (before.name !== after.name) out.push(`Renamed to “${after.name}”`);
   if ((before.goal || 0) !== (after.goal || 0)) out.push(`Goal ${(before.goal || 0).toLocaleString('en-IN')} → ${(after.goal || 0).toLocaleString('en-IN')}`);
   if (before.flight.starts !== after.flight.starts || before.flight.ends !== after.flight.ends)
-    out.push(`Flight ${before.flight.starts}→${before.flight.ends} becomes ${after.flight.starts}→${after.flight.ends}`);
+    out.push(`Flight ${dayOf(before.flight.starts)} – ${dayOf(before.flight.ends)} → ${dayOf(after.flight.starts)} – ${dayOf(after.flight.ends)}`);
   if (JSON.stringify(before.targeting) !== JSON.stringify(after.targeting)) out.push('Targeting changed');
   const dials = diffExposure(before.exposure, after.exposure);
   if (dials.length) out.push(`How often it shows — ${dials.join(', ')}`);
-  if (JSON.stringify(before.creatives) !== JSON.stringify(after.creatives)) out.push('Creatives changed');
-  if (before.rotation !== after.rotation) out.push(`Rotation ${before.rotation} → ${after.rotation}`);
+  out.push(...creativesDiff(before.creatives, after.creatives));
+  if (before.rotation !== after.rotation) out.push(`Rotation ${rotationName(before.rotation)} → ${rotationName(after.rotation)}`);
   return out;
 }
 

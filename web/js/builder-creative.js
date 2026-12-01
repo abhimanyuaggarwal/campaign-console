@@ -88,13 +88,13 @@ function selectPreview(id) { B.previewOf = id; stepCreative(); }
 /* Explicit shares are respected; whatever is left over is split between the creatives that have
    none. So setting one to 20% moves the other two to 40% each rather than leaving the total at 86. */
 
-function shareMap() {
-  const set = B.creatives.filter(a => a.share > 0);
+function shareMap(list = B.creatives) {   // the campaign page passes its own list — one rule for both
+  const set = list.filter(a => a.share > 0);
   const claimed = set.reduce((t, a) => t + a.share, 0);
-  const unset = B.creatives.length - set.length;
+  const unset = list.length - set.length;
   const rest = Math.max(0, 100 - claimed);
   const out = {};
-  B.creatives.forEach(a => {
+  list.forEach(a => {
     out[a.creative_id] = a.share > 0 ? a.share : (unset ? Math.round(rest / unset) : 0);
   });
   return { map: out, claimed, over: claimed > 100 };
@@ -356,12 +356,17 @@ function stepCreative() {
   renderRail();   // the rail hosts the hero preview on this step
 }
 
-/* You pick a creative by looking at it/* You pick a creative by looking at it, not by reading a filename off a dropdown. */
+/* THE LIBRARY PICKER — one sheet wherever a creative is put on a campaign: the builder's creative
+   step, and the campaign page's Add creative and Swap (30 Nov 2026). You pick a creative by looking at
+   it, not by reading a filename off a dropdown. `ctx` says what fits and what to do with the choice:
+     { format, advertiser_id, advertiser, attached: [ids], exposure, single, title, cta(n), onPick(ids), onUpload } */
 
-function chooseCreative() {
-  const f = fmt();
-  PICK = { chosen: [] };
-  openSheet(`<div class="sh"><h2>Choose ${esc(f.name === 'L-band' ? 'an' : 'a')} ${esc(f.name.toLowerCase())}</h2>
+let PICK = { chosen: [], ctx: null };
+
+function pickCreatives(ctx) {
+  PICK = { chosen: [], ctx };
+  openSheet(`<div class="sh"><h2>${esc(ctx.title)}</h2>
+      ${ctx.onUpload ? '<button class="btn ghost small" onclick="closeSheet();PICK.ctx.onUpload()">Upload new</button>' : ''}
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb"><div class="pickgrid" id="pickGrid"></div>
       <div class="smallnote" id="pickNote"></div></div>
@@ -369,20 +374,37 @@ function chooseCreative() {
   paintPick();
 }
 
-let PICK = { chosen: [] };
+const anA = name => `${/^[aeiou]|^l-/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`;
 
-/* Show EVERY creative of this format, not only the ones that happen to qualify. A seller who cannot
+function chooseCreative() {
+  const f = fmt();
+  pickCreatives({
+    format: B.format, advertiser_id: B.agreement.advertiser_id, advertiser: B.agreement.advertiser,
+    attached: B.creatives.map(a => a.creative_id), exposure: B.exposure,
+    title: `Choose ${anA(f.name)}`, cta: n => (n ? `Add ${n}` : 'Add'),
+    onPick: ids => {
+      ids.forEach(id => { if (!B.creatives.some(a => a.creative_id === id)) B.creatives.push(blankAttach(id)); });
+      stepCreative(); runAvailability();
+    },
+    onUpload: addNewCreative,
+  });
+}
+
+// a creative on a campaign with no restrictions of its own: wherever and whenever the campaign runs
+const blankAttach = id => ({ creative_id: id, share: null, properties: [], platforms: [], starts: null, ends: null });
+
+/* Show EVERY creative of this format, not only the ones that happen to qualify. Someone who cannot
    see the file they uploaded yesterday assumes the screen is broken; showing it greyed, with the
    reason and the fix, is the difference between a dead end and a next step. */
 
 function paintPick() {
   const grid = $('pickGrid');
-  if (!grid) return;
+  if (!grid || !PICK.ctx) return;
+  const x = PICK.ctx;
   // archived creatives are out of every picker; everything else shows, the unusable ones with why
-  const all = S.creatives.filter(c => c.format === B.format && c.status !== 'archived');
-  const advId = B.agreement.advertiser_id;
-  const state = c => B.creatives.some(a => a.creative_id === c.id) ? 'on this campaign'
-    : c.advertiser_id !== advId ? 'other' : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
+  const all = S.creatives.filter(c => c.format === x.format && c.status !== 'archived');
+  const state = c => x.attached.includes(c.id) ? 'on this campaign'
+    : c.advertiser_id !== x.advertiser_id ? 'other' : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
 
   grid.innerHTML = all.length ? all.map(c => {
     const st = state(c);
@@ -396,67 +418,66 @@ function paintPick() {
         : `<span class="pwhy">${st === 'other'
             ? (c.used_by
                 ? `${esc(advName)}'s · on ${c.used_by} campaign${c.used_by > 1 ? 's' : ''}`
-                : `${esc(advName)}'s · <button class="link" onclick="event.stopPropagation();moveCreative('${c.id}')">Move to ${esc(B.agreement.advertiser)}</button>`)
+                : `${esc(advName)}'s · <button class="link" onclick="event.stopPropagation();moveCreative('${c.id}')">Move to ${esc(x.advertiser)}</button>`)
             : esc(st)}</span>`}
     </div>`;
-  }).join('') : `<div class="smallnote">No ${esc(fmt().name.toLowerCase())}s have been uploaded yet.</div>`;
+  }).join('') : `<div class="smallnote">No ${esc(formatName(x.format).toLowerCase())}s uploaded yet.</div>`;
 
   all.forEach(c => renderStage($(`pp-${c.id}`), c.format, c.url, c.file,
-    { bare: true, still: true, exposure: B.exposure }));
+    { bare: true, still: true, exposure: x.exposure }));
   const ok = all.filter(c => state(c) === 'ok').length;
-  $('pickNote').innerHTML = `${ok} of ${all.length} can run on this deal · a creative only runs on
-    ${esc(B.agreement.advertiser)}'s deals.`;
+  $('pickNote').textContent = `${ok} of ${all.length} can run on ${x.advertiser}'s deals`;
   const n = PICK.chosen.length;
   $('pickFoot').innerHTML = `<button class="btn ghost" onclick="closeSheet()">Cancel</button>
-    <button class="btn" onclick="addChosen()" ${n ? '' : 'disabled'}>
-      ${n ? `Add ${n}` : 'Add'}</button>`;
+    <button class="btn" onclick="pickDone()" ${n ? '' : 'disabled'}>${esc(x.cta(n))}</button>`;
 }
 
 /* The commonest intake mistake is the wrong advertiser at upload. Fix it here rather than sending
    someone back to the creative to do it. */
 
 async function moveCreative(id) {
-  const r = await API.creatives.update(id, { advertiser_id: B.agreement.advertiser_id });
+  const x = PICK.ctx;
+  const r = await API.creatives.update(id, { advertiser_id: x.advertiser_id });
   if (!r.ok) return toast(r.body?.hint || 'Could not move it', true);
   await refresh();
   paintPick();
-  toast(`Moved to ${B.agreement.advertiser}`);
+  toast(`Moved to ${x.advertiser}`);
 }
 
+// one at a time when swapping; any number when adding
 function togglePick(id) {
-  PICK.chosen = PICK.chosen.includes(id) ? PICK.chosen.filter(x => x !== id) : [...PICK.chosen, id];
+  const on = PICK.chosen.includes(id);
+  PICK.chosen = PICK.ctx?.single ? (on ? [] : [id]) : on ? PICK.chosen.filter(x => x !== id) : [...PICK.chosen, id];
   paintPick();
 }
 
-function addChosen() {
-  const ids = PICK.chosen;
+function pickDone() {
+  const { chosen, ctx } = PICK;
   closeSheet();
-  ids.forEach(id => {
-    if (!B.creatives.some(a => a.creative_id === id)) {
-      B.creatives.push({ creative_id: id, share: null, properties: [], platforms: [], starts: null, ends: null });
-    }
-  });
-  stepCreative(); runAvailability();
+  if (chosen.length) ctx.onPick(chosen);
 }
 
-/* A file you need mid-campaign should cost one dialog, not a detour. */
-
-/* Upload straight into the campaign: the ad type and the advertiser are the campaign's, so the sheet
-   asks for the files and nothing else. Several at once; each passing one is attached, and one still
-   waiting for approval is attached too — the campaign airs it the moment ad-ops says yes. */
-function addNewCreative() {
-  const f = fmt();
+/* A file you need mid-campaign should cost one dialog, not a detour. Upload straight into the
+   campaign: the ad type and the advertiser are the campaign's, so the sheet asks for the files and
+   nothing else. Several at once; each passing one is handed back — one still waiting for approval
+   too, and the campaign airs it the moment ad-ops says yes. Shared by the builder and the campaign page. */
+function uploadCreatives({ format, advertiser_id, advertiser, onSaved }) {
+  const name = formatName(format);
   const u = makeUploader({
-    id: 'inline', mode: 'inline', format: B.format,
-    advertiser_id: B.agreement.advertiser_id || '',
-    onSaved: list => { closeSheet(); list.forEach(c => addAttach(c.id)); },
+    id: 'inline', mode: 'inline', format, advertiser_id: advertiser_id || '',
+    onSaved: list => { closeSheet(); onSaved(list); },
     onCancel: () => closeSheet(),
   });
-  openSheet(`<div class="sh"><h2>Upload ${esc(f.name.toLowerCase())}s for ${esc(B.agreement.advertiser)}</h2>
+  openSheet(`<div class="sh"><h2>Upload ${esc(name.toLowerCase())}s for ${esc(advertiser)}</h2>
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb"><div id="up-inline"></div></div>
     <div class="sf upfoot" id="upfoot-inline"></div>`, true);
   upPaint(u);
+}
+
+function addNewCreative() {
+  uploadCreatives({ format: B.format, advertiser_id: B.agreement.advertiser_id, advertiser: B.agreement.advertiser,
+    onSaved: list => list.forEach(c => addAttach(c.id)) });
 }
 
 function moveAttach(id, dir) {
@@ -468,9 +489,7 @@ function moveAttach(id, dir) {
 }
 
 function addAttach(id) {
-  if (!B.creatives.some(a => a.creative_id === id)) {
-    B.creatives.push({ creative_id: id, share: null, properties: [], platforms: [], starts: null, ends: null });
-  }
+  if (!B.creatives.some(a => a.creative_id === id)) B.creatives.push(blankAttach(id));
   B.previewOf = id;      // show what was just added
   closePickers(); stepCreative();
 }

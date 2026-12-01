@@ -148,21 +148,22 @@ function surfacesWords(s) {
 function termsRows(c) {
   const t = c.targeting || {};
   const all = (kind, ids, every) => ids?.length ? ids.map(i => invName(kind, i)).join(', ') : every;
-  const rows = [[c.format === 'spot' ? 'When it plays' : 'How often it shows', scheduleLine(c)]];
-  rows.push(['What is playing', (t.streams || []).map(x => invName('streams', x)).join(', ') || '—']);
+  const rows = [[c.format === 'spot' ? 'Plays' : 'Frequency', scheduleLine(c)]];
+  rows.push(['Streams', (t.streams || []).map(x => invName('streams', x)).join(', ') || '—']);
   rows.push(['Properties', all('properties', t.properties, 'All properties')]);
   // only the campaign record carries its surfaces; the row is marked raw because it carries a warning
   if (c.surfaces) rows.push(['Placed on', surfacesWords(c.surfaces), true]);
-  // where it sits is the player's layout — a fact, never a dial (1 Nov 2026)
+  // where it sits is the player's layout — a fact, never a dial (1 Nov 2026). Only a strip's edge says
+  // something the ad type does not (an L-band's L is the L-band), so only a strip names it (30 Nov 2026)
   const lay = c.layout || (S.formats || []).find(f => f.id === c.format)?.layout;
-  if (lay) rows.push(['Drawn as', lay.name]);
-  rows.push(['Countries', t.countries?.length ? t.countries.join(', ') : 'Everywhere we deliver']);
+  if (lay?.geometry?.edge) rows.push(['Position', lay.name]);
+  rows.push(['Geo', t.countries?.length ? t.countries.join(', ') : 'All']);
   const by = Object.entries(t.daypart_by || {});
   if (by.length) {
-    rows.push(['When in the day', by.map(([st, dp]) =>
+    rows.push(['Daypart', by.map(([st, dp]) =>
       `${invName('dayparts', dp)} on ${invName('streams', st)}`).join(' · ')
       + (t.daypart !== 'all' ? ` · ${invName('dayparts', t.daypart)} elsewhere` : '')]);
-  } else if (t.daypart && t.daypart !== 'all') rows.push(['When in the day', invName('dayparts', t.daypart)]);
+  } else if (t.daypart && t.daypart !== 'all') rows.push(['Daypart', invName('dayparts', t.daypart)]);
   return rows;
 }
 

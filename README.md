@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  103 automated cases (npm run test:api for the fast lane)
+    npm test              →  110 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -205,12 +205,36 @@ and its mark is where the goal × the share of the flight gone says it should be
 | **Creative runs out** | Every creative that can play ends before the flight does |
 | **Ended short** | (Ended tab) the impressions owed |
 
-A button appears only where one press fixes the problem: **Add creative** opens that campaign's editor
-on the creative step. **New campaign** asks which deal first. A campaign opened from the room goes back
+A button appears only where one press fixes the problem: **Add creative** opens that campaign's page
+with the library sheet over it. **New campaign** asks which deal first. A campaign opened from the room goes back
 to the room, and so does the builder; opened from a deal, they go back to the deal.
 
 Numbers speak one dialect across the console since the same day: lakh and crore, and below a lakh the
 exact figure (`46,406`, never `46.4k`).
+
+## The campaign page (30 Nov 2026)
+
+Changing what airs is routine ad-ops work (festive refreshes, a new cut), so it happens on the campaign
+page, in place — no editor. The page is the head (Edit · Pause/Resume · Activate for a draft · **⋯** holding
+Remove campaign, never one slip from Pause), then two columns:
+
+- **Creatives** — every creative listed, even one: name, its state when it is not simply ready, the
+  facts that bound it (share, only-properties/screens/dates, a version waiting, the offer's last day —
+  in the warning colour when it ends before the flight). Each row has **Open** (the creative's sheet:
+  versions, Replace file, details) · **Swap** (another takes its place; share, properties, screens and
+  dates belong to the place, so they stay) · **Remove** (asks first only when it was the last ready
+  creative on a booked campaign — the one removal that takes it off air). **Add creative** opens the
+  library sheet, which also offers **Upload new**; with two or more the rotation is a select on the card
+  (Even · Weighted · Sequential). The stage under the list plays the chosen one in the player.
+- **Terms** — Deal (a link), Goal, Frequency, Streams, Properties, Placed on, Position (strips only —
+  an L-band's L is the L-band), Geo, Daypart.
+- **Delivery** — lakh with the exact figure on hover, the Campaigns room's bar with its due-by-today
+  mark, the daily trend, Build a report. **History** names what moved: `Creative A → B`,
+  `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted`, flights as days.
+
+Every change saves at once through `PATCH /v2/campaigns/:id` — the editor's own rules (this ad type, this
+advertiser, something that can still air; status re-derived). The library sheet and the upload sheet are
+one component shared with the builder's creative step (`pickCreatives`, `uploadCreatives`).
 
 ## Rules the code keeps
 
@@ -368,9 +392,10 @@ handful of consts read at load time.
 | `js/dealform.js` | The New-deal sheet (insertion-order fields) |
 | `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
 | `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |
-| `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review |
+| `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review; the library and upload sheets the campaign page shares |
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
-| `js/views-deals.js` | Deals listing, deal page, campaign page (`go('campaign')`; back returns where it was opened from), deal peek (a sheet) |
+| `js/views-deals.js` | Deals listing, deal page, deal peek (a sheet) |
+| `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; Remove campaign behind ⋯ (30 Nov 2026) |
 | `js/views-creatives.js` | Creatives listing (with the review queue) + the creative sheet (review, versions, details, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |

@@ -85,11 +85,11 @@ export function namedFeedsIn(t = {}) {
 /* Named for what a viewer gets, not for what the code does. "Rotate evenly" and "In turn" sound
    like the same thing until someone explains the difference; a hat and a queue do not. */
 export const ROTATIONS = [
-  { id: 'even', name: 'Any one, at random',
+  { id: 'even', name: 'Even',
     what: 'Picked fresh each time, so one can come up twice before another appears at all' },
-  { id: 'share', name: 'By a set split',
+  { id: 'share', name: 'Weighted',
     what: 'Still at random, but you set the odds — 60 / 25 / 15' },
-  { id: 'order', name: 'One after another',
+  { id: 'order', name: 'Sequential',
     what: 'Each in its turn, then round again — nobody is skipped', needs_session: true },
 ];
 

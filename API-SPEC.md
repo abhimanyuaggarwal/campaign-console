@@ -70,7 +70,7 @@ refused `CREATIVE_NOT_CLEARED` with the reason, and one of another format `CREAT
 | `POST /v2/agreements/:id/campaigns` | Book (or `draft: true`). One format, one deal type (`impressions` goal or `exclusivity`). Re-checks availability and creative clearance. Targeting is properties × kinds of viewing × time — a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` (1 Nov 2026: nothing is bought by name) |
 | `GET /v2/campaigns` | **The book** (30 Nov 2026) — every campaign on every deal, for the Campaigns room: `{ campaigns: [row], today }`. See below |
 | `GET /v2/campaigns/:id` | Record with creatives hydrated, `coverage`, `layout` (the player's display slot it is drawn in), and `surfaces` `{ on, off }` — the property × platform live surfaces whose Player Console setup carries this console's line, and the ones that do not |
-| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check and the by-name refusal; appends to `history`; re-derives status |
+| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check and the by-name refusal; appends to `history`; re-derives status. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
 | `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing) |
 | `POST /v2/campaigns/:id/pause` · `/resume` | The only human-set status |
 | `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |

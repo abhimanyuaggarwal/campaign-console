@@ -136,7 +136,7 @@ const ATT_WORDS = {
     `${a.creatives === 1 ? 'Its only creative ends' : 'Its creatives end'} ${fmtDate(a.creative_ends)}; the flight runs to ${fmtDate(a.flight_ends)}`, ''],
   ended_short: a => ['Ended short', `${num(a.owed)} impressions owed`, ''],
 };
-// a button only where one press fixes it — the editor opens on the creative step
+// a button only where one press fixes it — the campaign opens with the library over it, not the editor
 const ATT_FIX = { no_creative: 'Add creative', runs_out: 'Add creative' };
 
 function attentionCell(c) {
@@ -146,6 +146,6 @@ function attentionCell(c) {
   const fix = ATT_FIX[a.kind];
   return `<div class="attn">
     <div class="w"><div class="attk"><span class="adot ${tone}"></span>${esc(word)}</div><div class="smallnote">${esc(why)}</div></div>
-    ${fix ? `<button class="btn ghost small attact" onclick="event.stopPropagation();editCampaign('${c.id}',3,'book')">${fix}</button>` : ''}
+    ${fix ? `<button class="btn ghost small attact" onclick="event.stopPropagation();openCampaign('${c.id}','book','add')">${fix}</button>` : ''}
   </div>`;
 }

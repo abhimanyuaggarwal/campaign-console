@@ -1046,27 +1046,63 @@
 .uprowline .field.grow { flex:1; }
 .uprowline .btn { margin-bottom:1px; }
 
-/* ---------- the campaign drawer: the creative first, then the numbers ---------- */
-/* ---------- THE CAMPAIGN PAGE — what airs on the left, how it is going on the right ----------
+/* ---------- THE CAMPAIGN PAGE (js/views-campaign.js) — what airs and its terms on the left, how it is
+   going on the right ----------
    A drawer until 31 Oct 2026; the Player Console has no drawer anywhere — a thing with acts and a
-   history is a page under the sticky head. */
+   history is a page under the sticky head. Since 30 Nov 2026 the creatives are a list managed in place
+   (Open · Swap · Remove on each, Add creative on the card), the stage plays the chosen one under the
+   list, and Remove campaign is behind ⋯. */
 .cpage { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,4fr); gap:16px; align-items:start; }
 .cpage .card { padding:16px 18px 18px; display:flex; flex-direction:column; gap:12px; margin:0; }
-.cside { display:flex; flex-direction:column; gap:16px; }
+.cp-main, .cside { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.dstage { margin-top:2px; }
 .dstage .stage { border-radius:7px; box-shadow:0 4px 18px rgba(16,24,40,.18); }
-.dnone { padding:36px 0 22px; text-align:center; color:var(--muted); font-size:var(--t-sm); }
-.dthumbs { display:flex; gap:6px; }
-.dth { width:26px; height:6px; border-radius:3px; border:0; cursor:pointer;
-  background:var(--line); transition:background .15s ease; }
-.dth.on { background:var(--accent); }
+
+/* the creatives card: a head (count · rotation · Add creative), then one row per creative */
+.cp-head { display:flex; align-items:center; gap:10px; min-height:30px; }
+.cp-head .eyebrow { margin-right:auto; }
+.cp-rot .pickbtn { min-width:0; height:30px; padding:0 10px; font-size:12.5px; }
+.cp-rot .pickpanel { width:200px; }
+.cp-rows { display:flex; flex-direction:column; margin:0 -18px; border-top:1px solid var(--line-soft); }
+.cp-row { display:flex; align-items:center; gap:14px; padding:10px 18px; border-bottom:1px solid var(--line-soft); }
+.cp-rows.many .cp-row { cursor:pointer; }
+.cp-rows.many .cp-row:hover { background:var(--panel-2); }
+.cp-rows.many .cp-row.on { background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent); }
+.cp-num { width:18px; flex:0 0 18px; text-align:center; font-size:12px; font-weight:700; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
+.cp-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.cp-line { display:flex; align-items:center; gap:10px; min-width:0; }
+.cp-name { font-weight:600; color:var(--ink); font-size:var(--t-sm); }
+.cp-warn { font-size:12px; font-weight:600; color:var(--warn); }
+.cp-act { display:flex; gap:16px; flex:0 0 auto; }
+.cp-act .link { color:var(--ink-soft); font-size:12.5px; }
+.cp-act .link:hover { color:var(--accent); text-decoration:none; }
+.cp-act .link.danger { color:var(--ink-soft); }   /* three quiet acts; the dialog guards the one that takes it off air */
+.cp-act .link.danger:hover { color:var(--bad); }
+.cp-none { padding:30px 0 14px; display:flex; flex-direction:column; align-items:center; gap:14px; font-size:var(--t-sm); }
+.cp-none b { font-weight:600; color:var(--ink); }
+
+/* ⋯ — the house picker worn as a square ghost button; the act inside it that ends things is red */
+.cp-more .pickbtn { min-width:0; width:38px; height:38px; padding:0; border-radius:9px; justify-content:center; font-size:16px; letter-spacing:.04em; }
+.cp-more .pickbtn .ch { display:none; }
+.cp-more .pickpanel { width:200px; }
+.opt.danger .nm { color:var(--bad); }
+
+/* delivery: lakh, exact on hover, the room's own bar and mark at full width */
 #delivBox { display:flex; flex-direction:column; gap:8px; }
+.cp-dline { display:flex; align-items:baseline; gap:10px; }
+#delivBox .big { font-size:22px; font-weight:700; letter-spacing:-.01em; color:var(--ink); font-variant-numeric:tabular-nums; }
+.pbar.wide { width:100%; height:6px; margin:2px 0 4px; }
+.cp-report { align-self:flex-start; font-size:var(--t-xs); }
+
 /* the terms: micro-label and value, in two aligned columns */
 .downs { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:7px 18px; align-items:baseline; margin-top:4px; }
 .downs .dk { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
 .downs .dv { font-size:var(--t-sm); font-weight:550; color:var(--ink2); line-height:1.45; }
+.downs .dv .link { font-size:inherit; }
 /* a sheet's title may carry its one-line sub (the deal peek) */
 .sh h2 .sub { font-size:12px; font-weight:400; color:var(--ink-faint); margin-top:3px; }
 @media (max-width:900px) { .cpage { grid-template-columns:1fr; } }
+@media (max-width:560px) { .cp-row { flex-wrap:wrap; } .cp-act { width:100%; padding-left:70px; } }
 
 
 /* ---------- the tuning ribbon: settings you play, on the player ---------- */

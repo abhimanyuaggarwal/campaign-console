@@ -153,17 +153,18 @@ test({
 
 test({
   id: 'CP-09', journey: J,
-  title: '“Add creative” lands on that campaign’s creative step',
+  title: '“Add creative” opens that campaign with the library — not the editor',
   given: 'The weekend banner, booked with nothing to play',
   when: 'Its Add creative is pressed in Needs attention',
-  then: 'The campaign opens for editing at How it runs, where the creative is chosen',
+  then: 'The campaign page opens with the library sheet over it, offering this advertiser’s banners',
   async run({ ev, expect, wait }) {
     await wait(500);
     await ev(() => document.querySelector('#list-book tbody tr .attact')?.click());
-    await wait(1500);
-    expect(await ev(() => S.view), 'builder').toBe('build');
-    expect(await ev(() => B.step), 'creative step').toBe(3);
-    expect(await ev(() => !!B.editing), 'editing that campaign').toBeTruthy();
+    await wait(1400);
+    expect(await ev(() => S.view), 'the campaign page').toBe('campaign');
+    expect(await ev(() => S.params.id), 'that campaign').toBe('cmp_1029');
+    expect(await ev(() => !$('modal').hidden && !!document.querySelector('#pickGrid .pcard')), 'the library is open').toBeTruthy();
+    expect(await ev(() => !!document.querySelector('#pickGrid .pcard:not(.off)')), 'something it can take').toBeTruthy();
   },
 });
 
@@ -201,5 +202,149 @@ test({
     await wait(1200);
     expect(await ev(() => S.view), 'builder').toBe('build');
     expect(await ev(() => B.agreement?.id), 'on that deal').toBe('ag_1008');
+  },
+});
+
+/* ═════ The campaign page (30 Nov 2026): what airs is managed where it is shown. ═════
+   Adding, swapping and removing a creative is routine ad-ops work (festive refreshes, a new cut), so
+   it happens on the campaign page in place — one sheet, one save, no editor. The server's rules are
+   the editor's own (only this ad type, this advertiser, something that can still air), and the
+   history names what moved. Remove campaign is behind ⋯, never one slip away from Pause. */
+
+const JP = 'Campaign page';
+const rowsOf = ev => ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-name')].map(x => x.textContent.trim()));
+
+test({
+  id: 'CP-12', journey: JP, surface: 'api',
+  title: 'Swapping a creative names both in the history, and a creative that runs to the end clears the flag',
+  given: 'The cricket L-band, whose only creative ends three days in, and Freshfizz’s other L-band, open-ended',
+  when: 'The campaign’s creative is swapped for the other one',
+  then: 'It stays live, the history says which went out and which came in, and the room stops flagging it',
+  async run({ api, expect }) {
+    const r = await api.patch('/v2/campaigns/cmp_1005', { creatives: [{ creative_id: 'cr_1014' }] });
+    expect(r.status, 'saved').toBe(200);
+    expect(r.body.campaign.status, 'still live').toBe('live');
+    expect(r.body.changes, 'history names both').toContain('Creative freshfizz_lband → Freshfizz L-band');
+    const row = (await api.get('/v2/campaigns')).body.campaigns.find(c => c.id === 'cmp_1005');
+    expect(row.attention, 'nothing left to flag').toBe(null);
+  },
+});
+
+test({
+  id: 'CP-13', journey: JP, surface: 'api',
+  title: 'Removing the only creative of a live campaign takes it off air, and both the history and the room say so',
+  given: 'A live banner with one creative',
+  when: 'That creative is removed',
+  then: 'The campaign reads no creative, the history names the creative removed, and the room flags it',
+  async run({ api, expect }) {
+    const r = await api.patch('/v2/campaigns/cmp_1007', { creatives: [] });
+    expect(r.body.campaign.status, 'off air').toBe('no creative');
+    expect(r.body.changes, 'named').toContain('Creative removed: arena_banner');
+    const row = (await api.get('/v2/campaigns')).body.campaigns.find(c => c.id === 'cmp_1007');
+    expect(row.attention?.kind, 'flagged').toBe('no_creative');
+  },
+});
+
+test({
+  id: 'CP-14', journey: JP, tags: ['smoke'],
+  title: 'A campaign page lists what airs, each with Open · Swap · Remove, and keeps Remove campaign behind ⋯',
+  given: 'A live banner with one creative',
+  when: 'Its page is opened',
+  then: 'The creative is listed by name with its three acts; the head carries Edit and Pause, and Remove campaign sits in the ⋯ menu',
+  async run({ ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1007', 'book'));
+    await wait(1000);
+    expect(await rowsOf(ev), 'listed even when it is the only one').toEqual(['arena_banner']);
+    const acts = await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].map(b => b.textContent.trim()));
+    expect(acts, 'row acts').toEqual(['Open', 'Swap', 'Remove']);
+    const head = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
+    expect(head.includes('Edit') && head.includes('Pause'), 'Edit and Pause in the head').toBeTruthy();
+    expect(head.includes('Remove'), 'no Remove beside Pause').toBeFalsy();
+    await ev(() => togglePicker('cpMore'));
+    await wait(200);
+    expect(await ev(() => [...document.querySelectorAll('#cpMore .opt')].map(o => o.textContent.trim())), 'the ⋯ menu').toContain('Remove campaign');
+  },
+});
+
+test({
+  id: 'CP-15', journey: JP,
+  title: '“Add creative” in the room opens the campaign with the library, and one pick puts it on air',
+  given: 'The weekend banner, booked with nothing attached, flagged first in Needs attention',
+  when: 'Its Add creative is pressed and Maruti’s spare banner is picked',
+  then: 'The campaign page shows it attached and live, and back in the room the flag is gone',
+  async run({ ev, expect, wait }) {
+    await wait(500);
+    await ev(() => document.querySelector('#list-book tbody tr .attact').click());
+    await wait(1400);
+    expect(await ev(() => S.view), 'the campaign page').toBe('campaign');
+    expect(await ev(() => !!document.querySelector('#pickGrid')), 'the library is open').toBeTruthy();
+    await ev(() => togglePick('cr_1018'));
+    await ev(() => document.querySelector('#pickFoot .btn:not(.ghost)').click());
+    await wait(1400);
+    expect(await rowsOf(ev), 'attached').toEqual(['Arena banner (animated)']);
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'status').toBe('Live');
+    await ev(() => document.querySelector('.ehead .eh-back').click());
+    await wait(1000);
+    const flagged = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent));
+    expect(flagged.some(n => /weekend/.test(n)), 'no longer needs attention').toBeFalsy();
+  },
+});
+
+test({
+  id: 'CP-16', journey: JP,
+  title: 'Swap puts another creative in the same place without opening the editor',
+  given: 'The cricket L-band, whose only creative ends before its flight',
+  when: 'Swap is pressed on that creative and Freshfizz’s other L-band chosen',
+  then: 'The page stays put, lists the new creative in its place, and the history names the swap',
+  async run({ ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1005'));
+    await wait(1000);
+    expect(await ev(() => document.querySelector('#campCreatives .cp-row .cp-warn')?.textContent || ''), 'the early end is named on the row').toContain('3 Dec');
+    await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].find(b => b.textContent.trim() === 'Swap').click());
+    await wait(500);
+    expect(await ev(() => document.querySelector('#sheet h2')?.textContent || ''), 'sheet').toContain('Swap');
+    await ev(() => togglePick('cr_1014'));
+    await ev(() => document.querySelector('#pickFoot .btn:not(.ghost)').click());
+    await wait(1400);
+    expect(await ev(() => S.view), 'still the campaign page').toBe('campaign');
+    expect(await rowsOf(ev), 'in its place').toEqual(['Freshfizz L-band']);
+    expect(await ev(() => document.querySelector('.tl')?.textContent || ''), 'history').toContain('freshfizz_lband → Freshfizz L-band');
+  },
+});
+
+test({
+  id: 'CP-17', journey: JP,
+  title: 'Removing the last ready creative asks first; the campaign then reads No creative, with Add creative where it was',
+  given: 'A live banner with one creative',
+  when: 'Remove is pressed on that creative, and confirmed',
+  then: 'A danger dialog asks first; after it, the status is No creative and the empty card offers Add creative',
+  async run({ ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1000);
+    await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].find(b => b.textContent.trim() === 'Remove').click());
+    await wait(300);
+    expect(await ev(() => !$('askbox')?.hidden && !!document.querySelector('#askbox .btn.danger')), 'asked first').toBeTruthy();
+    await ev(() => document.querySelector('#askbox .btn.danger').click());
+    await wait(1400);
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'status').toBe('No creative');
+    expect(await rowsOf(ev), 'nothing listed').toEqual([]);
+    expect(await ev(() => document.querySelector('#campAdd')?.textContent.trim()), 'the way back').toBe('Add creative');
+  },
+});
+
+test({
+  id: 'CP-18', journey: JP,
+  title: 'Delivery reads in lakh with the exact figure on hover, marked where it should be by today',
+  given: 'A live banner with counted delivery',
+  when: 'Its page is opened',
+  then: 'The delivered figure is lakh shorthand with the exact count in its title, the bar carries the due-by-today mark, and the trend’s dates read as days, not ISO strings',
+  async run({ ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1400);
+    const big = await ev(() => { const b = document.querySelector('#delivBox .big'); return { t: b?.textContent.trim(), title: b?.title }; });
+    expect(/L$/.test(big.t || ''), `lakh shorthand (${big.t})`).toBeTruthy();
+    expect(/^[\d,]+ delivered/.test(big.title || ''), `exact on hover (${big.title})`).toBeTruthy();
+    expect(await ev(() => !!document.querySelector('#delivBox .pbar i')), 'due-by-today mark').toBeTruthy();
+    expect(/\d{4}-\d{2}-\d{2}/.test(await ev(() => document.querySelector('#delivBox').textContent)), 'no ISO dates').toBeFalsy();
   },
 });
