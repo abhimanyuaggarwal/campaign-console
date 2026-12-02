@@ -8,12 +8,12 @@
    "where in the video" to choose: the format decides the placement, and what a campaign actually
    configures is the SCHEDULE below — how long it holds, how often it comes back. */
 export const PLACEMENTS = [
-  { id: 'around', name: 'Around the picture', what: 'The picture shrinks; the ad fills the L', accepts: ['lband'] },
-  { id: 'over', name: 'Over the picture', what: 'A strip across the bottom while it plays', accepts: ['band'] },
-  { id: 'crawl', name: 'Along the bottom', what: 'A line of moving text under the picture', accepts: ['ticker'] },
+  { id: 'around', name: 'Squeeze-back', what: 'The picture shrinks; the ad fills the L', accepts: ['lband'] },
+  { id: 'over', name: 'Overlay', what: 'A strip across the bottom while it plays', accepts: ['band'] },
+  { id: 'crawl', name: 'Crawl', what: 'A line of moving text under the picture', accepts: ['ticker'] },
   /* 30 Nov 2026, user call: video spots are bookable on pre-roll now. Mid-roll on live needs break
      markers and post-roll does not exist on a stream that never ends — so pre-roll is the one moment. */
-  { id: 'preroll', name: 'Before the stream', what: 'Plays once, with sound, as a viewer arrives', accepts: ['spot'] },
+  { id: 'preroll', name: 'Pre-roll', what: 'Plays once, with sound, as a viewer arrives', accepts: ['spot'] },
 ];
 export const placementById = id => PLACEMENTS.find(p => p.id === id);
 export const placementsFor = creativeType => PLACEMENTS.filter(p => p.accepts.includes(creativeType));
@@ -154,8 +154,8 @@ export const FORMATS = [
 /* Which of the player's ad moments a format lives in. Overlays ride the out-stream slot; a spot is
    the pre-roll break. Each slot is wired separately in the Player Console, so "placed" is per slot. */
 export const SLOTS = [
-  { id: 'outstream', name: 'Over the live picture' },
-  { id: 'preroll', name: 'Before the stream' },
+  { id: 'outstream', name: 'Overlay' },
+  { id: 'preroll', name: 'Pre-roll' },
 ];
 export const slotOf = formatId => byId(formatId)?.slot || 'outstream';
 
@@ -245,17 +245,17 @@ export function formatsPayload() {
    `only`      formats that offer it (absent = all three) */
 export const EXPOSURE_DIALS = [
   // ---- when it shows ----
-  { id: 'first_at_s', group: 'when', name: 'First shows at', unit: 's',
+  { id: 'first_at_s', group: 'when', name: 'First at', unit: 's',
     what: 'Counted from when the viewer arrives — never over an ad break.' },
-  { id: 'hold_s', group: 'when', name: 'Stays on screen for', unit: 's',
+  { id: 'hold_s', group: 'when', name: 'On screen', unit: 's',
     what: 'It disappears on its own.',
     what_for: { ticker: 'How long the strip stays up; the line repeats.' } },
-  { id: 'gap_s', group: 'when', name: 'Comes back every', unit: 's',
+  { id: 'gap_s', group: 'when', name: 'Repeats every', unit: 's',
     what: 'Counted from the first showing.' },
 
   // ---- how it behaves ----
-  { id: 'motion', group: 'how', name: 'How it moves', kind: 'choice', only: ['ticker'],
-    labels: { crawl: 'Slides across', flip: 'Holds and flips' },
+  { id: 'motion', group: 'how', name: 'Motion', kind: 'choice', only: ['ticker'],
+    labels: { crawl: 'Crawl', flip: 'Flip' },
     what: 'A line that holds still is easier to read.' },
 ];
 

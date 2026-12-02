@@ -135,10 +135,10 @@ typed. An exclusivity on the last seat no longer collides with one on the first.
 | The file | Can show |
 |---|---|
 | Video film | In a break — any seat / first / last, and any / pre / mid / post |
-| L-band | Around the picture |
-| Band | Over the picture |
+| L-band | Squeeze-back |
+| Band | Overlay |
 | Full-screen image | On pause · When the video ends (decided, not built) |
-| Video spot | Before the stream — once, with sound (pre-roll) |
+| Video spot | Pre-roll — once per session, with sound |
 
 ## Previews
 
@@ -152,6 +152,26 @@ not yet used — previewed clean on the format tiles, and named as a fact (`Draw
 Delivery section, where the rail's player draws it. The list grows as the player builds more; the real
 sizes are the player's, and no campaign carries geometry.
 
+## Voice (2 Dec 2026)
+
+Ad-ops is the only user (30 Nov 2026), so the console speaks the trade's words and explains nothing an
+expert already knows (decision 1, CLAUDE.md principle 5). The pass on 2 Dec:
+
+- **Trade words.** Placements are Squeeze-back · Overlay · Crawl · Pre-roll; delivery settings are First
+  at · On screen · Repeats every · Motion (Crawl · Flip); the schedule line reads `10s every 5 min ·
+  first at 30 s`, a spot's `Pre-roll · once per session`; the inventory is **Streams** everywhere; a
+  deal's table has Ad type · Flight · Goal, the deals list Dates; Renditions and Pixels on a spot.
+- **No explainers.** Gone: the ad-type tiles' descriptions, the player caption under every creative,
+  "a tap does nothing", "it stops airing by itself after this day", "Slike's count is the only count",
+  the deal form's hints (agency, value, CPM, PO, payment terms), every empty state's second sentence,
+  the reports' "set up the query on the left". Dialogs keep the consequence and lose the lecture.
+- **Facts read right.** A campaign past its last day reads **Ended**, not Live (`campStatus`); after
+  the flight the delivery card says **Ended short** (or Delivered), not Behind; lakh and crore carry one
+  decimal and round down (`14.5L`, never `15L`), and the deals list speaks them too (`₹50L`,
+  `14.5L of 48L`), exact on hover.
+- **Refusals in the same voice** — `Choose the ad type`, `Set the goal`, `Name the deal`, `Sold-as is
+  locked once booked — duplicate the campaign instead`.
+
 ## The campaign editor — one page (2 Dec 2026)
 
 Ad-ops books campaigns all day, so the four-step wizard (What they bought → Where it runs → How it
@@ -160,9 +180,9 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
 - **Campaign** — ad type (the only question until it is answered; then a row, locked on a booked
   campaign or a duplicate), **name** (defaults to `Ad type — Deal`; editing keeps the campaign's own),
   sold as (Impressions · Exclusive), goal, flight (the one calendar), days.
-- **Targeting** — properties, then the kinds of viewing with their dayparts; anything the platform
+- **Targeting** — properties, then the streams (FAST · Special Live · Live Streams) with their dayparts; anything the platform
   would refuse greys out where it sits, wearing the holder.
-- **Delivery** — first shows at, on screen for, comes back every, the player's layout as a fact, and
+- **Delivery** — first at, on screen, repeats every, the player's layout as a fact, and
   the frequency as arithmetic (`6 times in a 30-minute view`); a spot's pre-roll facts instead.
 - **Creatives** — the strip, Add creative (the library sheet, Upload new inside it), rotation, and
   only the problems (a clip longer than the hold, a property no creative may run on).
@@ -323,7 +343,7 @@ session. The answer carries `answered_in_ms`; the player's own setup says how lo
 counted here: **showings are counted by Slike analytics** when the player reports them (user call), and
 the console reads those counts — the seeded facts stand in for that feed in the mock world.
 
-Exposure gained its anchor the same day: `first_at_s` ("First shows at", default 30 s, a dial the seller
+Exposure gained its anchor the same day: `first_at_s` ("First at", default 30 s, a dial ad-ops
 sets) leads the schedule, and the gap counts from it. The ticker takes **strips only** — a typed line is
 refused by name (`TYPED_TEXT_NOT_YET`) until the player can draw type on every surface. Surfaces are
 web, mobile web, AMP, Android and iOS; connected TV is measured, never a surface.
@@ -370,7 +390,7 @@ Three objects carry a status. They are **not** the same vocabulary, and nothing 
 another: a deal can be live while every campaign under it is still a draft.
 
 ### Campaign status
-Set by the platform, never typed by a seller. `paused` is the only one a human sets directly.
+Set by the platform, never typed by hand. `paused` is the only one a human sets directly.
 
 | Value | Means | Set when | Delivers? |
 |---|---|---|---|

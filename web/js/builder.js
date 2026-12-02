@@ -136,7 +136,7 @@ function changeList() {
     out.push(`Flight ${fmtDate(a.flight.starts)} – ${fmtDate(a.flight.ends)} → ${fmtDate(b.flight.starts)} – ${fmtDate(b.flight.ends)}`);
   if (!same(sorted(a.t.days), sorted(b.t.days))) out.push('Days changed');
   if (!same(sorted(a.t.properties), sorted(b.t.properties))) out.push('Properties changed');
-  if (!same(sorted(a.t.streams), sorted(b.t.streams))) out.push('Viewing changed');
+  if (!same(sorted(a.t.streams), sorted(b.t.streams))) out.push('Streams changed');
   if (a.t.daypart !== b.t.daypart || !same(a.t.daypart_by, b.t.daypart_by)) out.push('Daypart changed');
   if (a.placement !== b.placement || !same(a.exposure, b.exposure)) out.push('Delivery changed');
   if (!same(a.creatives, b.creatives)) out.push('Creatives changed');
@@ -195,7 +195,7 @@ function gateReason() {
   if (!B.format) return 'Choose the ad type';
   if (B.deal_type === 'impressions' && !(Number(B.goal) > 0)) return 'Set the goal';
   if (!runningDays().run) return 'No day in the flight plays';
-  if (!B.placement || !B.t.streams.length) return 'Choose the viewing';
+  if (!B.placement || !B.t.streams.length) return 'Choose the streams';
   if (B.checking) return 'Checking the zone…';
   if (!B.avail) return 'The zone check didn’t answer';
   if (B.avail.verdict === 'blocked') return 'Already promised';

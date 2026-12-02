@@ -9,12 +9,12 @@ test({
   title: 'The list shows every deal with its dates and its state',
   given: 'The demo world',
   when: 'Deals is opened',
-  then: 'Three deals are listed, and the columns carry the dates a seller sorts by',
+  then: 'Three deals are listed, and the columns carry the dates ad-ops sorts by',
   async run({ ev, expect, wait }) {
     await ev(() => go('agreements')); await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'rows').toBe(3);
     const cols = await ev(() => [...document.querySelectorAll('#list-deals th')].map(t => t.textContent.trim()));
-    expect(cols.join(' '), 'a date column').toContain('Runs');
+    expect(cols.join(' '), 'a date column').toContain('Dates');
   },
 });
 
@@ -123,7 +123,7 @@ test({
   title: 'The deal dossier states the commercial facts, not the schema',
   given: 'The demo world',
   when: 'A deal is peeked at',
-  then: 'It says who it is bought through and how each campaign is sold, in seller words',
+  then: 'It says who it is bought through and how each campaign is sold, in ad-ops words',
   async run({ ev, expect, wait }) {
     await ev(() => peekDeal('ag_1006'));
     await wait(800);
@@ -174,6 +174,6 @@ test({
     await ev(() => go('campaign', { id: 'cmp_1005' }));
     await wait(900);
     expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Not placed');
-    expect(await ev(() => document.body.innerText), 'the gap named').toContain('Nowhere yet');
+    expect(await ev(() => document.body.innerText), 'the gap named').toContain('Nowhere — no overlay line on MensXP');
   },
 });

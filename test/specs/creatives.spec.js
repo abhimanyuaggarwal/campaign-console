@@ -8,7 +8,7 @@ const openCreatives = async (ev, wait) => { await ev(() => go('creatives')); awa
 
 test({
   id: 'CV-01', journey: J, tags: ['smoke'],
-  title: 'The list carries what a seller sorts by, and nothing they do not',
+  title: 'The list carries what ad-ops sorts by, and nothing they do not',
   given: 'The demo world',
   when: 'The creatives list is opened',
   then: 'Added is a column and the raw file size is not',

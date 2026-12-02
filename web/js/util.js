@@ -30,8 +30,11 @@ const num = n => (Number(n) || 0).toLocaleString('en-IN');
 const lk = n => {
   const v = Math.abs(Number(n) || 0);
   // one dialect (30 Nov 2026): lakh and crore, and below a lakh the exact figure — never "46.4k"
-  const s = v >= 1e7 ? (v / 1e7).toFixed(v < 1e8 ? 1 : 0).replace(/\.0$/, '') + 'Cr'
-    : v >= 1e5 ? (v / 1e5).toFixed(v < 1e6 ? 1 : 0).replace(/\.0$/, '') + 'L'
+  // one decimal all the way to a crore (14,53,420 is 14.5L, never 15L), and down, never up — a delivered
+  // number rounded up says more ran than did
+  const one = x => (Math.floor(x * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  const s = v >= 1e7 ? one(v / 1e7) + 'Cr'
+    : v >= 1e5 ? one(v / 1e5) + 'L'
     : Math.round(v).toLocaleString('en-IN');
   return s;
 };
@@ -115,11 +118,11 @@ const everyWords = s => s % 60 === 0
 function scheduleLine(c) {
   const e = c.exposure;
   // a spot has no clock of its own: it plays once, as a viewer arrives (30 Nov 2026)
-  if (c.format === 'spot' || c.placement === 'preroll') return 'Once, as the viewer arrives — before the stream';
+  if (c.format === 'spot' || c.placement === 'preroll') return 'Pre-roll · once per session';
   if (!e) return '—';
-  const move = e.motion ? ` · ${e.motion === 'flip' ? 'holds and flips' : 'slides across'}` : '';
-  const first = e.first_at_s ? `first at ${everyWords(e.first_at_s)} · ` : '';
-  return `${first}${e.hold_s}s on screen, every ${everyWords(e.gap_s)}${move}`;
+  const move = e.motion ? ` · ${e.motion === 'flip' ? 'flip' : 'crawl'}` : '';
+  const first = e.first_at_s ? ` · first at ${everyWords(e.first_at_s)}` : '';
+  return `${e.hold_s}s every ${everyWords(e.gap_s)}${first}${move}`;
 }
 
 /* Where a campaign can actually be shown — the live players whose setup carries this console's line.
@@ -128,8 +131,11 @@ function scheduleLine(c) {
 const PLATFORM_WORD = { desktop: 'web', mweb: 'mobile web', amp: 'AMP', android: 'Android', ios: 'iOS', ctv: 'TV' };
 function surfacesWords(s) {
   if (!s) return '';
-  const line = s.slot === 'preroll' ? 'the Campaign Console pre-roll line' : 'the Campaign Console line';
-  if (!s.on.length) return `<span class="warn">Nowhere yet — no live player on it carries ${line}, so it cannot air</span>`;
+  const line = s.slot === 'preroll' ? 'pre-roll line' : 'overlay line';
+  if (!s.on.length) {
+    const where = [...new Set(s.off.map(x => x.property))].map(p => esc(invName('properties', p)));
+    return `<span class="warn">Nowhere — no ${line} on ${where.join(', ') || 'these properties'}</span>`;
+  }
   const props = [...new Set(s.on.map(x => x.property))];
   const plats = [...new Set(s.on.map(x => x.platform))].map(p => PLATFORM_WORD[p] || p);
   const head = `${props.length === 1 ? esc(invName('properties', props[0])) : `${props.length} properties`} · ${plats.join(', ')}`;
@@ -139,7 +145,7 @@ function surfacesWords(s) {
   const gaps = Object.entries(byProp).map(([p, ps]) => s.on.some(x => x.property === p)
     ? `${esc(invName('properties', p))} ${ps.map(q => PLATFORM_WORD[q] || q).join(', ')}`
     : esc(invName('properties', p)));
-  return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — not wired in the Player Console</span>`;
+  return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — no ${line}</span>`;
 }
 
 /* What a campaign owns, as rows you can scan. The generated sentence is still the right form for
@@ -180,6 +186,11 @@ function thumb(c, size = 44) {
     : `<span style="${box}background:var(--line2);display:grid;place-items:center;font-size:9px;color:var(--faint)">${esc((formatName(c.format) || '?').slice(0, 3))}</span>`;
 }
 
+/* A campaign's word on screen. Past its last day it has ended, whatever the record still says —
+   "Live" on a campaign that stopped last week is wrong where it is read. */
+const campStatus = c => ['live', 'no creative', 'not placed', 'creative processing'].includes(c.status)
+  && c.flight?.ends && c.flight.ends < today() ? 'ended' : c.status;
+
 function statusPill(status) {
   const map = {
     live: ['green', 'Live'], draft: ['', 'Draft'], complete: ['', 'Complete'], paused: ['amber', 'Paused'],
@@ -200,7 +211,7 @@ function formatTiles(selected, fn, arg, only) {
   return `<div class="tiles">${list.map(x => `
     <button class="tile ${selected === x.id ? 'on' : ''}" onclick="${fn}(${arg ? `'${arg}',` : ''}'${x.id}')">
       ${x.layout ? layoutPreviewHtml(x.id, x.layout) : x.slot === 'preroll' ? spotPreviewHtml() : ''}
-      <b>${esc(x.name)}</b><span>${esc(x.what)}</span></button>`).join('')}</div>`;
+      <b>${esc(x.name)}</b></button>`).join('')}</div>`;
 }
 
 /* One dropdown behaviour, shared by every picker: open state and search text live outside

@@ -508,7 +508,7 @@ function doneHtml(u) {
     const on = u.attached[c.id];
     return `<div class="ul-camp">
       <div class="grow"><b>${esc(c.name)}</b>
-        <div class="smallnote">${statusPill(c.status)} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
+        <div class="smallnote">${statusPill(campStatus(c))} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
       ${on ? `<span class="ul-ok">✓ ${on.before.length ? 'In rotation' : 'Attached'}</span>
           <button class="link" onclick="upUndoAttach('${u.id}','${c.id}')">Undo</button>`
         : `<button class="btn ghost small" onclick="upAttach('${u.id}','${c.id}')">${c.creatives ? 'Add to rotation' : 'Attach'}</button>`}
@@ -610,7 +610,7 @@ function pixelsHtml(key, list) {
   const evs = S.trackEvents || [];
   return `<div class="pxlist" id="px-${key.replace(':', '-')}">${list.map((t, i) => `
     <div class="pxrow">
-      ${selectHtml(`pxe-${key.replace(':', '-')}-${i}`, evs.map(e => ({ value: e.id, label: e.name, note: e.what })),
+      ${selectHtml(`pxe-${key.replace(':', '-')}-${i}`, evs.map(e => ({ value: e.id, label: e.name })),
         { value: t.event, onPick: v => { PIXEL_ROWS[key][i].event = v; } })}
       <input value="${esc(t.url)}" placeholder="https://" oninput="PIXEL_ROWS['${key}'][${i}].url=this.value">
       <button class="upx" title="Remove" onclick="pxDrop('${key}',${i})">${I_X}</button>

@@ -89,7 +89,7 @@ function paintCreatives() {
 
 async function deleteCreative(id) {
   if (!await ask({ title: 'Delete this creative?', danger: true, confirm: 'Delete it',
-    body: 'The file and its history are removed for good. Nothing has ever run it, so nothing else changes.' })) return;
+    body: 'The file and its history go for good.' })) return;
   const r = await API.creatives.remove(id);
   if (!r.ok) return toast(r.body?.hint || 'Could not delete it', true);
   closeSheet(); await refresh(); go('creatives'); toast('Creative deleted');
@@ -135,14 +135,6 @@ function paintCreative() {
   const isSpot = f?.slot === 'preroll';
   const kindLabel = c.file?.text ? 'Text line' : isSpot ? 'Film with sound'
     : v.file?.kind === 'video' ? 'Muted clip' : v.file?.kind === 'gif' ? 'Animated GIF' : 'Still image';
-  // what a viewer actually experiences — the thing a filename cannot say
-  const behaviour = isSpot ? 'Takes the whole picture, with sound, as the viewer arrives — before the live stream.'
-    : c.file?.text ? 'Crawls along the lower third while the programme plays.'
-    : v.file?.kind === 'video' ? `Muted — loops to fill the booked hold${v.file.duration_s ? ` · ${(+v.file.duration_s).toFixed(1)}s clip` : ''}.`
-    : v.file?.kind === 'gif' ? 'Loops silently while it is held.'
-    : c.format === 'ticker' ? 'A drawn strip that crawls along the lower third.'
-    : c.format === 'lband' ? 'Frames the picture; the programme keeps playing in the corner.'
-    : 'Held over the picture for the booked time.';
   const size = [v.file?.width ? `${v.file.width} × ${v.file.height}` : '', v.file?.duration_s ? `${(+v.file.duration_s).toFixed(1)}s` : '',
     v.file?.fps ? `${v.file.fps} fps` : '', v.file?.bytes ? kb(v.file.bytes) : ''].filter(Boolean).join(' · ');
 
@@ -152,7 +144,7 @@ function paintCreative() {
       <b class="ell">${esc(x.name)}</b>
       <span class="cmeta ell">${esc(x.agreement)} · ${fmtDate(x.flight.starts)} – ${fmtDate(x.flight.ends)}</span>
       <span class="cfoot">
-        ${statusPill(x.status)}
+        ${statusPill(campStatus(x))}
         <span class="cnum">${x.deal_type === 'impressions' && x.goal
           ? `<span title="${num(x.delivered)} of ${num(x.goal)}">${lk(x.delivered)} of ${lk(x.goal)}</span>`
           : 'Exclusivity'}</span>
@@ -181,7 +173,6 @@ function paintCreative() {
       <div class="cmmedia">
         ${versions}
         <div class="cmstage" id="cmStage"></div>
-        <p class="cmcap">${esc(behaviour)}</p>
       </div>
 
       <div class="cmside">
@@ -193,9 +184,9 @@ function paintCreative() {
             ${fact('Advertiser', esc(adv?.name || '—'), adv?.category)}
             ${fact('Ad type', esc(f?.name || c.format), placementsFor(c.format)[0]?.name)}
             ${fact('File', kindLabel, size)}
-            ${fact('Website', v.landing_url ? `<a href="${esc(v.landing_url)}" target="_blank" rel="noopener">${esc(v.landing_url.replace(/^https:\/\//, ''))}</a>` : '<span class="q">None — a tap does nothing</span>')}
-            ${fact('Language', c.language?.length ? esc(langNames(c.language)) : '<span class="q">Not said</span>')}
-            ${fact('Offer ends', c.ends_on ? fmtDate(c.ends_on) : '<span class="q">No end date</span>', c.ends_on ? 'It stops airing by itself after this day' : '')}
+            ${fact('Website', v.landing_url ? `<a href="${esc(v.landing_url)}" target="_blank" rel="noopener">${esc(v.landing_url.replace(/^https:\/\//, ''))}</a>` : '<span class="q">None</span>')}
+            ${fact('Language', c.language?.length ? esc(langNames(c.language)) : '<span class="q">—</span>')}
+            ${fact('Offer ends', c.ends_on ? fmtDate(c.ends_on) : '<span class="q">None</span>')}
             ${c.labels?.length ? fact('Labels', c.labels.map(l => `<span class="lbltag">${esc(l)}</span>`).join(' ')) : ''}
             ${c.notes ? fact('Note', esc(c.notes)) : ''}
             ${fact('Added', fmtDate(new Date(c.created_at).toISOString().slice(0, 10)), c.uploaded_by)}
@@ -213,7 +204,7 @@ function paintCreative() {
           <div class="cmsec">
             <h4>Running in ${c.used_by?.length ? `<i>${c.used_by.length}</i>` : ''}</h4>
             ${c.used_by?.length ? c.used_by.map(x => campRow(x)).join('')
-              : '<div class="smallnote">Not on any campaign yet.</div>'}
+              : '<div class="smallnote">None</div>'}
           </div>
 
           ${c.placeable?.length ? `
@@ -255,10 +246,9 @@ function stateBlockHtml(c, v, state) {
     <b><i class="spin"></i>Slike is encoding it</b><span>On air when it finishes${beside}</span></div>`;
   if (state === 'needs fix') return `<div class="cmstate no"><b>Needs a fix</b>
     <span>${esc((v.encoding?.state === 'failed' ? [v.encoding.error] : (v.checks || []).filter(x => !x.ok).map(x => `${x.label}: ${x.detail}`)).join(' · '))}${beside}</span></div>`;
-  if (state === 'ended') return `<div class="cmstate"><b>The offer ended on ${fmtDate(c.ends_on)}</b>
-    <span>It no longer airs anywhere. Move the date if the offer was extended.</span></div>`;
+  if (state === 'ended') return `<div class="cmstate"><b>Offer ended ${fmtDate(c.ends_on)} — off air</b></div>`;
   if (state === 'archived') return `<div class="cmstate"><b>Archived</b>
-    <span>${esc(c.archived_by || '')} · ${esc(ago(c.archived_at))} — out of every list and picker, history kept.</span></div>`;
+    <span>${esc(c.archived_by || '')} · ${esc(ago(c.archived_at))}</span></div>`;
   return '';
 }
 
@@ -268,16 +258,16 @@ function spotSectionHtml(v) {
   const copies = (e.renditions || []).map(x => `${x.height}p${x.kbps ? ` · ${(x.kbps / 1000).toFixed(x.kbps < 1000 ? 1 : 0)} Mbps` : ''}`);
   const px = v.trackers || [];
   return `<div class="cmsec">
-      <h4>Copies for playback</h4>
+      <h4>Renditions</h4>
       ${e.state === 'done' ? `<div class="cmchecks">${copies.map(x => `<i class="chk">${esc(x)}</i>`).join('')}</div>
-        <div class="smallnote">Made by Slike · sound evened to ${e.loudness_out ?? -24} LUFS${e.stand_in ? ' · stand-ins in this demo world: each copy is the master' : ''}</div>`
+        <div class="smallnote">Slike · ${e.loudness_out ?? -24} LUFS${e.stand_in ? ' · demo stand-ins' : ''}</div>`
         : e.state === 'failed' ? `<div class="smallnote warn">${esc(e.error || 'Slike could not encode it')}</div>`
-        : '<div class="smallnote">Slike is making them.</div>'}
+        : '<div class="smallnote">With Slike</div>'}
     </div>
     <div class="cmsec">
-      <h4>The agency’s pixels ${px.length ? `<i>${px.length}</i>` : ''}</h4>
+      <h4>Pixels ${px.length ? `<i>${px.length}</i>` : ''}</h4>
       ${px.length ? `<ul class="pxread">${px.map(t => `<li><b>${esc((S.trackEvents || []).find(e => e.id === t.event)?.name || t.event)}</b><span class="ell">${esc(t.url)}</span></li>`).join('')}</ul>`
-        : '<div class="smallnote">None — Slike’s count is the only count.</div>'}
+        : '<div class="smallnote">None</div>'}
     </div>`;
 }
 
@@ -288,15 +278,14 @@ function footHtml(c, v, state) {
     <button class="btn" onclick="saveDetails()">Save details</button>`;
   if (CM.mode === 'replace') return `<div class="cmacts" id="upfoot-cmrep" style="width:100%"></div>`;
   if (state === 'needs fix') return `<span class="grow"></span><button class="btn" onclick="startReplace()">Replace file</button>`;
-  if (state === 'ended') return `<span class="cmnote">Change the offer date to put it back on air.</span>
-    <span class="grow"></span><button class="btn" onclick="CM.mode='edit';paintCreative()">Change the date</button>`;
+  if (state === 'ended') return `<span class="grow"></span><button class="btn" onclick="CM.mode='edit';paintCreative()">Change the offer date</button>`;
   if (state === 'archived') return `<span class="grow"></span><button class="btn" onclick="restoreCreative()">Restore</button>`;
   if (CM.mode === 'placing') return c.deals?.length
-    ? `<label class="ulbl">Start a new campaign on</label>
+    ? `<label class="ulbl">New campaign on</label>
        ${selectHtml('ucAg', c.deals.map(d => ({ value: d.id, label: d.name, note: `${fmtDate(d.starts)} – ${fmtDate(d.ends)}` })), { search: 'Search deals' })}
        <div class="cmacts"><button class="btn ghost" onclick="CM.mode=null;paintCreative()">Cancel</button>
-         <button class="btn" onclick="startWithCreative('${c.id}')">Open the builder</button></div>`
-    : `<span class="cmnote">${esc((S.advertisers || []).find(a => a.id === c.advertiser_id)?.name || 'This advertiser')} has no open deal — a campaign always sits under one.</span>
+         <button class="btn" onclick="startWithCreative('${c.id}')">Continue</button></div>`
+    : `<span class="cmnote">${esc((S.advertisers || []).find(a => a.id === c.advertiser_id)?.name || 'This advertiser')} has no open deal</span>
        <div class="cmacts"><button class="btn ghost" onclick="CM.mode=null;paintCreative()">Cancel</button>
          <button class="btn" onclick="closeSheet();newAgreement()">Create a deal</button></div>`;
   return `<button class="btn block" onclick="CM.mode='placing';paintCreative()">Use in a new campaign</button>`;
@@ -328,11 +317,10 @@ function editDetailsHtml() {
       <input id="edUrl" type="url" value="${esc(ED.landing_url)}" placeholder="https://" oninput="ED.landing_url=this.value;edSync()">
       <span class="hint" id="edUrlHint"></span></div>
     <div class="field"><label>Language</label>${langPickerHtml('edLang', ED.language, "edLang('{v}')")}</div>
-    <div class="field"><label>Offer ends</label>${offerPickerHtml('ed', () => ED.ends_on, v => { ED.ends_on = v; })}
-      <span class="hint">It stops airing by itself after this day</span></div>
+    <div class="field"><label>Offer ends</label>${offerPickerHtml('ed', () => ED.ends_on, v => { ED.ends_on = v; })}</div>
     <div class="field"><label>Labels</label>${labelsHtml('edLb', ED.labels)}</div>
     <div class="field"><label>Note</label><textarea rows="3" maxlength="600" oninput="ED.notes=this.value">${esc(ED.notes)}</textarea></div>
-    ${isSpot ? `<div class="field"><label>The agency’s pixels</label>${pixelsHtml('ed:px', ED.trackers)}</div>` : ''}
+    ${isSpot ? `<div class="field"><label>Pixels</label>${pixelsHtml('ed:px', ED.trackers)}</div>` : ''}
   </div>`;
 }
 function wireEditDetails() { edSync(); }
@@ -367,7 +355,7 @@ function mountReplace() {
 }
 async function withdrawPending() {
   if (!await ask({ title: `Withdraw version ${CM.c.pending.version}?`, confirm: 'Withdraw it',
-    body: `Version ${CM.c.version} carries on as it is. The withdrawn file stays in the history.` })) return;
+    body: `Version ${CM.c.version} keeps airing.` })) return;
   const r = await API.creatives.withdraw(CM.c.id);
   if (!r.ok) return toast(r.body?.hint || 'Could not withdraw it', true);
   CM.view = 'air'; await refresh(); await reloadCreative();
@@ -378,7 +366,7 @@ async function withdrawPending() {
 
 async function archiveCreative() {
   if (!await ask({ title: 'Archive this creative?', confirm: 'Archive it',
-    body: 'It leaves the library and every picker, keeps its history, and comes back with one click.' })) return;
+    body: 'Out of the library and every picker. History kept; restore any time.' })) return;
   const r = await API.creatives.archive(CM.c.id);
   if (!r.ok) return toast(r.body?.hint || 'Could not archive it', true);
   await refresh(); await reloadCreative();

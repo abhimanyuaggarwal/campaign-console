@@ -203,7 +203,7 @@ function zoneRows() {
   return `<div class="rules">
     ${ruleRow('Properties', `${pickerHtml('pkProps', propLabel(),
         B.propMode === 'all' ? 0 : B.t.properties.length, 'Search properties', propOptionsHtml())}${pchips}`)}
-    ${ruleRow('Viewing', `<div class="vaccs">${inv.streams.map(bucketCard).join('')}</div>`, 'top')}
+    ${ruleRow('Streams', `<div class="vaccs">${inv.streams.map(bucketCard).join('')}</div>`, 'top')}
   </div>`;
 }
 

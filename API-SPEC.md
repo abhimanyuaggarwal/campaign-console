@@ -6,7 +6,7 @@ gallery is `api/sample-creatives.json`, files served from `/samples`. Nothing ou
 holds a fixture, so it is what gets deleted when a real backend arrives.
 
 Conventions: JSON in/out · validation errors are `422 { error, hint }` where `error` is a
-machine-readable code and `hint` is a sentence a seller could read · booking conflicts are
+machine-readable code and `hint` is a short line ad-ops can act on · booking conflicts are
 `409 { error: 'ZONE_ALREADY_PROMISED', availability }` · money and counts are plain integers.
 
 ## Catalogue

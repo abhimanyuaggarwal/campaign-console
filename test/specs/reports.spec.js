@@ -1,4 +1,4 @@
-/* ═════ reports.spec.js — the report engine as a seller meets it. ═════ */
+/* ═════ reports.spec.js — the report engine as ad-ops meets it. ═════ */
 
 import { test } from '../harness.js';
 

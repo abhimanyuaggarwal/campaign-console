@@ -51,7 +51,7 @@ async function viewCampaign() {
         <h1>${esc(c.name)}</h1>
         <div class="eh-sub">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)} · ${esc(formatName(c.format))}</div>
       </div>
-      ${statusPill(c.status)}
+      ${statusPill(campStatus(c))}
       <span class="eh-gap"></span>
       ${act.join('')}
     </div>
@@ -95,7 +95,7 @@ function creativesCardHtml(c, list, ended) {
     ${list.length ? `
       <div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i, { many, shares, ended })).join('')}</div>
       <div class="dstage" id="dStage"></div>`
-    : `<div class="cp-none"><b>Nothing attached — it cannot air</b>
+    : `<div class="cp-none"><b>No creative</b>
         ${ended ? '' : '<button class="btn" id="campAdd" onclick="campAdd()">Add creative</button>'}</div>`}`;
 }
 
@@ -119,7 +119,7 @@ function creativeRowHtml(c, a, i, { many, shares, ended }) {
     ${thumb(f, 56)}
     <div class="cp-body">
       <div class="cp-line"><b class="cp-name ell">${esc(f.name)}</b>${f.status !== 'ready' ? statusPill(f.status) : ''}</div>
-      ${early ? `<div class="cp-warn">Ends ${fmtDate(f.ends_on)} — the flight runs to ${fmtDate(c.flight.ends)}</div>` : ''}
+      ${early ? `<div class="cp-warn">Ends ${fmtDate(f.ends_on)} · flight to ${fmtDate(c.flight.ends)}</div>` : ''}
       ${facts.length ? `<div class="smallnote ell">${esc(facts.join(' · '))}</div>` : ''}
     </div>
     <div class="cp-act" onclick="event.stopPropagation()">
@@ -193,7 +193,7 @@ async function campRemove(id) {
     && !rest.some(a => campFile(a.creative_id)?.status === 'ready');
   if (offAir && !await ask({
     title: rest.length ? 'Remove the last ready creative?' : 'Remove its only creative?', danger: true, confirm: 'Remove it',
-    body: 'Nothing else attached is ready, so the campaign cannot air until another is added.',
+    body: 'It goes off air until another is added.',
   })) return;
   saveCampCreatives(rest);
 }
@@ -221,7 +221,7 @@ function campTerms(c, ag) {
 
 async function removeCampaign(id) {
   if (!await ask({ title: 'Remove this campaign?', danger: true, confirm: 'Remove it',
-    body: 'It stops running immediately. What it already delivered stays counted in reporting.' })) return;
+    body: 'It stops at once. What it delivered stays in reporting.' })) return;
   const r = await API.campaigns.remove(id);
   if (!r.ok) return toast('Could not remove it', true);
   await refresh();
@@ -253,12 +253,16 @@ async function pauseCampaign(id, action) {
    so the two read the same. */
 
 const PACE_TONE = { 'on track': 'green', ahead: 'green', behind: 'red', complete: '', 'not started': '' };
+// after its last day, pace is over: under the goal it ended short (the room's word), else it delivered
+const paceWord = (pace, ended) => ended && pace.state !== 'complete'
+  ? `<span class="pill ${pace.pct < 100 ? 'red' : ''}">${pace.pct < 100 ? 'Ended short' : 'Delivered'}</span>`
+  : `<span class="pill ${PACE_TONE[pace.state] || ''}">${esc(pace.state.replace(/^./, m => m.toUpperCase()))}</span>`;
 
 async function paintDelivery(c) {
   const box = $('delivBox');
   if (!box) return;
   // nothing asks for it, so nothing is counted — a pace against the goal would read as "behind"
-  if (c.status === 'not placed') { box.innerHTML = '<div class="smallnote">Not on any screen yet — nothing to count.</div>'; return; }
+  if (c.status === 'not placed') { box.innerHTML = '<div class="smallnote">Not placed — nothing delivered</div>'; return; }
   const r = await API.campaigns.delivery(c.id);
   if (CAMP?.id !== c.id || !$('delivBox')) return;   // left while it loaded
   if (!r.ok) { $('delivBox').innerHTML = '<div class="smallnote">No delivery yet.</div>'; return; }
@@ -281,7 +285,7 @@ async function paintDelivery(c) {
     <div class="cp-dline">
       <span class="big" title="${num(delivered)} delivered of ${num(pace.goal)}${due}">${lk(delivered)}</span>
       <span class="smallnote grow">of ${lk(pace.goal)} · ${left}</span>
-      <span class="pill ${PACE_TONE[pace.state] || ''}">${esc(pace.state.replace(/^./, m => m.toUpperCase()))}</span>
+      ${paceWord(pace, ended)}
     </div>
     <div class="pbar wide ${bar}"><b style="width:${Math.min(100, pace.pct)}%"></b>${mark}</div>
     ${spark(series)}${report}`;

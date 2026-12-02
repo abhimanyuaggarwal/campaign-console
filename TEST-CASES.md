@@ -37,7 +37,7 @@ inherits what the one before it booked.
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
 | **BK-01** | A goal is a number and a unit, never a typed shorthand | A new campaign on a draft deal | The goal is set to 5 Million | The stored goal is 5,000,000 and the units offered are Actual, Thousand and Million | `demo` | Console |
-| **BK-02** | One page: every section open, the act in the head, targeting is properties then viewing | A new campaign on a deal | An ad type is chosen | Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Viewing | `demo` | Console |
+| **BK-02** | One page: every section open, the act in the head, targeting is properties then viewing | A new campaign on a deal | An ad type is chosen | Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams | `demo` | Console |
 | **BK-03** | The availability answer sits in view, not below the fold | A campaign targeting a zone somebody else holds | The check comes back blocked | The verdict card is on screen without scrolling | `demo` | Console |
 | **BK-04** | A kind of viewing the platform would refuse greys out where it sits, with the reason | A campaign narrowed to Cricbuzz, where Freshfizz holds Special Live | The viewing cards are read | Special Live is disabled in place wearing who holds it — never offered and then refused | `demo` | Console |
 | **BK-05** | No availability answer, or a zone already promised, means no Book — and the reason sits beside it | A campaign whose zone is already promised | Book is examined | It is disabled and the reason is named next to it rather than left to be guessed | `demo` | Console |
@@ -46,7 +46,7 @@ inherits what the one before it booked.
 | **BK-08** | A shortfall says what does not fit and offers levers, without blocking | A zone promised more than it can deliver | Another campaign asks for a large goal on it | The fit card says it does not all fit, offers no lever that would not help (nothing is free), and Book stays available | `overbooked` | Console |
 | **BK-14** | Trim the goal puts what fits into the Goal field, and the card says Fits | The live Arena banner (cmp_1007), whose 20L doesn’t all fit | It is edited and Trim the goal is pressed | The Goal field reads the number the lever named — what is free, down to the ten thousand — the rail lists the goal change, and it fits | `demo` | Console |
 | **BK-09** | Leaving a half-built campaign asks in our own dialog | A campaign part-way through | Ad-ops navigates away | Our own confirmation appears — never the browser one | `demo` | Console |
-| **BK-10** | The first showing is a dial ad-ops sets, and leads Delivery | A banner campaign | The Delivery rows are read | First shows at is the first row, starts at 30 seconds, and Frequency counts from it | `demo` | Console |
+| **BK-10** | The first showing is a dial ad-ops sets, and leads Delivery | A banner campaign | The Delivery rows are read | First at is the first row, starts at 30 seconds, and Frequency counts from it | `demo` | Console |
 | **BK-11** | Where it sits is the player’s layout — a fact, never a dial, shown in the rail’s player | An L-band campaign | The Delivery rows and the rail are read | A "Drawn as" row names L-band 50, no corner or size dial is offered, and the rail’s player draws it | `demo` | Console |
 | **BK-12** | Duplicate makes a new campaign from an old one — same everything, a flight from today | The live Arena banner — news and business (cmp_1007), which started on 21 Nov | Duplicate is chosen from its ⋯, narrowed to a clear zone and booked | The editor opens as a duplicate named “(copy)”, ad type locked, its creative carried, the flight starting today; booking makes a second campaign and leaves the first as it was | `demo` | Console |
 | **BK-13** | Editing keeps the campaign’s name and lists the changes in the rail before Save | The live Arena banner (cmp_1007) | It is edited — the goal moved and Weekdays chosen — and saved | The rail lists “Goal 20,00,000 → 25,00,000” and “Days changed”; after Save the name is unchanged and the history names the goal | `demo` | Console |
@@ -86,7 +86,7 @@ inherits what the one before it booked.
 | **INV-01** | Inventory is properties, viewing and time — never people | The demo world | The inventory is fetched | It offers properties, channels, events, loops and dayparts, and carries nothing about who is watching | `demo` | HTTP |
 | **INV-02** | Screens are reported, never sold | The demo world | A format is asked what it reaches | Platforms come back as measurement, and no targeting field accepts them | `demo` | HTTP |
 | **DEAL-01** | A deal keeps the billing facts an insertion order carries | The demo world | A deal is created with agency, PO, terms and rate type | All four come back on the record | `demo` | HTTP |
-| **DEAL-02** | A deal without an advertiser is refused in words | The demo world | A deal is posted with no advertiser | It is refused 422 with a machine-readable reason and a hint a seller can act on | `demo` | HTTP |
+| **DEAL-02** | A deal without an advertiser is refused in words | The demo world | A deal is posted with no advertiser | It is refused 422 with a machine-readable reason and a hint ad-ops can act on | `demo` | HTTP |
 | **AV-01** | An open zone answers clear, and says it has no history rather than guessing | Nothing sold yet | Availability is asked about FAST on Times of India | The verdict is clear and the capacity block reports zero counted days instead of a forecast | `empty` | HTTP |
 | **AV-02** | A promised zone refuses another deal, and names who holds it until when | Freshfizz holds Special Live on Cricbuzz exclusively | A different deal books a banner into the same zone | It is refused 409 ZONE_ALREADY_PROMISED, naming the holder, the date it frees up, and what they own | `exclusive-hold` | HTTP |
 | **AV-03** | Exclusivity blocks every format, not only its own | The holder owns the zone with an L-band | A banner — a different format entirely — is booked into it | It is still refused: a holder owns the zone, not a slot in it | `exclusive-hold` | HTTP |
@@ -112,7 +112,7 @@ inherits what the one before it booked.
 
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
-| **CV-01** | The list carries what a seller sorts by, and nothing they do not | The demo world | The creatives list is opened | Added is a column and the raw file size is not | `demo` | Console |
+| **CV-01** | The list carries what ad-ops sorts by, and nothing they do not | The demo world | The creatives list is opened | Added is a column and the raw file size is not | `demo` | Console |
 | **CV-02** | Filtering by ad type shows exactly the ones of that type | The demo world | The list is filtered to L-band | The visible rows match the number of L-bands on file | `demo` | Console |
 | **CV-03** | Upload asks for the files first, and works out what each one is | The upload page | A banner, an L-band, a ticker strip and a video spot are dropped together | No ad-type question comes first; each row names its own type and none fails | `demo` | Console |
 | **CV-04** | A file that fails is read as the type it was meant to be: one red line on its row, every miss beside it | The upload page | A 1920 × 300 strip is dropped | It reads as a banner; its row says the size found beside the sizes taken, with Replace; the side lists the check; nothing can be saved | `demo` | Console |
@@ -145,14 +145,14 @@ inherits what the one before it booked.
 
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
-| **DL-01** | The list shows every deal with its dates and its state | The demo world | Deals is opened | Three deals are listed, and the columns carry the dates a seller sorts by | `demo` | Console |
+| **DL-01** | The list shows every deal with its dates and its state | The demo world | Deals is opened | Three deals are listed, and the columns carry the dates ad-ops sorts by | `demo` | Console |
 | **DL-02** | Typing narrows the list without losing the caret | The demo world | An agency name is typed into the search box | The list narrows to one and the box still has focus | `demo` | Console |
 | **DL-03** | The date filter answers "what is running now" | The demo world | The running-now preset is chosen | Only the deals live today remain, the chip lights up, and Clear appears | `demo` | Console |
 | **DL-04** | With nothing sold, the list says so instead of showing an empty grid | Nothing sold yet | The console opens | An empty state is shown rather than a table with no rows | `empty` | Console |
 | **DL-05** | New deal uses our own controls throughout | The demo world | The new-deal sheet is opened | There is not a single native select in it, and the value field is a number with a unit beside it | `demo` | Console |
 | **DL-06** | A value is entered as a number and a unit, and read back in full | The new-deal sheet | 25 is typed with Lakh chosen | The exact figure is spelled out, and the deal stores 25,00,000 rather than the string | `demo` | Console |
 | **DL-07** | Dates come from the one range calendar, not a second date control | The new-deal sheet | The date picker is opened and a tentpole is chosen | The shared range calendar opens and sets both ends of the flight | `demo` | Console |
-| **DL-08** | The deal dossier states the commercial facts, not the schema | The demo world | A deal is peeked at | It says who it is bought through and how each campaign is sold, in seller words | `demo` | Console |
+| **DL-08** | The deal dossier states the commercial facts, not the schema | The demo world | A deal is peeked at | It says who it is bought through and how each campaign is sold, in ad-ops words | `demo` | Console |
 | **DL-09** | A campaign is a page under its deal, with its acts in the sticky head | A booked campaign | It is opened from the deal's list | The page carries its name, its state, Edit · Pause (Remove campaign behind ⋯), what airs and how it is going — no drawer | `demo` | Console |
 | **DL-10** | A campaign nothing in the Player Console asks for reads “Not placed”, and says where it is missing | A live banner on MensXP, whose live players carry no Campaign Console line | Its page is opened | The status is Not placed, the record says so over HTTP, and the page names the gap | `not-placed` | Console |
 
@@ -164,7 +164,7 @@ inherits what the one before it booked.
 | **PL-02** | The console never uses a browser dialog | The demo world | A destructive action is started from a listing | Our own dialog appears and the browser is never asked to confirm | `demo` | Console |
 | **PL-03** | Every date range in the product goes through the one calendar | The demo world | A date range is opened in the deal sheet and again in a listing filter | Both are the same control, and no native date input exists anywhere | `demo` | Console |
 | **PL-04** | Screens speak to the backend only through the API layer | The demo world | The transport is stood in front of and the console is driven | Every request passes through it — no screen reaches for a URL of its own | `demo` | Console |
-| **PL-05** | Big numbers are said the way a seller says them, with the exact figure on hover | The demo world | A deal value is read from the list | It is shown in lakh or crore shorthand and carries the exact number in its title | `demo` | Console |
+| **PL-05** | Big numbers are said the way ad-ops says them, with the exact figure on hover | The demo world | A deal value is read from the list | It is shown in lakh or crore shorthand and carries the exact number in its title | `demo` | Console |
 | **PL-06** | A scenario swap changes the console without a restart | The demo world on screen | The world is reset to the empty scenario and the page reloaded | The console reflects the new world immediately | `demo` | Console |
 
 ## Reports
@@ -218,7 +218,7 @@ inherits what the one before it booked.
 - **CR-03** — A creative that is running somewhere cannot be deleted
 - **REP-01** — Reporting splits by what we sell and by where it was measured
 - **MOCK-01** — Every scenario loads, and each one is a different world
-- **CV-01** — The list carries what a seller sorts by, and nothing they do not
+- **CV-01** — The list carries what ad-ops sorts by, and nothing they do not
 - **CV-03** — Upload asks for the files first, and works out what each one is
 - **CV-05** — Saving waits for the advertiser, leaves failing files out, and saving approves
 - **CV-07** — The preview is our own surface: light, split, with the advertiser stated first

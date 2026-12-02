@@ -159,8 +159,8 @@ function sharingHtml() {
     <span class="pc">${o.share}%</span></div>`).join('');
   return `<div class="sharing ${sh.crowded ? 'crowded' : ''}">
     <div class="shline">
-      <b>${sh.combined}%</b> of the strip, this one included
-      <span class="${sh.crowded ? 'warn' : 'ok'}">· ${sh.crowded ? `busy over ${sh.ceiling}%` : 'no waiting'}</span>
+      Strip <b>${sh.combined}%</b> full, with this one
+      <span class="${sh.crowded ? 'warn' : 'ok'}">· ${sh.crowded ? `over ${sh.ceiling}% — slots wait` : 'no queue'}</span>
     </div>
     ${queue ? `<div class="queue">${queue}</div>` : ''}
     <button class="link shmore" onclick="B.shareOpen=!B.shareOpen;$('sharingBox').innerHTML=sharingHtml()">${open ? 'Hide' : `Who else (${sh.others.length})`}</button>
@@ -276,7 +276,7 @@ function paintAttached() {
   el.innerHTML = `<div class="bsh"><h2>Creatives</h2>${n ? `<span class="aside">${n}</span>` : ''}
       <span class="grow"></span>
       <button class="btn ghost small" id="bAdd" onclick="chooseCreative()">Add creative</button></div>
-    ${n ? `<div class="film">${B.creatives.map(filmItem).join('')}</div>` : '<div class="bnone">None yet</div>'}
+    ${n ? `<div class="film">${B.creatives.map(filmItem).join('')}</div>` : '<div class="bnone">None</div>'}
     ${n > 1 ? `<div class="rules">${ruleRow('Rotation', `<div class="seg small">${rot.map(r => `
         <button class="${B.rotation === r.id ? 'on' : ''}" onclick="setRotation('${r.id}')">${esc(r.name)}</button>`).join('')}</div>`)}</div>
       ${sequenceHtml()}

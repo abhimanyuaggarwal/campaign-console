@@ -52,7 +52,7 @@ async function paintReportList() {
           <td>${esc(rangeLabel(r.config.range?.preset || r.config.range?.from ? r.config.range : { preset: String(r.config.range || 14) }))}</td>
           <td class="num"><button class="link" onclick="event.stopPropagation(); delReport('${r.id}')">Delete</button></td>
         </tr>`).join('')}</tbody></table>`
-      : '<div class="empty"><b>No reports yet</b>Build one, run it, and save it to come back to.</div>'}
+      : '<div class="empty"><b>No reports yet</b></div>'}
     </div>`;
 }
 
@@ -159,7 +159,7 @@ function paintBuilder() {
                     .map(x => `<button class="opt" onclick="addFilterValue('${d}','${esc(x.value)}')"><span class="nm">${esc(x.label)}</span></button>`).join('')
                   || '<div class="pnone">Nothing left to add</div>')}
               </div>
-            </div>`).join('') : '<div class="smallnote">Everything, unless you narrow it.</div>'}
+            </div>`).join('') : '<div class="smallnote">None</div>'}
           ${filterable.length ? `<span class="qadd">${pickerHtml('pkFilter', '＋ Add a filter', 0, 'Search',
             filterable.map(d => `<button class="opt" onclick="addFilter('${d.id}')"><span class="nm">${esc(d.name)}</span></button>`).join(''))}</span>` : ''}
         </div>
@@ -260,8 +260,7 @@ function paintResult() {
   if (!box) return;
   const d = RP.result;
   if (!d) {
-    box.innerHTML = `<div class="card"><div class="empty"><b>${RP.busy ? 'Running…' : 'Nothing run yet'}</b>${
-      RP.busy ? '' : 'Set up the query on the left, then run it.'}</div></div>`;
+    box.innerHTML = `<div class="card"><div class="empty"><b>${RP.busy ? 'Running…' : 'Nothing run yet'}</b></div></div>`;
     return;
   }
   const fmtv = (v, col) => v == null ? '—' : col?.unit === '%' ? v + '%' : num(v);
@@ -285,7 +284,7 @@ function paintResult() {
         </tr></tfoot>` : ''}
       </table></div>
     </div>
-    <div class="smallnote" style="margin-top:12px">Both counted by Slike analytics, neither estimated.</div>`;
+    <div class="smallnote" style="margin-top:12px">Counted by Slike analytics</div>`;
 }
 
 async function saveThisReport() {

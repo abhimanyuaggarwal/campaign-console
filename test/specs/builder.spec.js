@@ -40,7 +40,7 @@ test({
   title: 'One page: every section open, the act in the head, targeting is properties then viewing',
   given: 'A new campaign on a deal',
   when: 'An ad type is chosen',
-  then: 'Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Viewing',
+  then: 'Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'before: one question').toEqual(['Ad type']);
@@ -50,7 +50,7 @@ test({
       .toEqual(['Campaign', 'Targeting', 'Delivery', 'Creatives']);
     expect(await ev(() => !!document.querySelector('.steprail, .actbar')), 'no wizard').toBeFalsy();
     expect(await ev(() => document.querySelector('.ehead #bookBtn')?.textContent), 'the act').toBe('Book campaign');
-    expect(await ev(() => [...document.querySelectorAll('#secWhere .rule > label')].map(x => x.textContent)), 'targeting').toEqual(['Properties', 'Viewing']);
+    expect(await ev(() => [...document.querySelectorAll('#secWhere .rule > label')].map(x => x.textContent)), 'targeting').toEqual(['Properties', 'Streams']);
   },
 });
 
@@ -214,13 +214,13 @@ test({
   title: 'The first showing is a dial ad-ops sets, and leads Delivery',
   given: 'A banner campaign',
   when: 'The Delivery rows are read',
-  then: 'First shows at is the first row, starts at 30 seconds, and Frequency counts from it',
+  then: 'First at is the first row, starts at 30 seconds, and Frequency counts from it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
     await wait(900);
     const labels = await ev(() => [...document.querySelectorAll('#secDelivery .rule > label')].map(l => l.textContent.trim()));
-    expect(labels[0], 'first row').toBe('First shows at');
+    expect(labels[0], 'first row').toBe('First at');
     expect(await ev(() => B.exposure.first_at_s), 'default').toBe(30);
     const freq = await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Frequency/.test(r.textContent))?.textContent || '');
     expect(freq, 'derived').toContain('6 times in a 30-minute view');

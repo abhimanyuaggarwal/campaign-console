@@ -87,7 +87,7 @@ test({
 
 test({
   id: 'PL-05', journey: J,
-  title: 'Big numbers are said the way a seller says them, with the exact figure on hover',
+  title: 'Big numbers are said the way ad-ops says them, with the exact figure on hover',
   given: 'The demo world',
   when: 'A deal value is read from the list',
   then: 'It is shown in lakh or crore shorthand and carries the exact number in its title',

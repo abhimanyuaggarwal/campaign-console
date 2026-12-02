@@ -263,7 +263,7 @@ function startVersion(c, fields, what, by) {
 app.post('/v2/creatives', (req, res) => {
   const b = req.body || {};
   const fmt = formatById(b.format);
-  if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Pick what kind of ad this is');
+  if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Choose the ad type');
   /* A ticker arrives as a strip the client drew. It used to take a typed line too; that path is
      refused by name until the player can draw type on every surface (user call, 1 Nov 2026). */
   const asText = fmt.asset === 'text' && !b.file?.width;
@@ -514,7 +514,7 @@ app.post('/v2/agreements', (req, res) => {
   const b = req.body || {};
   const { advertiser_id, name, starts, ends, value, contact } = b;
   if (!advertiser(advertiser_id)) return bad(res, 'ADVERTISER_REQUIRED', 'Pick or add the advertiser');
-  if (!(name || '').trim()) return bad(res, 'NAME_REQUIRED', 'Give the deal a name the client would recognise');
+  if (!(name || '').trim()) return bad(res, 'NAME_REQUIRED', 'Name the deal');
   if (!starts || !ends) return bad(res, 'DATES_REQUIRED');
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
   if (contact && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(contact).trim())) {
@@ -572,15 +572,15 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const b = req.body || {};
   const draft = !!b.draft;
   const fmt = formatById(b.format);
-  if (!fmt) return bad(res, 'FORMAT_REQUIRED', 'Pick what kind of ad this is');
-  if (!['impressions', 'exclusivity'].includes(b.deal_type)) return bad(res, 'DEAL_TYPE_REQUIRED', 'Say how it was sold');
-  if (!draft && b.deal_type === 'impressions' && !(Number(b.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'An impressions deal needs a number');
+  if (!fmt) return bad(res, 'FORMAT_REQUIRED', 'Choose the ad type');
+  if (!['impressions', 'exclusivity'].includes(b.deal_type)) return bad(res, 'DEAL_TYPE_REQUIRED', 'Choose Impressions or Exclusive');
+  if (!draft && b.deal_type === 'impressions' && !(Number(b.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
 
   // where and when it shows — a property of the campaign, never of the file
   const allowed = placementsFor(b.format);
   const pl = placementById(b.placement) || allowed[0];
   if (!pl || !allowed.some(x => x.id === pl.id)) {
-    return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run ${pl ? pl.name.toLowerCase() : 'there'}`);
+    return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name} can’t run as ${pl ? pl.name : 'that'}`);
   }
   // the schedule: how long it holds, how often it comes back
   const wrong = checkExposure(b.format, { ...defaultExposure(b.format), ...(b.exposure || {}) });
@@ -596,7 +596,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   // the format decides what is even possible — refuse rather than silently drop
   const badStream = (targeting.streams || []).find(s => !fmt.streams.includes(s));
   if (badStream) return bad(res, 'STREAM_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run on ${badStream}`);
-  if (!draft && !targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose what is playing');
+  if (!draft && !targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
 
   const flight = { starts: b.flight?.starts || ag.starts, ends: b.flight?.ends || ag.ends };
   if (flight.ends < flight.starts) return bad(res, 'DATES_BACKWARDS');
@@ -719,9 +719,9 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   const b = req.body || {};
   if (b.format && b.format !== c.format)
-    return bad(res, 'FORMAT_LOCKED', 'What kind of file plays cannot change. Book a new campaign instead.');
+    return bad(res, 'FORMAT_LOCKED', 'Ad type is locked once booked — book a new campaign');
   if (b.deal_type && b.deal_type !== c.deal_type)
-    return bad(res, 'DEAL_TYPE_LOCKED', 'How it was sold cannot change. Book a new campaign instead.');
+    return bad(res, 'DEAL_TYPE_LOCKED', 'Sold-as is locked once booked — duplicate the campaign instead');
 
   const fmt = formatById(c.format);
   const before = JSON.parse(JSON.stringify(c));
@@ -733,7 +733,7 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   const allowed = placementsFor(c.format);
   const pl = placementById(next.placement) || allowed[0];
-  if (!allowed.some(x => x.id === pl.id)) return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run ${pl.name.toLowerCase()}`);
+  if (!allowed.some(x => x.id === pl.id)) return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name} can’t run as ${pl.name}`);
   next.placement = pl.id;
   if (b.exposure !== undefined) {
     const wrong = checkExposure(c.format, { ...defaultExposure(c.format), ...b.exposure });
@@ -741,9 +741,9 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   }
   next.exposure = normaliseExposure(next);
 
-  if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose what is playing');
+  if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
   if (next.flight.ends < next.flight.starts) return bad(res, 'DATES_BACKWARDS');
-  if (c.status !== 'draft' && c.deal_type === 'impressions' && !(Number(next.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'An impressions deal needs a number');
+  if (c.status !== 'draft' && c.deal_type === 'impressions' && !(Number(next.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
 
   // the same clash rule as booking — an edit cannot take what someone else already owns
   const avail = checkAvailability({ targeting: next.targeting, flight: next.flight, deal_type: c.deal_type,
@@ -768,8 +768,8 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   if (c.status !== 'draft') return bad(res, 'NOT_A_DRAFT', 'This campaign is already live');
-  if (c.deal_type === 'impressions' && !(Number(c.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the number of impressions first');
-  if (!c.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose what is playing first');
+  if (c.deal_type === 'impressions' && !(Number(c.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal first');
+  if (!c.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams first');
   if (!(c.creatives || []).length) return bad(res, 'CREATIVE_REQUIRED', 'Attach a creative first');
 
   const avail = checkAvailability({ targeting: c.targeting, flight: c.flight, deal_type: c.deal_type,
@@ -789,7 +789,7 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
 app.post('/v2/campaigns/:id/:action(pause|resume)', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
-  if (c.status === 'draft') return bad(res, 'IS_A_DRAFT', 'A draft is not delivering, so there is nothing to pause');
+  if (c.status === 'draft') return bad(res, 'IS_A_DRAFT', 'A draft isn’t delivering');
   if (req.params.action === 'pause') {
     c.status = 'paused';
     (c.history ||= []).push({ at: Date.now(), by: user(req), changes: ['Paused'] });

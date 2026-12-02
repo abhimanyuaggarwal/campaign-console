@@ -23,7 +23,7 @@ function paintDeals() {
   paintCount('deals', rows.length, all.length);
   $('list-deals').innerHTML = rows.length ? `
       <table>
-        <thead><tr><th>Deal</th><th>Advertiser</th><th>Runs</th><th class="num">Value</th>
+        <thead><tr><th>Deal</th><th>Advertiser</th><th>Dates</th><th class="num">Value</th>
           <th class="num">Delivered</th><th>Status</th></tr></thead>
         <tbody>${pageOf('deals', rows).map(a => `
           <tr class="click" onclick="go('agreement',{id:'${a.id}'})">
@@ -32,15 +32,17 @@ function paintDeals() {
             <td>${esc(a.advertiser)}
               <div class="smallnote">${a.agency ? `via ${esc(a.agency)}` : esc(a.category || 'Direct')}</div></td>
             <td>${fmtDate(a.starts)} – ${fmtDate(a.ends)}</td>
-            <td class="num">${money(a.value)}
+            <td class="num"><span title="${money(a.value)}">₹${lk(a.value)}</span>
               ${a.rate_type ? `<div class="smallnote">${esc(rateName(a.rate_type))}</div>` : ''}</td>
-            <td class="num">${a.goal ? `${num(a.delivered)} <span class="smallnote">/ ${num(a.goal)}</span>` : num(a.delivered)}</td>
+            <td class="num">${a.goal
+              ? `<span title="${num(a.delivered)} of ${num(a.goal)}">${lk(a.delivered)} <span class="smallnote">of ${lk(a.goal)}</span></span>`
+              : `<span title="${num(a.delivered)}">${lk(a.delivered)}</span>`}</td>
             <td>${statusPill(a.status)}</td>
           </tr>`).join('')}</tbody>
       </table>`
     : all.length
       ? '<div class="empty"><b>Nothing matches</b>No deal fits that search and those filters.</div>'
-      : '<div class="empty"><b>No deals yet</b>A deal is what the client signed. Add the campaigns underneath it.</div>';
+      : '<div class="empty"><b>No deals yet</b></div>';
 }
 
 async function viewAgreement() {
@@ -52,7 +54,7 @@ async function viewAgreement() {
       <button class="eh-back" onclick="go('agreements')">←</button>
       <div class="eh-title">
         <h1>${esc(a.name)}</h1>
-        <div class="eh-sub">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ${money(a.value)} · ${esc(a.owner)}</div>
+        <div class="eh-sub">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ₹${lk(a.value)} · ${esc(a.owner)}</div>
       </div>
       ${statusPill(a.status)}
       <span class="eh-gap"></span>
@@ -80,7 +82,7 @@ function paintCampaignList() {
   paintCount('campaigns', rows.length, all.length);
   $('list-campaigns').innerHTML = rows.length ? `
       <table>
-        <thead><tr><th>Campaign</th><th>Format</th><th>Runs</th><th>Sold as</th>
+        <thead><tr><th>Campaign</th><th>Ad type</th><th>Flight</th><th>Goal</th>
           <th class="num">Delivered</th><th>Status</th><th></th></tr></thead>
         <tbody>${pageOf('campaigns', rows).map(c => `
           <tr class="click" onclick="openCampaign('${c.id}')">
@@ -92,13 +94,13 @@ function paintCampaignList() {
               ? `<span title="${num(c.goal)}">${lk(c.goal)} impressions</span>`
               : '<span class="pill teal">Exclusive</span>'}</td>
             <td class="num"><span title="${num(c.delivered)}">${lk(c.delivered)}</span>${c.goal ? `<div class="smallnote">${Math.round((c.delivered / c.goal) * 100)}%</div>` : ''}</td>
-            <td>${statusPill(c.status)}</td>
+            <td>${statusPill(campStatus(c))}</td>
             <td class="num" style="color:var(--faint)">›</td>
           </tr>`).join('')}</tbody>
       </table>`
     : all.length
       ? '<div class="empty"><b>Nothing matches</b>No campaign on this deal fits that search.</div>'
-      : '<div class="empty"><b>Nothing booked yet</b>Add one campaign for each kind of ad they bought.</div>';
+      : '<div class="empty"><b>No campaigns yet</b></div>';
 }
 
 /* Plain-English read-back of a targeting object — used in tables and in the builder. */
@@ -118,7 +120,7 @@ function readbackOf(t) {
   }
   if (t.streams?.length && t.streams.length < 3) bits.push(t.streams.map(s => invName('streams', s)).join(', '));
   if (t.countries?.length) bits.push(t.countries.join(', '));
-  if (Object.keys(t.daypart_by || {}).length) bits.push('daypart differs by viewing');
+  if (Object.keys(t.daypart_by || {}).length) bits.push('daypart by stream');
   else if (t.daypart && t.daypart !== 'all') bits.push(invName('dayparts', t.daypart));
   return bits.join(' · ');
 }
@@ -141,18 +143,17 @@ async function peekDeal(id) {
         ${thumb(crs[0] || {}, 44)}
         <span class="pk"><b class="ell">${esc(c.name)}</b>
           <span class="ell quiet2">${esc(formatName(c.format))}</span></span>
-        ${statusPill(c.status)}
+        ${statusPill(campStatus(c))}
       </div>
       <div class="cfacts">
         ${f('Sold as', c.deal_type === 'exclusivity' ? 'Exclusivity'
           : `<span title="${num(c.goal)}">${lk(c.goal)} impressions</span>`)}
-        ${f('Runs', `${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}`)}
-        ${f('Shows', esc(scheduleLine(c)))}
-        ${f('Where', esc(readbackOf(c.targeting) || 'Everywhere'))}
-        ${f('Creative', crs.length ? crs.map(x => esc(x.name)).join('<br>')
-          : '<span class="warn">None — it will not air until one is attached</span>')}
+        ${f('Flight', `${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}`)}
+        ${f('Frequency', esc(scheduleLine(c)))}
+        ${f('Targeting', esc(readbackOf(c.targeting) || 'All properties'))}
+        ${f('Creative', crs.length ? crs.map(x => esc(x.name)).join('<br>') : '<span class="warn">None</span>')}
         ${c.deal_type === 'exclusivity'
-          ? f('Shown', `<span title="${num(c.delivered)}">${lk(c.delivered)}</span> — counted by Slike analytics`)
+          ? f('Delivered', `<span title="${num(c.delivered)}">${lk(c.delivered)}</span>`)
           : ''}
       </div>
       ${pct != null ? `<div class="cdeliv">

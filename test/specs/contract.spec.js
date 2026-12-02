@@ -79,7 +79,7 @@ test({
   title: 'A deal without an advertiser is refused in words',
   given: 'The demo world',
   when: 'A deal is posted with no advertiser',
-  then: 'It is refused 422 with a machine-readable reason and a hint a seller can act on',
+  then: 'It is refused 422 with a machine-readable reason and a hint ad-ops can act on',
   async run({ api, expect }) {
     const r = await api.post('/v2/agreements', { name: 'nobody', starts: '2026-09-01', ends: '2026-09-10' });
     expect(r.status, 'status').toBe(422);

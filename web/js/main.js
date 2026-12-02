@@ -7,7 +7,7 @@ function go(view, params = {}) {
   if (S.view === 'build' && typeof B !== 'undefined' && B.format && !B.left && !B.editing) {
     // the question is asked in our own words, and answering it resumes the navigation
     ask({ title: 'Leave this campaign half-built?', confirm: 'Leave it', cancel: 'Stay here',
-      body: 'Nothing here is saved yet. <b>Save as draft</b> keeps it without holding any inventory.' })
+      body: 'Nothing is saved. A draft holds no inventory.' })
       .then(yes => { if (yes) { B.left = true; go(view, params); } });
     return;
   }

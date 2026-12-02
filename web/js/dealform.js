@@ -23,8 +23,7 @@ function newAgreement() {
         <div class="field"><label>Buying through</label>
           ${selectHtml('agAgency', [{ value: '', label: 'Direct — no agency' },
             ...(inv.agencies || []).filter(a => !/^Direct/.test(a)).map(a => ({ value: a, label: a }))],
-            { search: 'Search agencies' })}
-          <span class="hint">The media agency placing the order for them.</span></div>
+            { search: 'Search agencies' })}</div>
       </div>
       <div class="cols" id="agNewAdvRow" hidden>
         <div class="field"><label>New advertiser</label><input id="agAdvNew" placeholder="Advertiser name"></div>
@@ -33,28 +32,23 @@ function newAgreement() {
       </div>
       <div class="field"><label>Deal name</label>
         <input id="agName" placeholder="Arena — August push"></div>
-      <div class="field"><label>Runs</label>
+      <div class="field"><label>Dates</label>
         ${pickerHtml('pkDeal', `${fmtDate(AGD.range.starts)} – ${fmtDate(AGD.range.ends)}`, 0, null,
           rangeCalHtml('deal'), momentRow('deal'))}</div>
       <div class="cols">
         <div class="field"><label>Value</label>
-          ${bigNumHtml('agValue', { prefix: '₹', placeholder: '50', defaultUnit: '100000' })}
-          <span class="hint">What the client is paying for this deal.</span></div>
+          ${bigNumHtml('agValue', { prefix: '₹', placeholder: '50', defaultUnit: '100000' })}</div>
         <div class="field"><label>Priced as</label>
-          ${selectHtml('agRate', (inv.rate_types || []).map(r => ({ value: r.id, label: r.name, note: r.what })),
-            { onPick: () => { const r = (S.inv.rate_types || []).find(x => x.id === selValue('agRate')); if ($('agRateHint')) $('agRateHint').textContent = r?.what || ''; } })}
-          <span class="hint" id="agRateHint">${esc((inv.rate_types || [])[0]?.what || '')}</span></div>
+          ${selectHtml('agRate', (inv.rate_types || []).map(r => ({ value: r.id, label: r.name })))}</div>
       </div>
       <button type="button" class="morelink" onclick="agMore()" id="agMoreBtn">＋ Billing &amp; contact</button>
       <div id="agMoreBox" hidden>
         <div class="cols">
-          <div class="field"><label>PO / IO number</label><input id="agPO" placeholder="MSIL/AUG/4471">
-            <span class="hint">The client’s own order reference — finance quotes it when invoicing.</span></div>
+          <div class="field"><label>PO / IO number</label><input id="agPO" placeholder="MSIL/AUG/4471"></div>
           <div class="field"><label>Payment terms</label>
             ${selectHtml('agTerms', [{ value: '', label: 'Not set' },
               ...(inv.payment_terms || []).map(t => ({ value: t, label: t,
-                note: t === 'Advance' ? 'paid before it runs' : `pay ${t.replace('Net ', '')} days after invoice` }))])}
-            <span class="hint">How long after invoicing the client pays.</span></div>
+                note: t === 'Advance' ? 'paid before it runs' : `pay ${t.replace('Net ', '')} days after invoice` }))])}</div>
         </div>
         <div class="cols">
           <div class="field"><label>Client contact</label><input id="agContactName" placeholder="Name"></div>

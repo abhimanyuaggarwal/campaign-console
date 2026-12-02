@@ -30,9 +30,9 @@ const BOOK_SORT = {
 };
 
 const BOOK_EMPTY = {
-  attention: ['Nothing needs you', 'Every live campaign is on pace, placed, and has a creative that runs to its last day.'],
-  live: ['Nothing is live', 'A campaign shows here from its first day.'],
-  upcoming: ['Nothing booked ahead', 'Booked campaigns and drafts wait here until their first day.'],
+  attention: ['Nothing needs attention', ''],
+  live: ['Nothing is live', ''],
+  upcoming: ['Nothing upcoming', ''],
   ended: ['Nothing has ended yet', ''],
 };
 
@@ -76,7 +76,7 @@ function paintBook() {
   const rows = found.filter(tab.has).sort(BOOK_SORT[tab.id]);
   paintCount('book', rows.length, BOOK.rows.filter(tab.has).length);
   const empty = !BOOK.rows.length ? ['No campaigns yet', 'Every campaign sits on a deal — start one with New campaign.']
-    : !rows.length && FL.book.q ? ['Nothing matches', 'No campaign fits that search.'] : BOOK_EMPTY[tab.id];
+    : !rows.length && FL.book.q ? ['No campaigns match', ''] : BOOK_EMPTY[tab.id];
   $('list-book').innerHTML = rows.length ? `
     <table class="booktbl">
       <thead><tr><th>Campaign</th><th>Flight</th><th>Delivery</th><th>${tab.id === 'ended' ? 'Outcome' : 'Attention'}</th></tr></thead>
@@ -128,13 +128,13 @@ const listOf = names => names.length <= 3 ? names.join(', ') : `${names.slice(0,
 
 // one word for what is wrong, one line for why; red only for what cannot air at all
 const ATT_WORDS = {
-  no_creative: a => ['No creative', a.starts ? `Starts ${fmtDate(a.starts)} with nothing that can play` : 'Nothing attached can play', 'bad'],
-  not_placed: a => ['Not placed', `No ${a.slot === 'preroll' ? 'pre-roll' : 'overlay'} line on ${listOf(a.properties)} yet`, ''],
-  creative_processing: () => ['Creative processing', 'With Slike — airs when it finishes', ''],
-  behind: a => ['Behind', `${a.delivered_pct}% delivered, ${a.flight_pct}% of the flight gone`, ''],
+  no_creative: a => ['No creative', a.starts ? `Starts ${fmtDate(a.starts)}` : 'Nothing attached can air', 'bad'],
+  not_placed: a => ['Not placed', `No ${a.slot === 'preroll' ? 'pre-roll' : 'overlay'} line on ${listOf(a.properties)}`, ''],
+  creative_processing: () => ['Creative processing', 'With Slike', ''],
+  behind: a => ['Behind', `${a.delivered_pct}% delivered at ${a.flight_pct}% of flight`, ''],
   runs_out: a => ['Creative runs out',
-    `${a.creatives === 1 ? 'Its only creative ends' : 'Its creatives end'} ${fmtDate(a.creative_ends)}; the flight runs to ${fmtDate(a.flight_ends)}`, ''],
-  ended_short: a => ['Ended short', `${num(a.owed)} impressions owed`, ''],
+    `${a.creatives === 1 ? 'Only creative ends' : 'Creatives end'} ${fmtDate(a.creative_ends)} · flight to ${fmtDate(a.flight_ends)}`, ''],
+  ended_short: a => ['Ended short', `${num(a.owed)} under goal`, ''],
 };
 // a button only where one press fixes it — the campaign opens with the library over it, not the editor
 const ATT_FIX = { no_creative: 'Add creative', runs_out: 'Add creative' };
