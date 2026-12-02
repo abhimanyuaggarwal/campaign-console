@@ -8,8 +8,9 @@
                     dates belong to the place, so they stay
      Remove         asks first only when it takes the campaign off air
    Each change saves at once through the editor's own PATCH, so the server's rules hold (this ad
-   type, this advertiser, something that can still air) and the history names what moved. Remove
-   campaign sits behind ⋯ — never one slip away from Pause. */
+   type, this advertiser, something that can still air) and the history names what moved. Duplicate
+   (a new flight, or a near-copy — 2 Dec 2026) and Remove campaign sit behind ⋯ — Remove never one
+   slip away from Pause. */
 
 let CAMP = null;        // the campaign on screen
 let campPrev = null;    // which creative the stage is showing
@@ -33,13 +34,15 @@ async function viewCampaign() {
   const ended = campEnded(c);
 
   // the acts, quiet to loud: the one that changes its state is the accent; the one that ends it is behind ⋯
-  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}', 1, ${S.params.from ? `'${S.params.from}'` : 'null'})">Edit</button>`];
+  const from = S.params.from ? `'${S.params.from}'` : 'null';
+  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}', ${from})">Edit</button>`];
   if (['live', 'no creative', 'not placed', 'creative processing'].includes(c.status) && !ended)
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   if (c.status === 'draft') act.push(`<button class="btn" onclick="activateCampaign('${c.id}')">Activate</button>`);
   act.push(`<span class="cp-more">${pickerHtml('cpMore', '⋯', 0, null,
-    `<button class="opt danger" onclick="closePickers();removeCampaign('${c.id}')"><span class="nm">Remove campaign</span></button>`)}</span>`);
+    `<button class="opt" onclick="closePickers();duplicateCampaign('${c.id}', ${from})"><span class="nm">Duplicate</span></button>
+     <button class="opt danger" onclick="closePickers();removeCampaign('${c.id}')"><span class="nm">Remove campaign</span></button>`)}</span>`);
 
   $('main').innerHTML = `
     <div class="ehead">

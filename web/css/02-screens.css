@@ -133,22 +133,7 @@
 .builder { display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:20px; align-items:start;
   padding-bottom:20px; }
 @media (max-width:1120px) { .builder { grid-template-columns:1fr; } }
-.builder.b3 { grid-template-columns:minmax(0,1fr) 420px; }
-.builder.b4 { grid-template-columns:minmax(0,1fr); }
-.builder.b4 .rail { display:none; }
-@media (max-width:1200px) { .builder.b3 { grid-template-columns:1fr; } }
 
-.steprail { display:flex; align-items:center; gap:0; margin-bottom:18px; }
-.steprail .st { display:flex; align-items:center; gap:8px; background:none; border:0; padding:0 14px 0 0;
-  cursor:default; color:var(--faint); font-size:var(--t-sm); font-weight:600; white-space:nowrap; }
-.steprail .st.done { cursor:pointer; color:var(--ink2); }
-.steprail .st.done:hover .n { border-color:var(--accent); color:var(--accent); }
-.steprail .st.on { color:var(--ink); }
-.steprail .n { width:22px; height:22px; border-radius:50%; border:1.5px solid var(--line); display:grid;
-  place-items:center; font-size:11px; font-weight:700; flex:0 0 auto; }
-.steprail .st.on .n { border-color:var(--accent); background:var(--accent); color:#fff; }
-.steprail .st.done .n { border-color:var(--accent); color:var(--accent); }
-.steprail .bar { flex:1; height:1px; background:var(--line); margin-right:14px; min-width:16px; }
 
 /* the rail: what you are building, always in view */
 .rail { position:sticky; top:128px; display:flex; flex-direction:column; gap:12px; }
@@ -162,29 +147,12 @@
 .rail .big { font-size:19px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
 
 
-.section { padding:15px 18px; border-bottom:1px solid var(--line2); display:flex; flex-direction:column; gap:11px; }
-.section:last-child { border-bottom:0; }
-.section > .sh { display:flex; align-items:baseline; gap:10px; }
-.section > .sh h2 { flex:0 0 auto; font-size:14px; font-weight:700; letter-spacing:.005em; }
-.section > .sh .aside { margin-left:auto; font-size:var(--t-xs); color:var(--faint); }
-.locked-val { display:flex; flex-direction:column; gap:2px; padding:11px 13px; border:1px solid var(--line);
-  border-radius:7px; background:var(--panel-2); max-width:340px; }
-.locked-val b { font-size:var(--t-sm); font-weight:650; }
-.locked-val span { font-size:var(--t-xs); color:var(--muted); }
 .subs { display:flex; flex-direction:column; gap:14px; }
 .rowfields { display:flex; gap:26px; flex-wrap:wrap; align-items:flex-start; }
 .rowfields > .field { flex:0 1 auto; }
 .rowfields .field { gap:7px; }
 
 /* ---------- availability ---------- */
-.avail { border-radius:var(--r); padding:14px 16px; display:flex; flex-direction:column; gap:10px;
-  font-size:var(--t-sm); }
-.avail.blocked { background:var(--red-soft); border:1px solid #EBC4BD; }
-.avail.tight { background:var(--amber-soft); border:1px solid #E9D6AC; }
-.avail.clear { background:var(--panel); border:1px solid var(--line); }
-.avail .ah { font-weight:700; display:flex; align-items:center; gap:7px; }
-.avail.blocked .ah { color:var(--red); }
-.avail.tight .ah { color:var(--amber); }
 .ledger { display:grid; grid-template-columns:1fr auto; gap:5px 18px; font-variant-numeric:tabular-nums; }
 .ledger .l { color:var(--muted); }
 .ledger .v { font-weight:650; text-align:right; }
@@ -623,7 +591,6 @@
 
 
 /* ---------- the zone: where it runs, as one aligned statement ---------- */
-.zone { display:flex; flex-direction:column; padding:6px 20px; }
 .zrow { display:grid; grid-template-columns:140px minmax(0,1fr); gap:4px 24px;
   padding:14px 0; border-top:1px solid var(--line2); align-items:start; }
 .zrow:first-child { border-top:0; }
@@ -671,21 +638,10 @@
 .hint.bad { color:var(--red); font-weight:600; }
 
 .box.clash { border-color:var(--red-soft); }
-.cwho { font-size:var(--t-sm); line-height:1.55; padding:2px 0 4px; }
-.cways { display:flex; flex-direction:column; gap:7px; align-items:stretch; }
-.cways .btn { justify-content:center; text-align:center; white-space:normal; line-height:1.35; }
-.cways .link { text-align:center; padding:2px; }
 /* in the wide centre column the ways out sit side by side, not stacked */
-#availBox .cways { flex-direction:row; align-items:center; flex-wrap:wrap; }
-#availBox .cways .btn { flex:0 0 auto; }
 #availBox .box.clash { margin-top:4px; }
 
 /* step 2: micro-labels over content — no label column eating a third of the card */
-.tsec { display:flex; flex-direction:column; gap:9px; }
-.tsec + .tsec { margin-top:22px; }
-.tlab { font-size:10.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
-  color:var(--muted); }
-.tprops { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .pchip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--line);
   background:var(--panel); border-radius:20px; padding:5px 10px 5px 6px; cursor:pointer;
   font-size:var(--t-xs); font-weight:600; color:var(--ink); }
@@ -847,21 +803,12 @@
 .availcard.wide .avline { font-size:var(--t-sm); }
 
 /* the clash, laid out — their claim on chips, the ways in as real controls */
-.claimbox { display:flex; flex-direction:column; gap:10px; padding:16px 18px; }
-.claimrow { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
-.claimrow .clk { font-size:var(--t-sm); font-weight:650; white-space:nowrap; }
 .claimchips { display:inline-flex; flex-wrap:wrap; gap:6px; }
 .oc { font-size:11.5px; font-weight:600; padding:3px 10px; border-radius:20px;
   background:var(--red-soft); color:var(--red); white-space:nowrap; }
 .oc.soft { background:var(--line2); color:var(--ink2); font-weight:550; }
 .oc.when { background:none; border:1px dashed var(--line); color:var(--muted); }
 .clmore { font-size:var(--t-xs); color:var(--muted); }
-.cwho.quiet { color:var(--muted); font-size:var(--t-xs); padding:0; }
-.claimways { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-top:2px; }
-.claimways .btn { flex:0 0 auto; }
-.ormove { display:inline-flex; align-items:center; gap:8px; }
-.ormove i { font-style:normal; font-size:var(--t-xs); color:var(--muted); white-space:nowrap; }
-.ormove .picker { display:inline-block; }
 
 /* room in this zone — the capacity card */
 
@@ -875,13 +822,6 @@
 .peekrow .pk span { font-size:var(--t-xs); color:var(--muted); }
 
 /* ---------- step 3: flowing controls + a hero preview ---------- */
-.rsflow { display:flex; flex-direction:column; }
-.rsb { padding:16px 20px; border-top:1px solid var(--line2); display:flex; flex-direction:column; gap:11px; }
-.rsb:first-child { border-top:0; }
-.rsh { display:flex; align-items:baseline; gap:10px; }
-.rsh h2 { font-size:14px; font-weight:700; }
-.rsh > span { font-size:var(--t-xs); color:var(--faint); }
-.rsh .link { margin-left:auto; }
 
 /* the creative filmstrip — small in-player thumbs, the hero flips between them */
 .film { display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; }
@@ -910,15 +850,10 @@
 /* the hero preview in the rail */
 .herobox { border:1px solid var(--line); border-radius:var(--r); background:var(--panel-2);
   overflow:hidden; position:sticky; top:128px; }
-.herohd { font-size:var(--t-xs); font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-  color:var(--faint); padding:9px 13px; border-bottom:1px solid var(--line); }
 .herobox .hero { padding:10px 12px 0; }
 .herocap { padding:8px 12px 10px; display:flex; flex-direction:column; gap:1px; }
 .herocap b { font-size:var(--t-sm); font-weight:650; color:var(--ink); }
 .herocap span { font-size:var(--t-xs); color:var(--muted); }
-.builder.b3 #sharingBox:not(:empty) { margin-top:10px; }
-.builder.b3 .sharing { gap:4px; }
-.builder.b3 .shrow { padding:2px 0; }
 
 /* ---------- how often it shows — a setting is a ROW: its label, then its control; the derived line
    sits under the rows as their consequence (the Player Console's Delivery-settings grammar, 31 Oct) ---------- */
@@ -936,30 +871,8 @@
 .finetune .rules { margin-top:6px; border-top:1px solid var(--line-soft); }
 
 /* the compact campaign summary beneath the preview */
-.herodl { margin:0; padding:9px 12px 11px; border-top:1px solid var(--line);
-  display:grid; grid-template-columns:auto 1fr; gap:3px 12px; font-size:var(--t-xs); }
-.herodl dt { color:var(--muted); }
-.herodl dd { margin:0; color:var(--ink); text-align:right; }
 
 /* ---------- step 4: the order, readable at arm's length ---------- */
-.review { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(280px,1fr); gap:26px;
-  padding:22px 24px; align-items:start; }
-@media (max-width:1000px) { .review { grid-template-columns:1fr; } }
-.rvmain { display:flex; flex-direction:column; gap:14px; }
-.rvsold { font-size:var(--t-xs); font-weight:700; letter-spacing:.07em; text-transform:uppercase;
-  color:var(--faint); }
-.rvhead { font-size:30px; font-weight:750; letter-spacing:-.02em; color:var(--ink); line-height:1.15;
-  font-variant-numeric:tabular-nums; }
-.rvhead span { font-size:17px; font-weight:550; color:var(--ink2); letter-spacing:0; }
-.rvfacts { margin:2px 0 0; display:grid; grid-template-columns:auto 1fr; gap:8px 18px;
-  font-size:var(--t-sm); max-width:56ch; }
-.rvfacts dt { color:var(--muted); }
-.rvfacts dd { margin:0; color:var(--ink); font-weight:550; }
-.rvcreatives { display:flex; flex-wrap:wrap; gap:6px; }
-.rvchip { font-size:var(--t-xs); font-weight:600; color:var(--ink2); background:var(--panel-2);
-  border:1px solid var(--line); border-radius:20px; padding:4px 11px; }
-.rvwarn { font-size:var(--t-sm); color:var(--red); font-weight:600; }
-.rvside .hero .stage { border-radius:8px; }
 
 /* ---------- the creative modal: a dark room around the player ---------- */
 /* THE CREATIVE SHEET — sixty / forty. The player is the hero on the left and never scrolls; the
@@ -1106,22 +1019,6 @@
 
 
 /* ---------- the tuning ribbon: settings you play, on the player ---------- */
-.herohd { display:flex; align-items:baseline; }
-.herohd .tune { margin-left:auto; font-size:var(--t-xs); letter-spacing:0; text-transform:none;
-  font-weight:650; }
-.hero.click { cursor:pointer; }
-.ribbon { display:flex; flex-wrap:wrap; gap:6px; padding:10px 12px 12px; align-items:center; }
-.rbt { display:flex; flex-direction:column; align-items:flex-start; gap:1px; border:1.5px solid var(--line);
-  border-radius:9px; background:var(--panel); padding:6px 11px; cursor:pointer; text-align:left;
-  transition:border-color .12s ease, transform .08s ease; }
-.rbt:hover { border-color:var(--accent); }
-.rbt:active { transform:scale(.96); }
-.rbt i { font-style:normal; font-size:10px; color:var(--muted); }
-.rbt b { font-size:var(--t-xs); font-weight:700; color:var(--accent); white-space:nowrap; }
-.rbt.lk { cursor:default; opacity:.65; }
-.rbt.lk:hover { border-color:var(--line); }
-.rbt.lk b { color:var(--ink2); }
-.rbnote { flex-basis:100%; font-size:10px; color:var(--faint); padding-top:2px; }
 .stage.pulse { animation:stpulse .35s ease; }
 @keyframes stpulse { 0% { box-shadow:0 0 0 0 var(--accent-soft); } 50% { box-shadow:0 0 0 5px var(--accent-soft); } 100% { box-shadow:0 0 0 0 transparent; } }
 @media (prefers-reduced-motion:reduce) { .stage.pulse { animation:none; } }
@@ -1247,14 +1144,6 @@
 /* THE PLAYER'S LAYOUTS (1 Nov 2026) — each slot the player can draw, previewed clean: the scene,
    the ad's place, nothing else. The drawn one is lit; any other is a fact about the player. The same
    mini stage leads each format tile, so the picture comes before the words. */
-.layouts { display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:12px; margin-top:14px; }
-.laycard { border:1.5px solid var(--line); border-radius:var(--r); background:var(--panel); padding:8px;
-  display:flex; flex-direction:column; gap:8px; }
-.laycard.on { border-color:var(--accent); background:var(--accent-soft); }
-.laycard:not(.on) { opacity:.72; }
-.laytx { display:flex; flex-direction:column; gap:1px; padding:0 2px 2px; }
-.laytx b { font-size:var(--t-sm); font-weight:650; }
-.laytx small { font-size:var(--t-xs); color:var(--muted); line-height:1.4; }
 .stage.mini { border-radius:6px; }
 .stage.mini .adslot { background:linear-gradient(135deg,var(--accent) 0%,#6AA6FF 100%);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.22); }
@@ -1532,3 +1421,49 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 .attk { display:flex; align-items:center; gap:7px; font-weight:600; color:var(--ink); }
 .adot { width:7px; height:7px; border-radius:50%; flex:0 0 7px; background:var(--chg); }
 .adot.bad { background:var(--bad); }
+
+/* ---------- the campaign editor: one page (2 Dec 2026, decision 4) ----------
+   Four section cards on the left — Campaign · Targeting · Delivery · Creatives — each a stack of
+   label-left rows (the Player Console's grammar); the rail on the right holds the answer: what
+   this edit changes, is the zone free / will it fit, and the player. The act is in the head. */
+.builder { grid-template-columns:minmax(0,1fr) 380px; padding-bottom:40px; }
+.bsecs { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.bsec { padding:14px 20px 12px; }
+.bsh { display:flex; align-items:center; gap:10px; min-height:28px; margin-bottom:2px; }
+.bsh h2 { font-size:14px; font-weight:700; }
+.bsh .aside { font-size:var(--t-xs); font-weight:650; color:var(--ink-faint); }
+.bsh .grow { flex:1; }
+.bsh > .link { margin-left:auto; font-size:var(--t-xs); }
+.bsec .tiles { grid-template-columns:repeat(4,minmax(0,1fr)); margin:6px 0 4px; }
+.bsec .rule { padding:9px 0; }
+.bsec .rule.top { align-items:start; }
+.bsec .rule.top > label { padding-top:11px; }
+.bsec .rule.fact .rctl { font-size:13px; color:var(--ink); font-weight:550; }
+.bval { font-size:13px; font-weight:600; color:var(--ink); }
+.bin { width:100%; max-width:460px; border:1px solid var(--line); border-radius:8px; padding:7px 10px;
+  font:inherit; font-size:13px; color:var(--ink); background:var(--panel); }
+.bin:hover { border-color:var(--line-strong); }
+.bin:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+.bin::placeholder { color:var(--ink-faint); }
+.bsec .dows .dow { width:30px; height:30px; font-size:12px; }
+.bsec .daypresets { margin-left:6px; }
+.dhint { font-size:var(--t-xs); color:var(--ink-faint); margin-left:4px; }
+.dhint.bad { color:var(--bad); font-weight:600; }
+.bsec .vaccs { width:100%; gap:8px; }
+.bsec .vacc .vh { padding-top:11px; padding-bottom:11px; }
+.bsec .vbody { padding-left:48px; }
+.bsec .film { margin:6px 0 4px; }
+.bsec .seq { margin:0 0 8px 190px; }
+.bsec .cvrline:not(:empty) { margin-top:8px; }
+.bsec .finetune { margin:4px 0 2px; }
+.bnone { font-size:13px; color:var(--ink-faint); padding:4px 0 6px; }
+.eh-why { font-size:12px; color:var(--ink-faint); white-space:nowrap; }
+.builder .rail { top:136px; max-height:calc(100vh - 152px); overflow-y:auto; }
+.builder .herobox .hero { padding:10px 10px 0; }
+.builder #sharingBox:not(:empty) { padding:0 12px 10px; }
+.chbox { padding-bottom:12px; }
+.chbox .difflist { margin:8px 14px 0 28px; padding:0; font-size:13px; line-height:1.55; }
+.chwarn { margin:8px 14px 0; font-size:12.5px; font-weight:600; color:var(--bad); }
+@media (max-width:1120px) { .builder .rail { position:static; max-height:none; } .bsec .seq { margin-left:0; } }
+.bsecs > .card { margin:0; }
+.builder .herobox .hero { padding:10px; }

@@ -20,8 +20,9 @@ const BIGNUM_UNITS = {};   // which dialect each field speaks
 const splitUnit = (total, units, dflt) => {
   const t = Number(total) || 0;
   if (!t) return { n: '', unit: dflt || units[1]?.value || '1' };
-  // the largest unit that divides the number into something a person would say
-  const best = [...units].reverse().find(u => t >= Number(u.value)) || units[0];
+  // the largest unit that says the number exactly, in at most two decimals — an amount is never rounded
+  const exact = u => t >= Number(u.value) && Math.round(t * 100) % Number(u.value) === 0;
+  const best = [...units].reverse().find(exact) || units[0];
   return { n: +(t / Number(best.value)).toFixed(2), unit: best.value };
 };
 
@@ -53,7 +54,7 @@ function numEcho(id) {
   const w = $(`w-${id}`);
   const pfx = $(id).closest('.numrow')?.querySelector('.pfx')?.textContent || '';
   if (w) w.textContent = total ? `${pfx}${num(total)}` : '';
-  if (id === 'bGoal') { B.goal = total || ''; syncNext(); renderRail(); }
+  if (id === 'bGoal') { B.goal = total || ''; syncBook(); }
 }
 /* Someone who pasted 5000000 meant fifty lakh, not fifty lakh lakh — so say it back properly. */
 
@@ -350,12 +351,12 @@ const RANGE_CTX = {
     // a day the pattern skips is crossed out right on the calendar — the answer where the question is
     skip: dt => B.t?.days?.length && dt >= B.flight.starts && dt <= B.flight.ends
       && !B.t.days.includes(dowOf(dt)),
-    done() { syncNext(); if (B.step === 2) runAvailability(); },
+    done() { paintDaysHint(); runAvailability(); },
     jump(mo) {
       B.flight = { starts: mo.starts, ends: mo.ends };
       B.cal = { month: mo.starts.slice(0, 7), pick: null };
       B.t.days = [];   // a festival window is every-day by nature
-      stepBought(); syncNext();
+      paintCampaignSec(); runAvailability();
     },
   },
   deal: {

@@ -639,7 +639,6 @@ function uploadCreative() {
 
 function renderUpload() {
   const u = UPLOADERS.page || makeUploader({ id: 'page', mode: 'page' });
-  document.body.classList.remove('has-actbar');   // the act lives in the head now
   $('main').innerHTML = `<div class="ehead ul-head" id="upHead"></div><div id="up-page"></div>`;
   upPaintHead(u);
   upPaint(u);

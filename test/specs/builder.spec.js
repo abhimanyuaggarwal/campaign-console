@@ -1,4 +1,4 @@
-/* ═════ builder.spec.js — booking a campaign, including the moments it must refuse. ═════ */
+/* ═════ builder.spec.js — booking a campaign on the one-page editor, including the moments it must refuse. ═════ */
 
 import { test } from '../harness.js';
 
@@ -9,6 +9,13 @@ const openBuilder = async (ev, wait, dealId = 'ag_1008') => {
   await ev(async id => { await buildCampaign(id); }, dealId);
   await wait(700);
 };
+// Live Streams on Speaking Tree — a zone nobody holds
+const clearZone = async (ev, wait) => {
+  await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; afterTargeting(); });
+  await wait(2400);
+};
+const setGoal = (ev, n, unit) => ev(([n, unit]) => { const el = document.getElementById('bGoal'); el.value = n; pickOption('u-bGoal', unit, true); numEcho('bGoal'); }, [n, unit]);
+const bookOff = ev => ev(() => !!document.querySelector('.ehead #bookBtn')?.disabled);
 
 test({
   id: 'BK-01', journey: J, tags: ['smoke'],
@@ -30,17 +37,20 @@ test({
 
 test({
   id: 'BK-02', journey: J, tags: ['smoke'],
-  title: 'Targeting is properties first, then viewing — and nothing else',
-  given: 'A campaign at step two',
-  when: 'The targeting step is shown',
-  then: 'There are exactly two headings, Properties and Viewing',
+  title: 'One page: every section open, the act in the head, targeting is properties then viewing',
+  given: 'A new campaign on a deal',
+  when: 'An ad type is chosen',
+  then: 'Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Viewing',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
+    expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'before: one question').toEqual(['Ad type']);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => nextStep());
     await wait(2400);
-    expect(await ev(() => [...document.querySelectorAll('.tlab')].map(x => x.textContent)), 'headings').toEqual(['Properties', 'Viewing']);
+    expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'sections')
+      .toEqual(['Campaign', 'Targeting', 'Delivery', 'Creatives']);
+    expect(await ev(() => !!document.querySelector('.steprail, .actbar')), 'no wizard').toBeFalsy();
+    expect(await ev(() => document.querySelector('.ehead #bookBtn')?.textContent), 'the act').toBe('Book campaign');
+    expect(await ev(() => [...document.querySelectorAll('#secWhere .rule > label')].map(x => x.textContent)), 'targeting').toEqual(['Properties', 'Viewing']);
   },
 });
 
@@ -53,11 +63,9 @@ test({
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => nextStep());
     await wait(2400);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('blocked');
-    const seen = await ev(() => { const r = document.querySelector('.availcard').getBoundingClientRect(); return r.top >= 0 && r.top < window.innerHeight; });
+    const seen = await ev(() => { const r = document.querySelector('#railAvail .availcard').getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
     expect(seen, 'card in view').toBeTruthy();
   },
 });
@@ -65,14 +73,12 @@ test({
 test({
   id: 'BK-04', journey: J,
   title: 'A kind of viewing the platform would refuse greys out where it sits, with the reason',
-  given: 'A campaign at step two, narrowed to Cricbuzz, where Freshfizz holds Special Live',
+  given: 'A campaign narrowed to Cricbuzz, where Freshfizz holds Special Live',
   when: 'The viewing cards are read',
   then: 'Special Live is disabled in place wearing who holds it — never offered and then refused',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => nextStep());
     await wait(2400);
     await ev(() => { toggleStream('special'); toggleProp('cb'); });
     await wait(1600);
@@ -89,43 +95,36 @@ test({
 
 test({
   id: 'BK-05', journey: J, tags: ['smoke'],
-  title: 'No availability answer means no Continue',
+  title: 'No availability answer, or a zone already promised, means no Book — and the reason sits beside it',
   given: 'A campaign whose zone is already promised',
-  when: 'Continue is examined',
-  then: 'It is disabled and the reason is named rather than left to be guessed',
+  when: 'Book is examined',
+  then: 'It is disabled and the reason is named next to it rather than left to be guessed',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => nextStep());
+    await setGoal(ev, '5', '1000000');
     await wait(2400);
-    expect(await ev(() => !!document.querySelector('#nextBtn')?.disabled), 'continue blocked').toBeTruthy();
-    expect(await ev(() => typeof gateReason === 'function' ? gateReason() : ''), 'a reason is given').toBeTruthy();
+    expect(await bookOff(ev), 'book blocked').toBeTruthy();
+    expect(await ev(() => $('gateCtx').textContent), 'said beside it').toBe('Already promised');
   },
 });
 
 test({
   id: 'BK-06', journey: J, tags: ['smoke'],
-  title: 'A clear zone books end to end',
+  title: 'A clear zone books end to end from the head',
   given: 'A campaign narrowed to a zone nobody holds',
-  when: 'It is taken through review and booked',
-  then: 'The deal comes back carrying one campaign',
+  when: 'Book campaign is pressed',
+  then: 'The campaign page opens on the new campaign, and the deal carries one campaign',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
-    await ev(() => nextStep());
-    await wait(2400);
-    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
-    await wait(2400);
+    await setGoal(ev, '5', '1000000');
+    await clearZone(ev, wait);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('clear');
-    expect(await ev(() => !document.querySelector('#nextBtn')?.disabled), 'continue enabled').toBeTruthy();
-    await ev(() => nextStep()); await wait(900);
-    await ev(() => nextStep()); await wait(900);
-    expect(await ev(() => B.step), 'at review').toBe(4);
-    await ev(() => bookCampaign());
+    expect(await bookOff(ev), 'book enabled').toBeFalsy();
+    await ev(() => document.querySelector('#bookBtn').click());
     await wait(1500);
+    expect(await ev(() => S.view), 'the campaign page').toBe('campaign');
     const n = await ev(async () => (await fetch('/v2/agreements').then(r => r.json())).agreements.find(a => /Tata Punch/.test(a.name)).campaigns);
     expect(n, 'campaigns on the deal').toBe(1);
   },
@@ -140,11 +139,8 @@ test({
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait, 'ag_1004');
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '100'; pickOption('u-bGoal', '1000', true); numEcho('bGoal'); });
-    await ev(() => nextStep());
-    await wait(2600);
-    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
+    await setGoal(ev, '100', '1000');
+    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; afterTargeting(); });
     await wait(2600);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('clear');
     expect(await ev(() => B.avail?.sharing?.others?.length), 'incumbents named').toBe(2);
@@ -157,20 +153,39 @@ test({
   title: 'A shortfall says what does not fit and offers levers, without blocking',
   given: 'A zone promised more than it can deliver',
   when: 'Another campaign asks for a large goal on it',
-  then: 'The fit card says it does not all fit and Continue stays available',
+  then: 'The fit card says it does not all fit, offers no lever that would not help (nothing is free), and Book stays available',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait, 'ag_1004');
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
-    await ev(() => nextStep());
-    await wait(2600);
-    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
+    await setGoal(ev, '5', '1000000');
+    await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; afterTargeting(); });
     await wait(2600);
     expect(await ev(() => B.avail?.capacity?.fit), 'fit').toBe('short');
-    expect(await ev(() => document.body.innerText), 'said in words').toContain('Doesn’t all fit');
-    expect(await ev(() => !!document.querySelector('.ways')), 'levers offered').toBeTruthy();
-    expect(await ev(() => !document.querySelector('#nextBtn')?.disabled), 'still bookable').toBeTruthy();
+    expect(await ev(() => document.querySelector('#railAvail').innerText), 'said in words').toContain('Doesn’t all fit');
+    expect(await bookOff(ev), 'still bookable').toBeFalsy();
+    expect(await ev(() => B.avail.capacity.free), 'nothing free').toBeAtMost(999);
+    expect(await ev(() => /Trim/.test(document.querySelector('#railAvail').innerText)), 'no empty lever').toBeFalsy();
+  },
+});
+
+test({
+  id: 'BK-14', journey: J,
+  title: 'Trim the goal puts what fits into the Goal field, and the card says Fits',
+  given: 'The live Arena banner (cmp_1007), whose 20L doesn’t all fit',
+  when: 'It is edited and Trim the goal is pressed',
+  then: 'The Goal field reads the number the lever named — what is free, down to the ten thousand — the rail lists the goal change, and it fits',
+  async run({ ev, expect, wait }) {
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(2200);
+    expect(await ev(() => B.avail?.capacity?.fit), 'short').toBe('short');
+    const free = await ev(() => B.avail.capacity.free);
+    await ev(() => [...document.querySelectorAll('#railAvail .way')].find(b => /Trim/.test(b.textContent)).click());
+    await wait(1800);
+    expect(await ev(() => bigNumValue('bGoal')), 'the field reads what was trimmed to').toBe(Math.floor(free / 10000) * 10000);
+    expect(await ev(() => Number(B.goal)), 'and the campaign holds the same').toBe(Math.floor(free / 10000) * 10000);
+    expect(await ev(() => document.querySelector('#railDiff').innerText), 'listed').toContain('Goal');
+    expect(await ev(() => B.avail?.capacity?.fit), 'fits now').toBeTruthy();
+    expect(await ev(() => B.avail.capacity.fit === 'short'), 'not short').toBeFalsy();
   },
 });
 
@@ -178,7 +193,7 @@ test({
   id: 'BK-09', journey: J,
   title: 'Leaving a half-built campaign asks in our own dialog',
   given: 'A campaign part-way through',
-  when: 'The seller navigates away',
+  when: 'Ad-ops navigates away',
   then: 'Our own confirmation appears — never the browser one',
   async run({ ev, expect, wait, nativeDialog }) {
     await openBuilder(ev, wait, 'ag_1006');
@@ -196,50 +211,96 @@ test({
 
 test({
   id: 'BK-10', journey: J,
-  title: 'The first showing is a dial the seller sets, and leads the schedule',
-  given: 'A banner campaign at the "how often it shows" step',
-  when: 'The rows are read',
-  then: 'First shows at is the first row, starts at 30 seconds, and the derived line counts from it',
+  title: 'The first showing is a dial ad-ops sets, and leads Delivery',
+  given: 'A banner campaign',
+  when: 'The Delivery rows are read',
+  then: 'First shows at is the first row, starts at 30 seconds, and Frequency counts from it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await wait(400);
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
-    await ev(() => nextStep());
-    await wait(2400);
-    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
-    await wait(2400);
-    await ev(() => nextStep()); await wait(900);
-    expect(await ev(() => B.step), 'at the schedule step').toBe(3);
-    const labels = await ev(() => [...document.querySelectorAll('.rules .rule > label')].map(l => l.textContent.trim()));
+    await wait(900);
+    const labels = await ev(() => [...document.querySelectorAll('#secDelivery .rule > label')].map(l => l.textContent.trim()));
     expect(labels[0], 'first row').toBe('First shows at');
     expect(await ev(() => B.exposure.first_at_s), 'default').toBe(30);
-    expect(await ev(() => document.querySelector('.rnote')?.textContent), 'derived line').toContain('meets it');
+    const freq = await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Frequency/.test(r.textContent))?.textContent || '');
+    expect(freq, 'derived').toContain('6 times in a 30-minute view');
+    await ev(() => setDial('gap_s', 600));
+    await wait(300);
+    const after = await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Frequency/.test(r.textContent))?.textContent || '');
+    expect(after, 'follows the dial').toContain('3 times');
   },
 });
 
 test({
   id: 'BK-11', journey: J,
-  title: 'Where it sits is the player’s layout — a fact with a preview, never a dial',
-  given: 'An L-band campaign at the "how often it shows" step',
-  when: 'The rows and the preview are read',
-  then: 'A "Drawn as" row names L-band 50, no corner or size dial is offered, and the layout is previewed on a lit card',
+  title: 'Where it sits is the player’s layout — a fact, never a dial, shown in the rail’s player',
+  given: 'An L-band campaign',
+  when: 'The Delivery rows and the rail are read',
+  then: 'A "Drawn as" row names L-band 50, no corner or size dial is offered, and the rail’s player draws it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('lband'));
-    await wait(400);
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
-    await ev(() => nextStep());
-    await wait(2400);
-    await ev(() => { B.t.streams = ['loop']; B.t.properties = ['st']; B.propMode = 'pick'; stepWhere(); runAvailability(); });
-    await wait(2400);
-    await ev(() => nextStep()); await wait(900);
-    expect(await ev(() => B.step), 'at the schedule step').toBe(3);
-    const labels = await ev(() => [...document.querySelectorAll('.rules .rule > label')].map(l => l.textContent.trim()));
+    await wait(900);
+    const labels = await ev(() => [...document.querySelectorAll('#secDelivery .rule > label')].map(l => l.textContent.trim()));
     expect(labels.includes('Drawn as'), 'a fact row').toBeTruthy();
     expect(labels.some(l => /programme sits|Width it keeps|Sits along/.test(l)), 'no geometry dial').toBeFalsy();
-    expect(await ev(() => document.querySelector('.rule .rctl.fact')?.textContent), 'names the layout').toContain('L-band 50');
-    expect(await ev(() => !!document.querySelector('.laycard.on .stage.mini')), 'previewed, lit').toBeTruthy();
+    expect(await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Drawn as/.test(r.textContent))?.textContent), 'names the layout').toContain('L-band 50');
+    expect(await ev(() => !!document.querySelector('#railPrev #heroPrev .stage')), 'drawn in the rail').toBeTruthy();
     expect(await ev(() => Object.keys(B.exposure).some(k => ['corner', 'content_w', 'content_h', 'edge'].includes(k))), 'no geometry stored').toBeFalsy();
+  },
+});
+
+/* ═════ Duplicate and edit (decision 4, 2 Dec 2026) ═════ */
+
+test({
+  id: 'BK-12', journey: J, tags: ['smoke'],
+  title: 'Duplicate makes a new campaign from an old one — same everything, a flight from today',
+  given: 'The live Arena banner — news and business (cmp_1007), which started on 21 Nov',
+  when: 'Duplicate is chosen from its ⋯, narrowed to a clear zone and booked',
+  then: 'The editor opens as a duplicate named “(copy)”, ad type locked, its creative carried, the flight starting today; booking makes a second campaign and leaves the first as it was',
+  async run({ api, ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(900);
+    await ev(() => [...document.querySelectorAll('#cpMore .opt')].find(b => /Duplicate/.test(b.textContent)).click());
+    await wait(1800);
+    expect(await ev(() => document.querySelector('.ehead h1').textContent), 'title').toBe('Duplicate campaign');
+    expect(await ev(() => $('bName').value), 'name').toBe('Arena banner — news and business (copy)');
+    expect(await ev(() => !!document.querySelector('#secCampaign .link')), 'ad type locked').toBeFalsy();
+    expect(await ev(() => B.creatives.map(a => a.creative_id)), 'creative carried').toEqual(['cr_1011']);
+    expect(await ev(() => B.flight.starts === today()), 'from today').toBeTruthy();
+    await setGoal(ev, '1', '1000000');
+    await clearZone(ev, wait);
+    await ev(() => document.querySelector('#bookBtn').click());
+    await wait(1500);
+    const book = (await api.get('/v2/campaigns')).body.campaigns;
+    expect(book.some(c => c.name === 'Arena banner — news and business (copy)'), 'booked').toBeTruthy();
+    const src = (await api.get('/v2/campaigns/cmp_1007')).body;
+    expect(src.name, 'the original keeps its name').toBe('Arena banner — news and business');
+    expect(src.goal, 'and its goal').toBe(2000000);
+  },
+});
+
+test({
+  id: 'BK-13', journey: J,
+  title: 'Editing keeps the campaign’s name and lists the changes in the rail before Save',
+  given: 'The live Arena banner (cmp_1007)',
+  when: 'It is edited — the goal moved and Weekdays chosen — and saved',
+  then: 'The rail lists “Goal 20,00,000 → 25,00,000” and “Days changed”; after Save the name is unchanged and the history names the goal',
+  async run({ api, ev, expect, wait }) {
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    expect(await ev(() => $('bName').value), 'its name').toBe('Arena banner — news and business');
+    await setGoal(ev, '2.5', '1000000');
+    await ev(() => setDays('weekdays'));
+    await wait(600);
+    const listed = await ev(() => document.querySelector('#railDiff').innerText);
+    expect(listed, 'goal').toContain('Goal 20,00,000 → 25,00,000');
+    expect(listed, 'days').toContain('Days changed');
+    await wait(1800);   // the zone check answers before Save is live
+    await ev(() => document.querySelector('#bookBtn').click());
+    await wait(1500);
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    expect(c.name, 'name unchanged').toBe('Arena banner — news and business');
+    expect(c.history.map(h => h.changes.join(' · ')).pop(), 'history').toContain('Goal');
   },
 });

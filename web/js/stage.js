@@ -150,18 +150,6 @@ function layoutPreviewHtml(format, l) {
   return `<div class="stage mini" title="${esc(l?.name || '')}">${body}</div>`;
 }
 
-function layoutCardsHtml(format) {
-  const f = S.formats.find(x => x.id === format);
-  const list = f?.layouts || [];
-  if (!list.length) return '';
-  return `<div class="layouts">${list.map(l => `
-    <div class="laycard ${l.drawn ? 'on' : ''}">
-      ${layoutPreviewHtml(format, l)}
-      <div class="laytx"><b>${esc(l.name)}</b>
-        <small>${esc(l.drawn ? l.what : `${l.what}. The player can draw it; not used for campaigns yet`)}</small></div>
-    </div>`).join('')}</div>`;
-}
-
 /* The in-player render answers the real question; the flat file is a second opinion. */
 
 function toggleRaw(btn) {

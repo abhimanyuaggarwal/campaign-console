@@ -1,68 +1,113 @@
-/* ═════ builder.js — the campaign builder core: state (B), entry, steps rail, availability + fit card + clash, book/save. ═════ */
+/* ═════ builder.js — the campaign editor core: state (B), the ways in, the head, the rail, availability, book/save. ═════
 
-/* ═════ builder.js — The campaign builder: steps, targeting accordions, availability + fit card, creatives film, review, book/save. ═════ */
+   One page since 2 Dec 2026 (decision 4: ad-ops books campaigns all day, and a four-step wizard is
+   for first-timers). Every section is open at once — Campaign · Targeting · Delivery · Creatives
+   (builder-where.js, builder-creative.js) — the answer sits beside them in the rail (is the zone
+   free, will it fit, what the viewer sees, what this edit changes), and the act is in the sticky head.
+   Booking stays control plane: no availability answer, no Book (CLAUDE.md principle 3).
+
+   Four ways in, one state:
+     buildCampaign      a new campaign on a deal
+     editCampaign       a booked one (ad type and sold-as locked — the check was made on them)
+     duplicateCampaign  a new campaign from an old one — same everything, a fresh flight
+     startWithCreative  a new campaign around the creative it was started from */
+
+const B = {
+  agreement: null, format: null, deal_type: 'impressions', goal: '', name: '',
+  t: null, propMode: 'all',
+  creatives: [], rotation: 'even', avail: null, checking: false, exposure: null,
+};
+
+const BLANK = () => ({
+  format: null, deal_type: 'impressions', goal: '', name: '', note: '',
+  t: emptyTargeting(), propMode: 'all', placement: null, exposure: null,
+  creatives: [], rotation: 'even', avail: null, opts: null, checking: false,
+  editing: null, dupOf: null, status: null, delivered: 0, wasDraft: false, original: null,
+  formatLocked: false, left: false, backTo: null, from: null, previewOf: null, moreOpen: null, shareOpen: false,
+});
+
+// a stored campaign, as the editor holds it
+const fromCampaign = c => ({
+  format: c.format, deal_type: c.deal_type, goal: c.goal || '', name: c.name || '', note: c.note || '',
+  t: emptyTargeting(c.targeting),
+  placement: c.placement, exposure: { ...(defaultExposure(c.format) || {}), ...(c.exposure || {}) },
+  propMode: c.targeting?.properties?.length ? 'pick' : 'all',
+  creatives: JSON.parse(JSON.stringify(c.creatives || [])), rotation: c.rotation || 'even',
+  flight: { ...c.flight },
+});
+
+async function loadCampaign(id) {
+  const r = await API.campaigns.get(id);
+  if (!r.ok) { toast('Campaign not found', true); return null; }
+  const ag = await API.deals.get(r.body.agreement_id);
+  if (!ag.ok) { toast('Deal not found', true); return null; }
+  return { c: r.body, ag: ag.body };
+}
+
+// the page is the Campaigns room's, wherever it was opened from
+function enterBuild() {
+  S.view = 'build'; S.params = {};
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === 'campaigns'));
+  render();
+  if (B.format) runAvailability();
+}
+
+async function buildCampaign(agreementId, from = null) {
+  const r = await API.deals.get(agreementId);
+  if (!r.ok) return toast('Deal not found', true);
+  Object.assign(B, BLANK(), { agreement: r.body, from, flight: { starts: r.body.starts, ends: r.body.ends } });
+  enterBuild();
+}
+
+// `from` is the room the campaign page was opened from, so finishing returns there too
+async function editCampaign(id, from = null) {
+  const got = await loadCampaign(id);
+  if (!got) return;
+  const { c, ag } = got;
+  Object.assign(B, BLANK(), fromCampaign(c), {
+    agreement: ag, editing: c.id, status: c.status, from, backTo: c.id,
+    delivered: c.delivered || 0, wasDraft: c.status === 'draft',
+  });
+  B.original = snapshot();
+  enterBuild();
+}
+
+/* A NEW CAMPAIGN FROM AN OLD ONE — a new flight, or a near-copy. Everything carries over except
+   what cannot: the flight starts today at the earliest (a copy delivers nothing in the past) and
+   keeps its length, and a creative that can no longer air is left out, by name. */
+async function duplicateCampaign(id, from = null) {
+  const got = await loadCampaign(id);
+  if (!got) return;
+  const { c, ag } = got;
+  const len = Math.round((Date.parse(c.flight.ends + 'T00:00:00Z') - Date.parse(c.flight.starts + 'T00:00:00Z')) / 864e5);
+  const starts = c.flight.starts > today() ? c.flight.starts : today();
+  const ends = c.flight.ends >= starts ? c.flight.ends : addDays(starts, len);
+  const can = a => ATTACHABLE.includes(S.creatives.find(x => x.id === a.creative_id)?.status);
+  const left = (c.creatives || []).filter(a => !can(a));
+  Object.assign(B, BLANK(), fromCampaign(c), {
+    agreement: ag, dupOf: c.id, from, backTo: c.id, name: `${c.name} (copy)`,
+    flight: { starts, ends },
+    // an attachment's own dates belonged to the old flight
+    creatives: (c.creatives || []).filter(can).map(a => ({ creative_id: a.creative_id, share: a.share ?? null,
+      properties: a.properties || [], platforms: a.platforms || [], starts: null, ends: null })),
+  });
+  enterBuild();
+  if (left.length) toast(`Left out: ${left.map(a => S.creatives.find(x => x.id === a.creative_id)?.name || a.creative_id).join(', ')} — can’t air`);
+}
 
 async function startWithCreative(id) {
   const agId = selValue('ucAg');
   const c = S.creatives.find(x => x.id === id);
   closeSheet();
   await buildCampaign(agId);
-  setFormat(c.format);
   B.formatLocked = true;
-  B.creatives = [{ creative_id: c.id, share: null, properties: [], platforms: [], starts: null, ends: null }];
-  renderBuild();
-}
-
-/* ================= building a campaign ================= */
-
-const B = {
-  agreement: null, step: 1, format: null, deal_type: 'impressions',
-  goal: '', note: '',
-  t: null, propMode: 'all',
-  creatives: [], rotation: 'even', avail: null, checking: false, exposure: null,
-};
-
-/* `step` opens the editor where the fix is (the Campaigns room's "Add creative" lands on How it runs);
-   `from` remembers the room it came from, so finishing or going back returns there. */
-async function editCampaign(id, step = 1, from = null) {
-  const r = await API.campaigns.get(id);
-  if (!r.ok) return toast('Campaign not found', true);
-  const c = r.body;
-  const ag = await API.deals.get(c.agreement_id);
-  if (!ag.ok) return toast('Deal not found', true);
-  Object.assign(B, {
-    agreement: ag.body, editing: c.id, step, from,
-    format: c.format, deal_type: c.deal_type,
-    goal: c.goal || '', note: c.note || '',
-    t: emptyTargeting(c.targeting),
-    placement: c.placement, exposure: { ...(defaultExposure(c.format) || {}), ...(c.exposure || {}) },
-    propMode: c.targeting?.properties?.length ? 'pick' : 'all',
-    creatives: JSON.parse(JSON.stringify(c.creatives || [])), rotation: c.rotation || 'even',
-    avail: null, adding: false,
-    flight: { ...c.flight }, delivered: c.delivered || 0, wasDraft: c.status === 'draft',
-  });
-  B.original = snapshot();
-  S.view = 'build'; renderBuild(); runAvailability();
-}
-
-async function buildCampaign(agreementId, from = null) {
-  const r = await API.deals.get(agreementId);
-  if (!r.ok) return toast('Deal not found', true);
-  Object.assign(B, {
-    agreement: r.body, step: 1, from, format: null, deal_type: 'impressions',
-    goal: '', note: '',
-    t: emptyTargeting(),
-    propMode: 'all',
-    creatives: [], rotation: 'even', avail: null, adding: false, editing: null, delivered: 0,
-    placement: null, exposure: null, formatLocked: false, left: false,
-    flight: { starts: r.body.starts, ends: r.body.ends },
-  });
-  S.view = 'build'; renderBuild();
+  B.creatives = [blankAttach(c.id)];
+  setFormat(c.format, true);
 }
 
 const fmt = () => S.formats.find(f => f.id === B.format);
-/* the client mirrors the server's shape, so nothing has to translate between them */
 
+/* the client mirrors the server's shape, so nothing has to translate between them */
 function emptyTargeting(from) {
   const t = { streams: ['fast', 'special', 'loop'], properties: [],
     countries: [], daypart: 'all', daypart_by: {}, days: [] };
@@ -74,148 +119,156 @@ function emptyTargeting(from) {
 }
 
 const snapshot = () => JSON.parse(JSON.stringify({
-  goal: Number(B.goal) || null,
+  name: B.name, goal: Number(B.goal) || null,
   placement: B.placement, exposure: B.exposure, t: B.t, flight: B.flight,
   creatives: B.creatives, rotation: B.rotation,
 }));
 
-/* Exactly what this edit changes, in the words a seller would use. */
-
+/* Exactly what this edit changes — the server writes the same list into the history on save. */
 function changeList() {
   if (!B.original) return [];
   const a = B.original, b = snapshot(), out = [];
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const sorted = l => [...(l || [])].sort();
+  if ((a.name || '').trim() !== (b.name || '').trim()) out.push(`Name → ${b.name.trim()}`);
   if ((a.goal || 0) !== (b.goal || 0)) out.push(`Goal ${num(a.goal)} → ${num(b.goal)}`);
   if (a.flight.starts !== b.flight.starts || a.flight.ends !== b.flight.ends)
     out.push(`Flight ${fmtDate(a.flight.starts)} – ${fmtDate(a.flight.ends)} → ${fmtDate(b.flight.starts)} – ${fmtDate(b.flight.ends)}`);
-  if (a.placement !== b.placement || JSON.stringify(a.exposure) !== JSON.stringify(b.exposure))
-    out.push('Where in the video changed');
-  [['properties'], ['streams'], ['countries']].forEach(path => {
-    const get = o => path.reduce((x, k) => x?.[k], o) || [];
-    if (JSON.stringify([...get(a.t)].sort()) !== JSON.stringify([...get(b.t)].sort()))
-      out.push(`${TGT_LABEL[path[path.length - 1]]} changed`);
-  });
-  if (a.t.daypart !== b.t.daypart) out.push(`Daypart → ${invName('dayparts', b.t.daypart)}`);
-  if (JSON.stringify(a.creatives) !== JSON.stringify(b.creatives)) out.push('Creatives changed');
-  if (a.rotation !== b.rotation) out.push(`Rotation → ${b.rotation}`);
+  if (!same(sorted(a.t.days), sorted(b.t.days))) out.push('Days changed');
+  if (!same(sorted(a.t.properties), sorted(b.t.properties))) out.push('Properties changed');
+  if (!same(sorted(a.t.streams), sorted(b.t.streams))) out.push('Viewing changed');
+  if (a.t.daypart !== b.t.daypart || !same(a.t.daypart_by, b.t.daypart_by)) out.push('Daypart changed');
+  if (a.placement !== b.placement || !same(a.exposure, b.exposure)) out.push('Delivery changed');
+  if (!same(a.creatives, b.creatives)) out.push('Creatives changed');
+  if (a.rotation !== b.rotation) out.push(`Rotation → ${(S.rotations || []).find(r => r.id === b.rotation)?.name || b.rotation}`);
   return out;
 }
 
-const TGT_LABEL = { properties: 'Properties', streams: 'What is playing', countries: 'Countries' };
-
-const canGo = () => {
-  if (B.step === 1) return !!B.format && (B.deal_type !== 'impressions' || Number(B.goal) > 0)
-    && runningDays().run > 0;
-  if (B.step === 2) {
-    // fail CLOSED: no verdict (still checking, or the check failed) means no Continue
-    return !!B.placement && B.t.streams.length > 0
-      && !B.checking && !!B.avail && B.avail.verdict !== 'blocked';
-  }
-  if (B.step === 3) return true;
-  return true;
-};
-
 function viewBuild() { renderBuild(); }
 
-// back is the room it was opened from: the Campaigns room, or the deal
-function builderBack() { B.from === 'book' ? go('campaigns') : go('agreement', { id: B.agreement.id }); }
+// back is where it was opened from: the campaign it edits or copies, else the room or the deal
+function builderBack() {
+  if (B.backTo) return openCampaign(B.backTo, B.from);
+  B.from === 'book' ? go('campaigns') : go('agreement', { id: B.agreement.id });
+}
 
+/* THE PAGE — the head carries the act; the sections are painted one by one so a change repaints only
+   what it touches (a picker or a field elsewhere never loses its state). */
 function renderBuild() {
-  const steps = ['What they bought', 'Where it runs', 'How it runs', 'Review'];
+  const f = fmt();
+  const title = B.editing ? 'Edit campaign' : B.dupOf ? 'Duplicate campaign' : 'New campaign';
   $('main').innerHTML = `
     <div class="ehead">
       <button class="eh-back" onclick="builderBack()">←</button>
-      <div class="eh-title"><h1>${B.editing ? 'Edit campaign' : 'Add campaign'}</h1>
-        <div class="eh-sub">${esc(B.agreement.name)}</div></div>
-      ${B.editing ? `<span class="pill">${esc(statusWord())}</span>` : ''}</div>
-    <div class="steprail">${steps.map((t, i) => `
-      ${i ? '<span class="bar"></span>' : ''}
-      <button class="st ${i + 1 === B.step ? 'on' : i + 1 < B.step ? 'done' : ''}"
-        ${i + 1 < B.step ? `onclick="B.step=${i + 1};renderBuild()"` : ''}>
-        <span class="n">${i + 1 < B.step ? '✓' : i + 1}</span>${esc(t)}</button>`).join('')}</div>
-    <div class="builder ${B.step === 3 ? 'b3' : B.step === 4 ? 'b4' : ''}">
-      <div class="card" id="buildBody"></div>
-      <aside class="rail" id="buildRail"></aside>
+      <div class="eh-title"><h1>${title}</h1>
+        <div class="eh-sub">${esc(B.agreement.advertiser || '')} · ${esc(B.agreement.name)}</div></div>
+      ${B.editing ? statusPill(B.status) : ''}
+      <span class="eh-gap"></span>
+      <span class="eh-why" id="gateCtx"></span>
+      ${f && (!B.editing || B.wasDraft) ? '<button class="btn ghost" onclick="saveDraft()">Save as draft</button>' : ''}
+      <button class="btn" id="bookBtn" onclick="${B.editing ? 'saveCampaign()' : 'bookCampaign()'}">${B.editing ? 'Save changes' : 'Book campaign'}</button>
     </div>
-    <div class="actbar">
-      ${B.step > 1 ? '<button class="btn ghost" onclick="B.step--;renderBuild()">Back</button>' : ''}
-      ${B.format && (!B.editing || B.wasDraft)
-        ? `<button class="btn ghost" onclick="saveDraft()">Save as draft</button>` : ''}
-      <span class="grow"></span>
-      <span class="ctx" id="gateCtx">${gateReason()}</span>
-      ${B.step < 4
-        ? `<button class="btn" id="nextBtn" onclick="nextStep()" ${canGo() ? '' : 'disabled'}>Continue</button>`
-        : `<button class="btn" onclick="${B.editing ? 'saveCampaign()' : 'bookCampaign()'}">${B.editing ? 'Save changes' : 'Book campaign'}</button>`}
-    </div>`;
-  ({ 1: stepBought, 2: stepWhere, 3: stepCreative, 4: stepReview })[B.step]();
-  renderRail();
-}
-
-/* What is being built, always in view — including whether it can be promised. */
-
-function renderRail() {
-  // step 4's centre IS the summary — a rail beside it would say the same things twice
-  if (B.step === 4) { $('buildRail').innerHTML = ''; return; }
-  const f = fmt();
-  const row = (k, v, quiet) => `<dt>${esc(k)}</dt><dd class="${quiet ? 'q' : ''}">${v}</dd>`;
-  const a = B.avail;
-
-  // step 3 turns the rail into the hero preview — and the preview into the playground:
-  // click it and every setting unrolls as a pill that cycles live on the player
-  if (B.step === 3) {
-    const e = B.exposure;
-    $('buildRail').innerHTML = `
-      <div class="herobox">
-        <div class="herohd">Preview
-          ${e ? `<button class="link tune ${B.ribbonOpen ? 'on' : ''}" onclick="toggleRibbon()">
-            ${B.ribbonOpen ? 'Done' : 'Tune ▾'}</button>` : ''}</div>
-        <div class="hero ${e ? 'click' : ''}" id="heroPrev" ${e ? 'onclick="toggleRibbon()"' : ''}></div>
-        ${B.ribbonOpen && e ? ribbonHtml() : `<div class="herocap"><b>${scheduleLine(B)}</b></div>`}
+    <div class="builder">
+      <div class="bsecs">
+        <section class="card bsec" id="secCampaign"></section>
+        ${f ? `<section class="card bsec" id="secWhere"></section>
+        <section class="card bsec" id="secDelivery"></section>
+        <section class="card bsec" id="secCreatives"></section>` : ''}
       </div>
-      <div id="sharingBox">${sharingHtml()}</div>
-      ${a?.verdict === 'blocked' ? `<div class="box clash">
-        <div class="bh" style="color:var(--red)">Zone already promised</div>
-        <div class="cwho">${esc(a.blockers[0].advertiser)} holds part of where this runs.</div>
-        <button class="btn ghost" onclick="B.step=2;renderBuild()">Sort it in Where it runs</button></div>` : ''}`;
-    paintHero();
-    return;
-  }
-
-  $('buildRail').innerHTML = `
-    <div class="box">
-      <div class="bh">This campaign</div>
-      <dl>
-        ${row('Deal', esc(B.agreement.name))}
-        ${row('Advertiser', esc(B.agreement.advertiser))}
-        ${row('What plays', f ? esc(f.name) : 'not chosen yet', !f)}
-        ${row('Sold as', B.deal_type === 'impressions'
-          ? (Number(B.goal) ? `${num(B.goal)} impressions` : 'impressions — no number yet')
-          : 'Exclusivity', B.deal_type === 'impressions' && !Number(B.goal))}
-        ${B.step > 2 ? row('How often it shows', esc(scheduleLine(B)), !B.exposure) : ''}
-        ${B.step > 1 ? row('Where it runs', esc(readbackOf(B.t) || 'Everywhere')) : ''}
-        ${row('Runs', `${fmtDate(B.flight.starts)} – ${fmtDate(B.flight.ends)}`)}
-      </dl>
-    </div>
-    ${B.step === 2 ? availRailHtml() : ''}`;
+      <aside class="rail" id="buildRail">
+        <div id="railDiff"></div>
+        <div id="railAvail"></div>
+        <div id="railPrev"></div>
+      </aside>
+    </div>`;
+  paintCampaignSec();
+  if (f) { paintTargeting(); paintDeliverySec(); paintAttached(); }
+  renderRail();
+  syncBook();
 }
 
-/* THE ANSWER, ALWAYS IN VIEW — a sticky rail card that reacts as the zone is shaped.
-   Same pattern as an ad server's forecast panel: configure on the left, consequences on the right.
-   Ways in are quiet rows, not a wall of buttons; every number is counted or arithmetic. */
+/* ---------- the act ----------
+   A greyed button that keeps its reason to itself reads as broken, so the reason sits beside it.
+   While the zone is being checked the button waits quietly — the rail says so. */
 
+function gateReason() {
+  if (!B.format) return 'Choose the ad type';
+  if (B.deal_type === 'impressions' && !(Number(B.goal) > 0)) return 'Set the goal';
+  if (!runningDays().run) return 'No day in the flight plays';
+  if (!B.placement || !B.t.streams.length) return 'Choose the viewing';
+  if (B.checking) return 'Checking the zone…';
+  if (!B.avail) return 'The zone check didn’t answer';
+  if (B.avail.verdict === 'blocked') return 'Already promised';
+  return '';
+}
+
+function syncBook() {
+  const why = gateReason();
+  const b = $('bookBtn');
+  if (b) { b.disabled = !!why; b.title = why; }
+  const c = $('gateCtx');
+  if (c) c.textContent = B.checking ? '' : why;
+  paintDaysHint();
+  paintRailDiff();
+}
+
+/* ---------- the rail ---------- */
+
+function renderRail() { paintRailDiff(); paintRailAvail(); paintRailPreview(); }
+
+function paintRailAvail() {
+  const el = $('railAvail');
+  if (el) el.innerHTML = B.format ? availRailHtml() : '';
+  const sb = $('sharingBox');
+  if (sb) sb.innerHTML = sharingHtml();
+}
+
+/* What the viewer meets — the selected creative (or the empty slot) in the player, with every
+   delivery setting live, and who else takes turns on the strip. */
+function paintRailPreview() {
+  const el = $('railPrev');
+  if (!el) return;
+  if (!B.format) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="herobox">
+      <div class="hero" id="heroPrev"></div>
+      <div id="sharingBox">${sharingHtml()}</div>
+    </div>`;
+  paintHero();
+}
+
+/* What this edit changes, and anything it would cost — before Save, not after. */
+function paintRailDiff() {
+  const el = $('railDiff');
+  if (!el) return;
+  if (!B.editing) { el.innerHTML = ''; return; }
+  const changes = changeList();
+  const warn = [];
+  if (B.deal_type === 'impressions' && Number(B.goal) && B.delivered > Number(B.goal))
+    warn.push(`Goal is under the ${num(B.delivered)} delivered — it completes on save`);
+  if (B.flight.ends < today()) warn.push('Flight ends in the past — it stops on save');
+  el.innerHTML = changes.length || warn.length ? `<div class="box chbox">
+      <div class="bh">${changes.length} change${changes.length === 1 ? '' : 's'}</div>
+      ${changes.length ? `<ul class="difflist">${changes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${warn.map(w => `<div class="chwarn">${esc(w)}</div>`).join('')}
+    </div>` : '';
+}
+
+/* THE ANSWER, ALWAYS IN VIEW — is the zone free, and will the goal fit. Same pattern as an ad
+   server's forecast panel: configure on the left, consequences on the right. Every number is
+   counted or arithmetic; the ways out are rows on the card. */
 function availRailHtml() {
-  if (B.checking) return `<div class="box availcard"><div class="avh"><span class="dot wait"></span>Checking what is free…</div></div>`;
+  if (B.checking && !B.avail) return `<div class="box availcard"><div class="avh"><span class="dot wait"></span>Checking the zone…</div></div>`;
   const a = B.avail;
   if (!a) return `<div class="box availcard">
-    <div class="avh"><span class="dot bad"></span>Couldn’t check</div>
-    <div class="avline">A promise we can’t verify isn’t made — booking waits until this answers.</div>
+    <div class="avh"><span class="dot bad"></span>Couldn’t check the zone</div>
+    <div class="avline">Booking waits for an answer.</div>
     <button class="way" onclick="runAvailability()">Try again <i>↻</i></button></div>`;
 
   if (a.verdict === 'blocked') {
     const b = a.blockers[0];
     const sc = b.scope || {};
     const askingExcl = B.deal_type === 'exclusivity';
-    /* One sentence carries the claim; the deal peek carries the detail. The held options are
-       already greyed out where they live, so there is nothing to list twice here. */
+    // one sentence carries the claim; the deal peek carries the detail — the held options are greyed where they sit
     const kinds = sc.streams?.length && sc.streams.length < 3 ? sc.streams.map(s => invName('streams', s)).join(', ') : '';
     const props = sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
     const what = kinds ? `${kinds} on ${props}` : props;
@@ -223,37 +276,35 @@ function availRailHtml() {
     return `<div class="box availcard blocked">
       <div class="avh"><span class="dot bad"></span>${askingExcl ? 'Exclusivity can’t be promised' : 'Already promised'}</div>
       <div class="avline"><b>${esc(b.advertiser)}</b> holds <b>${esc(what)}</b>${when} until <b>${fmtDate(b.until)}</b>${askingExcl ? ' — exclusivity can’t sit over what is already sold' : ''}.</div>
-      ${a.blockers.length > 1 ? `<div class="avline quiet">+ ${a.blockers.length - 1} more claim${a.blockers.length > 2 ? 's' : ''} here — the free-from date accounts for all of them.</div>` : ''}
+      ${a.blockers.length > 1 ? `<div class="avline quiet">+ ${a.blockers.length - 1} more claim${a.blockers.length > 2 ? 's' : ''} — the free date counts them all.</div>` : ''}
       <div class="ways">
         <button class="way" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — free from then <i>→</i></button>
-        <div class="way haspick"><span>Pick different dates</span>${pickerHtml('pkFlight', `${fmtDate(B.flight.starts)} – ${fmtDate(B.flight.ends)}`, 0, null, flightCalHtml())}</div>
         <button class="way" onclick="peekDeal('${b.agreement_id}')">See their deal <i>→</i></button>
       </div>
     </div>`;
   }
-
+  if (B.deal_type === 'exclusivity') return `<div class="box availcard">
+    <div class="avh"><span class="dot ok"></span>Free to hold</div>
+    <div class="avline quiet">Nobody else is booked here.</div></div>`;
   return fitCardHtml();
 }
 
-/* WILL THE PROMISE FIT — the one question this card answers, in the seller's own units.
-   The verdict is the title; the gauge is the ask with the part that fits filled in; the arithmetic
-   rides on hover, exact to the digit. A shortfall is advice with levers, never a refusal — two
-   ordinary campaigns may always share a zone; they simply split what it carries. */
-
-function fitCardHtml(wide) {
+/* WILL THE GOAL FIT — the verdict is the title; the gauge is the ask with the part that fits filled
+   in; the arithmetic rides on hover, exact to the digit. A shortfall warns with levers, never blocks:
+   two ordinary campaigns may always share a zone, and the split follows the goals. */
+function fitCardHtml() {
   const cap = B.avail?.capacity;
-  if (!cap || B.deal_type === 'exclusivity') return '';
+  if (!cap) return '';
   const others = cap.others || [];
-  const box = inner => `<div class="box availcard ${wide ? 'wide' : ''}">${inner}</div>`;
+  const box = inner => `<div class="box availcard">${inner}</div>`;
 
   if (!others.length && cap.fit !== 'short') {
-    return box(`<div class="avh"><span class="dot ok"></span>Nothing else is booked here</div>
-      <div class="avline quiet">The zone is yours as configured.</div>`);
+    return box(`<div class="avh"><span class="dot ok"></span>Nothing else booked here</div>`);
   }
   if (!cap.history_days) {
-    return box(`<div class="avh"><span class="dot warn"></span>Sharing this zone</div>
-      <div class="avline">${others.map(o => `<b>${esc(o.advertiser)}</b> is owed <span title="${num(o.owed)}">${lk(o.owed)}</span>`).join(' · ')} in your window.</div>
-      <div class="avline quiet">Nothing counted here yet — nothing honest to project. Delivery follows the goals.</div>`);
+    return box(`<div class="avh"><span class="dot warn"></span>Shared zone</div>
+      <div class="avline">${others.map(o => `<b>${esc(o.advertiser)}</b> is owed <span title="${num(o.owed)}">${lk(o.owed)}</span>`).join(' · ')} in this flight.</div>
+      <div class="avline quiet">No counted delivery here yet — no forecast.</div>`);
   }
 
   const { per_day, history_days, supply, committed, free, asked, fit, days_needed } = cap;
@@ -263,110 +314,49 @@ function fitCardHtml(wide) {
   const tone = fit === 'comfortable' ? 'ok' : fit === 'tight' ? 'warn' : 'bad';
   const title = fit === 'comfortable' ? 'Fits' : fit === 'tight' ? 'Just fits' : 'Doesn’t all fit';
   const line = fit === 'comfortable'
-    ? `Your <b>${lk(asked)}</b> sits inside about <b>${lk(free)}</b> free here.`
+    ? `<b>${lk(asked)}</b> inside ~<b>${lk(free)}</b> free.`
     : fit === 'tight'
-      ? `Your <b>${lk(asked)}</b> takes nearly all of the ~<b>${lk(free)}</b> free.`
-      : `About <b>${lk(free)}</b> of your <b>${lk(asked)}</b> fits here.`;
-  const owed = others.length === 1
-    ? `${esc(others[0].advertiser)} is owed ${lk(others[0].owed)} of it first`
-    : `${others.length} campaigns are owed ${lk(committed)} of it first`;
+      ? `<b>${lk(asked)}</b> takes nearly all of ~<b>${lk(free)}</b> free.`
+      : `~<b>${lk(free)}</b> of <b>${lk(asked)}</b> fits.`;
+  const owed = !others.length ? '' : others.length === 1
+    ? `${esc(others[0].advertiser)} is owed ${lk(others[0].owed)} first · `
+    : `${others.length} campaigns are owed ${lk(committed)} first · `;
   const maxDays = Math.round((Date.parse(B.agreement.ends + 'T00:00:00Z') - Date.parse(B.flight.starts + 'T00:00:00Z')) / 864e5) + 1;
   const canExtend = days_needed && days_needed <= 120 && days_needed <= maxDays;
+  // a goal someone would write down, and still inside what is free: down to the ten thousand (a lakh's tenth)
+  const trimmed = free >= 100000 ? Math.floor(free / 10000) * 10000 : Math.floor(free / 1000) * 1000;
 
   return box(`
     <div class="avh"><span class="dot ${tone}"></span>${title}</div>
     <div class="fitbar" title="${esc(exact)}"><i class="${tone}" style="width:${fit === 'short' ? fill : 100}%"></i></div>
     <div class="avline" title="${esc(exact)}">${line}</div>
-    <div class="avline quiet">${owed} · based on ${history_days} days of counted delivery.</div>
-    ${fit === 'short' ? `<div class="ways">
-      ${free >= 1000 ? `<button class="way" onclick="trimAsk(${free})">Trim the ask to ${lk(free)} <i>→</i></button>` : ''}
-      ${canExtend ? `<button class="way" onclick="extendWindow(${days_needed})">Give it ${days_needed} days <i>→</i></button>` : ''}
-    </div>
-    <div class="avline quiet">Or press <b>Continue</b> to book it all anyway — every campaign here will then run behind, visibly.</div>` : ''}`);
+    <div class="avline quiet">${owed}based on ${history_days} days counted</div>
+    ${fit === 'short' && (free >= 1000 || canExtend) ? `<div class="ways">
+      ${free >= 1000 ? `<button class="way" onclick="trimAsk(${trimmed})">Trim the goal to ${lk(trimmed)} <i>→</i></button>` : ''}
+      ${canExtend ? `<button class="way" onclick="extendWindow(${days_needed})">Run it ${days_needed} days <i>→</i></button>` : ''}
+    </div>` : ''}
+    ${fit === 'short' ? `
+    <div class="avline quiet">Booked as it is, ${others.length ? 'every campaign here runs' : 'it runs'} behind.</div>` : ''}`);
 }
 
-/* The clash, said the way a seller needs it: what collides, and the ways out — starting with the
-   narrow fix (drop the contested feed) before the blunt one (wait for the whole thing to end). */
-/* THE CLASH, LAID OUT — not a verdict, a negotiation.
-   What they hold is shown as the actual claim (their targeting, on chips), because "see the
-   targeting" is the first thing a seller asks. The ways in are real controls: the carve keeps
-   everything but their zone, the date is a full calendar (a suggestion is not a decision), and
-   their deal is one click away. */
-
-function clashBox(a) {
-  const b = a.blockers[0];
-  const sc = b.scope || {};
-  const askingExcl = B.deal_type === 'exclusivity';
-  // one sentence carries the claim; the deal peek carries the detail
-  const kinds = sc.streams?.length && sc.streams.length < 3 ? sc.streams.map(s => invName('streams', s)).join(', ') : '';
-  const props = sc.properties?.length ? listNames('properties', sc.properties) : 'all properties';
-  const what = kinds ? `${kinds} on ${props}` : props;
-  const when = sc.daypart && sc.daypart !== 'all' ? ` · ${invName('dayparts', sc.daypart).toLowerCase()}s` : '';
-  const more = a.blockers.length - 1;
-  return `<div class="box clash claimbox">
-    <div class="bh" style="color:var(--red)">${askingExcl ? 'Exclusivity can’t be promised here' : 'This zone is already promised'}</div>
-    <div class="cwho"><b>${esc(b.advertiser)}</b> holds <b>${esc(what)}</b>${when} until <b>${fmtDate(b.until)}</b>${askingExcl ? ' — exclusivity can’t sit over what is already sold' : ''}.${more ? ` + ${more} more claim${more > 1 ? 's' : ''} here.` : ''}</div>
-    <div class="claimways">
-      <button class="btn ghost" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — when it frees up</button>
-      <span class="ormove"><i>or pick the dates</i>${pickerHtml('pkFlight', `${fmtDate(B.flight.starts)} – ${fmtDate(B.flight.ends)}`, 0, null, flightCalHtml())}</span>
-      <button class="link" onclick="peekDeal('${b.agreement_id}')">See their deal</button>
-    </div>
-  </div>`;
-}
-
-/* Dropping the contested feeds keeps everything else the seller picked. Leaving All-mode is the
-   honest price: after a carve-out the campaign is a named list, not "everything incl. upcoming". */
-
-function nextStep() { B.step++; renderBuild(); if (B.step === 2) runAvailability(); }
-
-/* ---------- step 1 ----------
-   Recurrence, kept to the two patterns anyone actually asks for. A day pattern is targeting
-   (it survives into availability and the facts), so it lives on B.t.days. */
-
-function syncNext() {
-  const b = $('nextBtn');
-  if (b) b.disabled = !canGo();
-  const c = $('gateCtx');
-  if (c) c.textContent = gateReason();
-}
-
-/* A greyed button that keeps its reasons to itself reads as broken. Whatever is holding Continue
-   back is named right next to it — and when nothing is, the space stays quiet. */
-function gateReason() {
-  if (B.step === 1) {
-    if (B.format && B.deal_type === 'impressions' && !(Number(B.goal) > 0)) return 'Set the impressions number to continue';
-    if (B.format && !runningDays().run) return 'No days would run — widen the dates or the days';
-    return '';
-  }
-  if (B.step === 2) {
-    if (B.checking) return 'Checking what is free…';
-    if (!B.avail) return 'The availability check didn’t answer — try again from the card';
-    if (B.avail.verdict === 'blocked') return 'This zone is already promised — the ways out are on the card';
-    if (B.avail.capacity?.fit === 'short') return 'Continue books the full ask — the shortfall is a warning, not a wall';
-  }
-  if (B.editing && B.delivered) return `${num(B.delivered)} already delivered — that never changes`;
-  return '';
-}
-
-/* ---------- step 2: where it runs ----------
-   Properties, then the kinds of live viewing on them — never a named stream (1 Nov 2026: events
-   enter the catalogue minutes before they air). A live feed IS the placement, so no screens or sections. */
+/* ---------- availability ----------
+   Rechecked on every change that moves the zone. An unanswered check fails CLOSED. */
 
 let availTimer = null;
 
 function runAvailability() {
+  if (!B.format) return;
   clearTimeout(availTimer);
-  B.checking = true; syncNext();
+  B.checking = true; syncBook();
   availTimer = setTimeout(async () => {
     const r = await API.availability.check({ targeting: B.t, flight: B.flight, deal_type: B.deal_type,
       goal: Number(B.goal) || null, placement: B.placement, format: B.format,
       exposure: B.exposure, exclude_campaign: B.editing || undefined,
       agreement_id: B.agreement?.id });
-    // booking is control plane, so an unanswered check fails CLOSED: no verdict, no Continue
     B.avail = r.ok ? r.body : null;
     B.checking = false;
-    renderAvail(); renderRail(); syncNext();
-    // which options are even worth offering — held or fully-promised ones grey out where they are.
+    paintRailAvail(); syncBook();
+    // which options are even worth offering — held or fully-promised ones grey out where they are;
     // repaint only when the gating actually changed, so a search box never loses its focus to it
     API.availability.options({ flight: B.flight, goal: Number(B.goal) || null, placement: B.placement, format: B.format,
       exclude_campaign: B.editing || undefined, agreement_id: B.agreement?.id })
@@ -374,86 +364,37 @@ function runAvailability() {
         const next = o.ok ? o.body : null;
         const changed = JSON.stringify(next) !== JSON.stringify(B.opts);
         B.opts = next;
-        if (changed && B.step === 2) stepWhere();
+        if (changed && S.view === 'build') paintTargeting();
       });
-    const sb = $('sharingBox');
-    if (sb) sb.innerHTML = sharingHtml();
   }, 260);
 }
 
-function renderAvail() {
-  const box = $('availBox');
-  if (!box) return;
-  if (B.checking) { box.innerHTML = '<div class="smallnote">Checking what is free…</div>'; return; }
-  const a = B.avail;
-  if (!a) {
-    box.innerHTML = `<div class="box clash"><div class="bh">Couldn’t check what’s free</div>
-      <div class="cwho">Booking waits until this answers — a promise we can’t verify isn’t made.</div>
-      <div class="cways"><button class="btn ghost" onclick="runAvailability()">Try again</button></div></div>`;
-    return;
-  }
-  // one clash card, with the ways out on it — not a message here and different buttons in the rail
-  if (a.verdict === 'blocked') { box.innerHTML = clashBox(a); return; }
-  box.innerHTML = capacityHtml();
-}
-
-/* ROOM IN THIS ZONE — can it carry what is being asked?
-   Every number is counted or arithmetic, and the sentence says which. A shortfall never blocks:
-   contention is not exclusivity — it offers the levers and lets the seller decide. */
-// the review step gets the same card, a size up — one design, one truth
-
-function capacityHtml() { return fitCardHtml(true); }
-
-function trimAsk(n) {
-  B.goal = String(n);
-  renderRail(); runAvailability(); syncNext();
-}
+function trimAsk(n) { B.goal = String(n); paintCampaignSec(); runAvailability(); }
 
 function extendWindow(days) {
   B.flight = { starts: B.flight.starts, ends: addDays(B.flight.starts, days - 1) };
-  renderRail(); runAvailability();
+  paintCampaignSec(); runAvailability();
 }
 
 function moveFlight(from) {
   const days = Math.round((Date.parse(B.flight.ends + 'T00:00:00Z') - Date.parse(B.flight.starts + 'T00:00:00Z')) / 864e5);
   B.flight = { starts: from, ends: addDays(from, days) };
-  stepWhere(); runAvailability();
+  paintCampaignSec(); runAvailability();
 }
 
-/* ---------- step 3: creatives ----------
-   A campaign holds several. Duration already decides which can fill a slot; the rest is a share,
-   an optional restriction, and optional dates. Settings live on the ATTACHMENT, so the same file in
-   two campaigns can behave differently. */
-/* One attached creative in the strip. The whole step's preview reflects whichever is selected,
-   so the strip is both the list and the way you flip the hero between them. */
+/* ---------- saving ---------- */
 
-const statusWord = () => B.delivered ? 'Live' : 'Not delivering yet';
-
-/* What this edit actually changes, and anything it would cost. */
-
-function renderDiff() {
-  const box = $('diffBox');
-  if (!box) return;
-  const changes = changeList();
-  const warn = [];
-  if (B.deal_type === 'impressions' && Number(B.goal) && B.delivered > Number(B.goal))
-    warn.push(`The goal is now below the ${num(B.delivered)} already delivered — this campaign will complete the moment you save.`);
-  if (B.flight.ends < today())
-    warn.push('The flight now ends in the past, so it will stop delivering immediately.');
-  box.innerHTML = `<div class="sh"><h2>What changes</h2>
-      <span class="aside">${changes.length ? `${changes.length} change${changes.length > 1 ? 's' : ''}` : 'nothing yet'}</span></div>
-    ${changes.length
-      ? `<ul class="difflist">${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>`
-      : '<div class="smallnote">You have not changed anything yet.</div>'}
-    ${changes.length ? `<div class="smallnote">The ${num(B.delivered)} already delivered is not altered.
-      Reporting shows the change, so the numbers either side of it are not like for like.</div>` : ''}
-    ${warn.map(w => `<div class="avail tight"><div class="ah">Worth knowing</div><div>${esc(w)}</div></div>`).join('')}`;
+// the server's refusal carries the answer it found — put it in the rail, where the ways out are
+function refusedZone(r) {
+  B.avail = r.body.availability; B.checking = false;
+  paintRailAvail(); syncBook();
+  toast('That zone is already promised', true);
 }
 
 async function saveCampaign() {
   const r = await API.campaigns.update(B.editing, campaignBody());
   if (!r.ok) {
-    if (r.body?.availability) { B.avail = r.body.availability; B.step = 2; renderBuild(); return toast('That zone is already promised', true); }
+    if (r.body?.availability) return refusedZone(r);
     return toast(r.body?.hint || r.body?.error || 'Could not save it', true);
   }
   await refresh();
@@ -463,7 +404,6 @@ async function saveCampaign() {
 }
 
 /* A draft can be incomplete and reserves nothing. The zone is only checked when it is activated. */
-
 async function saveDraft() {
   const body = campaignBody();
   body.draft = true;
@@ -472,10 +412,12 @@ async function saveDraft() {
     : await API.deals.addCampaign(B.agreement.id, body);
   if (!r.ok) return toast(r.body?.hint || r.body?.error || 'Could not save the draft', true);
   await refresh();
-  B.left = true;   // finishing, not abandoning
+  B.left = true;
   openCampaign((r.body.campaign || r.body).id, B.from);
   toast('Draft saved');
 }
+
+const defaultName = () => `${fmt()?.name || 'Campaign'} — ${B.agreement.name}`;
 
 function campaignBody() {
   return {
@@ -483,19 +425,19 @@ function campaignBody() {
     goal: Number(B.goal) || null,
     placement: B.placement, exposure: B.exposure, targeting: B.t, flight: B.flight,
     creatives: B.creatives, rotation: B.rotation,
-    name: `${fmt().name} — ${B.agreement.name}`,
+    name: B.name.trim() || defaultName(),
   };
 }
 
 async function bookCampaign() {
-  const body = campaignBody();
-  const r = await API.deals.addCampaign(B.agreement.id, body);
+  if (gateReason()) return;
+  const r = await API.deals.addCampaign(B.agreement.id, campaignBody());
   if (!r.ok) {
-    if (r.body?.availability) { B.avail = r.body.availability; B.step = 2; renderBuild(); return toast('That zone is already promised', true); }
+    if (r.body?.availability) return refusedZone(r);
     return toast(r.body?.hint || r.body?.error || 'Could not book it', true);
   }
   await refresh();
-  B.left = true;   // finishing, not abandoning
+  B.left = true;
   openCampaign(r.body.campaign.id, B.from);
   toast('Campaign booked');
 }

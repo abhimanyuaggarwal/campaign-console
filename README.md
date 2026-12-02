@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  113 automated cases (npm run test:api for the fast lane)
+    npm test              →  116 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -51,10 +51,10 @@ and count as one impression.
 ## The two journeys are one
 
 Needing a creative mid-campaign must never cost you the campaign. The uploader is one component used
-three ways: as its own page, inline inside step 3 of the builder with the ad type and advertiser
+three ways: as its own page, inline from the editor's Creatives section with the ad type and advertiser
 already fixed (saving attaches every file that passes and leaves you exactly where you were), and
 inside a creative's sheet as **Replace file**. From the other side, a creative offers **Use in a
-campaign**, which opens the builder with the deal, format and creative set.
+campaign**, which opens the editor with the deal, format and creative set.
 
 ## Creative intake (30 Nov 2026)
 
@@ -121,7 +121,7 @@ out-stream one. Exclusivity stays zone-wide, every format, both directions. Skip
 setting in the Player Console, never the file's.
 
 We keep the uploaded bytes (`uploads/`, served at `/uploads`), so every screen can show a creative
-in place — the list, the builder tiles, the builder's last step — not only the session that uploaded it.
+in place — the list, the editor's tiles and its player — not only the session that uploaded it.
 
 ## The file is not the placement
 
@@ -148,25 +148,53 @@ squeezes the picture for real, which is how you catch a band that would cover th
 
 Where an overlay sits is the **player's layout**, never a dial (1 Nov 2026): the player's display
 slots — `L-band 50` for an L-band, `Player bottom` for a banner or a ticker, `Player top` drawable but
-not yet used — each previewed clean on the format tiles and on the schedule step as a lit card, with
-any other slot the player can draw shown greyed as a fact. The list grows as the player builds more;
-the real sizes are the player's, and no campaign carries geometry.
+not yet used — previewed clean on the format tiles, and named as a fact (`Drawn as`) in the editor's
+Delivery section, where the rail's player draws it. The list grows as the player builds more; the real
+sizes are the player's, and no campaign carries geometry.
+
+## The campaign editor — one page (2 Dec 2026)
+
+Ad-ops books campaigns all day, so the four-step wizard (What they bought → Where it runs → How it
+runs → Review) became **one page** (decision 4). Four section cards, every one open:
+
+- **Campaign** — ad type (the only question until it is answered; then a row, locked on a booked
+  campaign or a duplicate), **name** (defaults to `Ad type — Deal`; editing keeps the campaign's own),
+  sold as (Impressions · Exclusive), goal, flight (the one calendar), days.
+- **Targeting** — properties, then the kinds of viewing with their dayparts; anything the platform
+  would refuse greys out where it sits, wearing the holder.
+- **Delivery** — first shows at, on screen for, comes back every, the player's layout as a fact, and
+  the frequency as arithmetic (`6 times in a 30-minute view`); a spot's pre-roll facts instead.
+- **Creatives** — the strip, Add creative (the library sheet, Upload new inside it), rotation, and
+  only the problems (a clip longer than the hold, a property no creative may run on).
+
+The **rail** beside them holds the answer: on an edit, the list of changes first (with what they
+cost: a goal under what is delivered, a flight ending in the past); then the zone — Already promised
+with the ways out, or Fits / Just fits / Doesn't all fit with the levers (Trim the goal to a number
+someone would write down, Run it N days); then the player, drawing the chosen creative under every
+delivery setting, with who else takes turns on the strip. The act is in the sticky head — **Save as
+draft · Book campaign** (or **Save changes**) — and when Book is held back, the reason sits beside it
+(Set the goal · Already promised · …). No availability answer, no Book.
+
+**Duplicate** (the campaign page's ⋯) opens the editor as a new campaign from an old one: same ad type
+(locked), sold-as, goal, targeting, delivery, rotation and creatives, named `… (copy)`; the flight
+starts today at the earliest and keeps its length; a creative that can no longer air is left out, by
+name. A new flight, or a near-copy, in one click.
 
 ## Draft, active, and the history
 
-A campaign can be **saved as a draft** from any step. A draft may be incomplete, and — the part that
+A campaign can be **saved as a draft** at any point. A draft may be incomplete, and — the part that
 matters — **it reserves nothing**. It does not block anyone's exclusivity and is not subtracted from
 anyone's available inventory. So **Activate** is the moment of truth: it runs the full validation and
 re-checks the zone against every live booking. If someone took it while you were drafting, you are
 told who and when it frees up. A draft was never a hold, and the flow says so.
 
-Editing reuses the builder. Two things are locked with the reason on the label: what kind of file
-plays, and how it was sold — both were the basis of the availability check and of the creative already
-attached. Everything else can move, and anything that changes the zone or the promise is re-checked
-before it is allowed. The review step lists exactly what will change and what it will cost.
+Editing is the same page. Two things are locked: what kind of file plays, and how it was sold — both
+were the basis of the availability check and of the creative already attached. Everything else can
+move, and anything that changes the zone or the promise is re-checked before it is allowed. The rail
+lists exactly what will change and what it will cost.
 
-Clicking any campaign row opens a **right-hand sheet**: what they own, delivery, creative, and the
-full history — who did what, when, newest first. Booking, activating, pausing, resuming and every
+Clicking any campaign row opens its page: what airs, the terms, delivery, and the full history — who
+did what, when, newest first. Booking, activating, pausing, resuming and every
 edit record themselves. Delivery already counted is never altered by an edit.
 
 ## Reporting is a report engine, not a dashboard
@@ -233,7 +261,8 @@ and its mark is where the goal × the share of the flight gone says it should be
 
 A button appears only where one press fixes the problem: **Add creative** opens that campaign's page
 with the library sheet over it. **New campaign** asks which deal first. A campaign opened from the room goes back
-to the room, and so does the builder; opened from a deal, they go back to the deal.
+to the room, and so does the editor; opened from a deal, they go back to the deal. The editor opened
+from a campaign (Edit, Duplicate) goes back to that campaign.
 
 Numbers speak one dialect across the console since the same day: lakh and crore, and below a lakh the
 exact figure (`46,406`, never `46.4k`).
@@ -260,7 +289,7 @@ Remove campaign, never one slip from Pause), then two columns:
 
 Every change saves at once through `PATCH /v2/campaigns/:id` — the editor's own rules (this ad type, this
 advertiser, something that can still air; status re-derived). The library sheet and the upload sheet are
-one component shared with the builder's creative step (`pickCreatives`, `uploadCreatives`).
+one component shared with the editor's Creatives section (`pickCreatives`, `uploadCreatives`).
 
 ## Rules the code keeps
 
@@ -416,9 +445,9 @@ handful of consts read at load time.
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |
 | `js/uploader.js` | The upload screen: advertiser in the title, one row per file with its own details, column heads for all, the player beside, Save approves, then Put them on a campaign; also the inline sheet (builder, campaign page) and Replace in a creative's sheet |
 | `js/dealform.js` | The New-deal sheet (insertion-order fields) |
-| `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
-| `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |
-| `js/builder-creative.js` | Steps 3–4: creative film, rotation, rhythm ribbon, review; the library and upload sheets the campaign page shares |
+| `js/builder.js` | The campaign editor's core: state `B`, the ways in (new · edit · duplicate · from a creative), the head and its gate, the rail (changes, availability + fit card, player), book/save |
+| `js/builder-where.js` | The Campaign section (ad type, name, sold as, goal, flight, days) and Targeting (properties, viewing, option gating) |
+| `js/builder-creative.js` | The Delivery section (the dials, layout fact, frequency) and Creatives (strip, rotation, problems); the library and upload sheets the campaign page shares |
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
 | `js/views-deals.js` | Deals listing, deal page, deal peek (a sheet) |
 | `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; Remove campaign behind ⋯ (30 Nov 2026) |

@@ -490,7 +490,7 @@ test({
   async run({ ev, expect, wait }) {
     await ev(() => buildCampaign('ag_1008'));
     await wait(700);
-    await ev(() => { setFormat('spot'); B.step = 3; renderBuild(); addNewCreative(); });
+    await ev(() => { setFormat('spot'); addNewCreative(); });
     await wait(500);
     await ev(DROP, { names: ['spot_tata_punch_15s.mp4', 'banner_image.png'], id: 'inline' });
     await wait(900);
