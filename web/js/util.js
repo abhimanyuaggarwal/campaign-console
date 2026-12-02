@@ -184,11 +184,10 @@ function statusPill(status) {
   const map = {
     live: ['green', 'Live'], draft: ['', 'Draft'], complete: ['', 'Complete'], paused: ['amber', 'Paused'],
     'no creative': ['amber', 'No creative'], 'not placed': ['amber', 'Not placed'],
-    'awaiting approval': ['amber', 'Awaiting approval'],
-    refused: ['red', 'Refused'], ready: ['green', 'Ready'], ended: ['', 'Ended'],
-    // a creative's own path (30 Nov 2026): Slike, then ad-ops, then on air — or back with a reason
-    processing: ['teal', 'Processing'], 'in review': ['amber', 'In review'], rejected: ['red', 'Rejected'],
-    archived: ['', 'Archived'],
+    'creative processing': ['teal', 'Creative processing'],
+    // a creative's own path (1 Dec 2026: saving is the approval): Slike for a spot, then on air
+    processing: ['teal', 'Processing'], ready: ['green', 'Ready'], 'needs fix': ['red', 'Needs a fix'],
+    ended: ['', 'Ended'], archived: ['', 'Archived'],
   };
   const [cls, label] = map[status] || ['', status];
   return `<span class="pill ${cls}"><i class="dot"></i>${esc(label)}</span>`;

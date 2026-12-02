@@ -92,11 +92,9 @@ const API = {
       x.onerror = () => resolve({ ok: false, status: 0, body: { error: 'NETWORK', hint: 'The upload did not reach the server' } });
       x.send(blob);
     }),
-    /* a corrected file: a new version of the same creative, checked and then reviewed */
+    /* a corrected file: a new version of the same creative, checked, and on air once saved */
     replace: (id, body) => POST(`/v2/creatives/${id}/versions`, body),
     withdraw: id => DEL(`/v2/creatives/${id}/pending`),
-    approve: id => POST(`/v2/creatives/${id}/approve`),
-    reject: (id, reason, note) => POST(`/v2/creatives/${id}/reject`, { reason, note }),
     archive: id => POST(`/v2/creatives/${id}/archive`),
     restore: id => POST(`/v2/creatives/${id}/restore`),
   },

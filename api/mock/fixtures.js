@@ -57,8 +57,9 @@ export const campaign = (over = {}) => ({
 
 /* ---------- creatives ---------- */
 
-/* A seeded creative is one that has already been through intake: checked, approved by ad-ops, and
-   (for a spot) encoded by Slike. A fixture that wants another state says so with `review`. */
+/* A seeded creative is one that has already been through intake: checked, saved by ad-ops (saving is
+   the approval), and — for a spot — encoded by Slike. A fixture that wants another state says so with
+   `encoding`. */
 export const creativeRecord = (over = {}) => {
   const at = over.created_at || Date.now();
   const by = over.uploaded_by || OWNER;
@@ -67,9 +68,8 @@ export const creativeRecord = (over = {}) => {
     file: null, url: null, checks: [], status: 'ready', uploaded_by: by, created_at: at,
     language: [], labels: [], notes: '', ends_on: null, landing_url: null,
     version: 1, version_by: by, version_at: at, changes: ['Uploaded'],
-    encoding: null, review: { state: 'approved', by: OWNER, at: at + 36e5 },
-    pending: null, versions: [], archived_at: null,
-    history: [{ at, by, changes: ['Uploaded · version 1'] }, { at: at + 36e5, by: OWNER, changes: ['Approved version 1'] }],
+    encoding: null, pending: null, versions: [], archived_at: null,
+    history: [{ at, by, changes: ['Uploaded · version 1'] }],
     ...over,
   };
 };

@@ -435,8 +435,8 @@ function upCancel(id) { UPLOADERS[id].onCancel?.(); }
 
 /* ---------- saving ----------
    Record first (the server re-runs every check and is the authority), then the bytes, with progress.
-   Saving approves (decision 2): `approve: true` on the record and on a new version. A spot's bytes go
-   on to Slike; it airs the moment Slike answers. */
+   Saving is the approval (decision 2) — there is no other step: a still airs at once, a spot's bytes
+   go on to Slike and it airs the moment Slike answers. */
 
 async function upSave(id) {
   const u = UPLOADERS[id];
@@ -450,13 +450,13 @@ async function upSave(id) {
     r.state = 'saving'; r.progress = 0; upPaintRow(u, r);
     let rec, version = 1;
     if (u.mode === 'replace') {
-      const res = await API.creatives.replace(u.creative.id, { file: r.meta, approve: true });
+      const res = await API.creatives.replace(u.creative.id, { file: r.meta });
       if (!res.ok) { upFailed(u, r, res); continue; }
       rec = res.body; version = res.body.new_version;
     } else {
       const d = r.details;
       const res = await API.creatives.create({ format: r.format, name: r.name.trim() || r.meta.name, file: r.meta,
-        advertiser_id: u.advertiser_id, trackers: r.trackers.filter(t => t.url.trim()), approve: true,
+        advertiser_id: u.advertiser_id, trackers: r.trackers.filter(t => t.url.trim()),
         language: d.language, labels: d.labels, notes: d.notes.trim(), ends_on: d.ends_on, landing_url: d.landing_url || null });
       if (!res.ok) { upFailed(u, r, res); continue; }
       rec = res.body;

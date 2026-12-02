@@ -8,7 +8,7 @@
      · out — `submitForEncoding(job)` the moment a spot's bytes land (the master's URL, the version);
      · in  — `POST /v2/creatives/:id/encoded`, which Slike calls when it is done, with the renditions
              it made or the reason it could not.
-   Until the answer arrives the version is `processing`: nobody can approve it, nothing can air it.
+   Until the answer arrives the version is `processing`: nothing can air it.
 
    The submitter is installed by whoever stands in for Slike — the mock (mock/slike.js) today, Slike's
    ingest API on the day it is wired. With no submitter, a job simply waits for its callback.         */
@@ -34,6 +34,7 @@ export function finishEncoding(id, version, answer = {}) {
   const at = Date.now();
   if (answer.ok === false) {
     v.encoding = { state: 'failed', at, error: String(answer.error || 'Slike could not encode the file').slice(0, 200) };
+    (c.history ||= []).push({ at, by: 'Slike', changes: [`Version ${v.version} could not be encoded — ${v.encoding.error}`] });
     return null;
   }
   const renditions = (Array.isArray(answer.renditions) ? answer.renditions : [])
@@ -44,9 +45,7 @@ export function finishEncoding(id, version, answer = {}) {
   v.encoding = { state: 'done', at, renditions,
     loudness_out: answer.loudness_out != null ? Number(answer.loudness_out) : null,
     stand_in: !!answer.stand_in };
-  // saved with approval (1 Dec 2026): nothing else stands between it and air
-  if (v === c.pending && v.review?.state === 'approved') {
-    promotePending(c, v.version_by, `Version ${v.version} is on air — Slike finished it`);
-  }
+  // saving was the approval (1 Dec 2026): a new file waiting beside the one on air takes its place now
+  if (v === c.pending) promotePending(c, v.version_by, `Version ${v.version} is on air — Slike finished it`);
   return null;
 }

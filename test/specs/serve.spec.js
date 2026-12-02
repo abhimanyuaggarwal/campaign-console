@@ -183,12 +183,11 @@ test({
 test({
   id: 'SV-11', journey: J, surface: 'api',
   title: 'An overlay carries the advertiser’s website when it has one',
-  given: 'The Arena banner, with a website approved on it',
+  given: 'The Arena banner, with a website saved on it',
   when: 'The out-stream line asks',
   then: 'The creative in the answer carries it as click_url',
   async run({ api, expect }) {
     await api.patch('/v2/creatives/cr_1011', { landing_url: 'https://marutisuzuki.example/arena' });
-    await api.post('/v2/creatives/cr_1011/approve');
     const r = await api.post('/v2/serve', ask());
     expect(r.body.creative.click_url, 'click_url').toBe('https://marutisuzuki.example/arena');
   },

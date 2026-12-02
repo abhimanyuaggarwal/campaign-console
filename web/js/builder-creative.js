@@ -28,11 +28,10 @@ const defaultExposure = format => {
 /* Editing reuses the builder. Format and deal type are shown locked, because both were the
    basis of the availability check and of the creative already attached. */
 
-/* What may go on a campaign (30 Nov 2026): ready, or on its way through Slike and review — the
-   campaign then waits and airs the moment ad-ops approves. The server says the same (attachRefusal). */
-const ATTACHABLE = ['ready', 'in review', 'processing'];
-const UNATTACHABLE_WHY = { refused: 'did not pass its checks', rejected: 'rejected in review',
-  ended: 'its offer has ended', archived: 'archived' };
+/* What may go on a campaign: ready, or a spot still with Slike — the campaign then airs it the moment
+   Slike finishes. The server says the same (attachRefusal). */
+const ATTACHABLE = ['ready', 'processing'];
+const UNATTACHABLE_WHY = { 'needs fix': 'needs a fix', ended: 'its offer has ended', archived: 'archived' };
 
 function filmItem(a, i) {
   const c = S.creatives.find(x => x.id === a.creative_id);
@@ -51,7 +50,7 @@ function filmItem(a, i) {
     <span class="fprev" id="cp-${a.creative_id}"></span>
     ${badge}
     <span class="fname ell">${esc(c.name)}</span>
-    ${c.status !== 'ready' ? `<span class="fwait">${c.status === 'processing' ? 'Processing' : 'In review'}</span>` : ''}
+    ${c.status === 'processing' ? '<span class="fwait">Processing</span>' : ''}
     <span class="fx" onclick="event.stopPropagation();dropAttach('${a.creative_id}')">✕</span>
   </button>`;
 }
@@ -414,7 +413,7 @@ function paintPick() {
       <span class="pprev" id="pp-${c.id}"></span>
       <span class="pn ell">${esc(c.name)}</span>
       ${st === 'ok' ? `<span class="ptick">✓</span>${c.status !== 'ready'
-          ? `<span class="pwait">${c.status === 'processing' ? 'Slike is preparing it' : 'In review'} · airs once approved</span>` : ''}`
+          ? '<span class="pwait">Processing</span>' : ''}`
         : `<span class="pwhy">${st === 'other'
             ? (c.used_by
                 ? `${esc(advName)}'s · on ${c.used_by} campaign${c.used_by > 1 ? 's' : ''}`
@@ -459,8 +458,8 @@ function pickDone() {
 
 /* A file you need mid-campaign should cost one dialog, not a detour. Upload straight into the
    campaign: the ad type and the advertiser are the campaign's, so the sheet asks for the files and
-   nothing else. Several at once; each passing one is handed back — one still waiting for approval
-   too, and the campaign airs it the moment ad-ops says yes. Shared by the builder and the campaign page. */
+   nothing else. Several at once; each passing one is handed back — a spot still with Slike too, and
+   the campaign airs it the moment Slike finishes. Shared by the builder and the campaign page. */
 function uploadCreatives({ format, advertiser_id, advertiser, onSaved }) {
   const name = formatName(format);
   const u = makeUploader({

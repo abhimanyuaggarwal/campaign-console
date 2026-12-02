@@ -12,13 +12,13 @@
 
    ATTENTION is at most one thing, the worst first. Every one is a fact about the records or
    arithmetic on counted delivery — nothing estimated (CLAUDE.md principle 1):
-     no_creative        booked, and nothing attached can play — named before the first day
-     not_placed         booked, and no player on its properties carries its line
-     awaiting_approval  its creatives still wait for Slike or a reviewer
-     behind             counted delivery at or under 95% of goal × the share of the flight gone
-                        (the campaign page's own pace arithmetic, reporting.campaignDelivery)
-     runs_out           every creative that can play ends before the flight does
-     ended_short        ended under its goal — the impressions owed (an outcome, not a to-do)
+     no_creative          booked, and nothing attached can play — named before the first day
+     not_placed           booked, and no player on its properties carries its line
+     creative_processing  every creative it holds is still with Slike
+     behind               counted delivery at or under 95% of goal × the share of the flight gone
+                          (the campaign page's own pace arithmetic, reporting.campaignDelivery)
+     runs_out             every creative that can play ends before the flight does
+     ended_short          ended under its goal — the impressions owed (an outcome, not a to-do)
    Drafts and paused campaigns carry none: a draft holds nothing yet, a pause is somebody's choice. */
 
 import { db, today, agreement, advertiser, creative, surfacesOf } from './store.js';
@@ -26,7 +26,7 @@ import { slotOf } from './formats.js';
 import { campaignDelivery, nDays } from './reporting.js';
 import { PROPERTIES } from './inventory.js';
 
-export const ATTENTION_ORDER = ['no_creative', 'not_placed', 'awaiting_approval', 'behind', 'runs_out', 'ended_short'];
+export const ATTENTION_ORDER = ['no_creative', 'not_placed', 'creative_processing', 'behind', 'runs_out', 'ended_short'];
 
 export function phaseOf(c, on = today()) {
   if (c.status === 'draft') return 'draft';
@@ -57,7 +57,7 @@ function attentionOf(c, phase, pace, flightPct) {
     const props = [...new Set(surfacesOf(c.targeting, slot).off.map(s => s.property))].map(propertyName);
     return { kind: 'not_placed', properties: props, slot };
   }
-  if (c.status === 'awaiting approval') return { kind: 'awaiting_approval' };
+  if (c.status === 'creative processing') return { kind: 'creative_processing' };
   if (phase === 'live' && pace?.state === 'behind') {
     return { kind: 'behind', delivered_pct: Math.round((c.delivered / c.goal) * 100), flight_pct: flightPct };
   }

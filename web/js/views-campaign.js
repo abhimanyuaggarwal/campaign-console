@@ -34,7 +34,7 @@ async function viewCampaign() {
 
   // the acts, quiet to loud: the one that changes its state is the accent; the one that ends it is behind ⋯
   const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}', 1, ${S.params.from ? `'${S.params.from}'` : 'null'})">Edit</button>`];
-  if (['live', 'no creative', 'not placed'].includes(c.status) && !ended)
+  if (['live', 'no creative', 'not placed', 'creative processing'].includes(c.status) && !ended)
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   if (c.status === 'draft') act.push(`<button class="btn" onclick="activateCampaign('${c.id}')">Activate</button>`);

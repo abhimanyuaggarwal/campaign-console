@@ -118,14 +118,21 @@ test({
   title: 'The console opens on Campaigns, on what needs attention, worst first',
   given: 'The demo world',
   when: 'The console opens',
-  then: 'Campaigns is the lit room, Needs attention is the tab, its four campaigns are listed with the one that cannot air first',
+  then: 'Campaigns is the lit room, Needs attention is the tab, the four flagged on purpose are listed (and anything pacing has put behind today), the one that cannot air first',
   async run({ ev, expect, wait }) {
     await wait(600);
     expect(await ev(() => document.querySelector('#nav a.on')?.dataset.view), 'room').toBe('campaigns');
     expect(await ev(() => document.querySelector('.rtab.on')?.id), 'tab').toBe('rtab-attention');
-    expect(await ev(() => document.querySelectorAll('#list-book tbody tr').length), 'rows').toBe(4);
+    // pace is arithmetic on today's date, so the main banner may or may not be behind on a given day
+    const due = await ev(() => BOOK.rows.filter(BOOK_TABS[0].has).length);
+    expect(due, 'at least the four').toBeAtLeast(4);
+    expect(await ev(() => document.querySelectorAll('#list-book tbody tr').length), 'rows').toBe(due);
+    const names = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent).join(' | '));
+    for (const n of ['Arena banner — Times Now weekend', 'Arena spot — Maharashtra Times', 'Arena banner — NBT Live', 'L-band through the cricket']) {
+      expect(names, n).toContain(n);
+    }
     expect(await ev(() => document.querySelector('#list-book tbody tr .attk')?.textContent.trim()), 'first').toBe('No creative');
-    expect(await ev(() => $('rc-attention').textContent.trim()), 'tab count').toBe('4');
+    expect(await ev(() => $('rc-attention').textContent.trim()), 'tab count').toBe(String(due));
   },
 });
 
@@ -145,9 +152,11 @@ test({
     await wait(400);
     expect(await ev(() => document.activeElement.id), 'focus stays').toBe('q-book');
     const shown = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent));
-    expect(shown.length, 'some rows').toBe(4);
+    const [liveArena, dueArena] = await ev(() => [BOOK.rows.filter(c => BOOK_TABS[1].has(c) && /arena/i.test(c.name)).length,
+      BOOK.rows.filter(c => BOOK_TABS[0].has(c) && /arena/i.test(c.name)).length]);
+    expect(shown.length, 'the live Arena campaigns').toBe(liveArena);
     expect(shown.every(n => /Arena/.test(n)), 'only Arena campaigns').toBeTruthy();
-    expect(await ev(() => $('rc-attention').textContent.trim()), 'attention count follows the search').toBe('3');
+    expect(await ev(() => $('rc-attention').textContent.trim()), 'attention count follows the search').toBe(String(dueArena));
   },
 });
 

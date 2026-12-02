@@ -20,24 +20,23 @@ machine-readable code and `hint` is a sentence a seller could read · booking co
 
 ## Creatives
 
-Since 30 Nov 2026 (see `docs/CREATIVE-INTAKE.md`) a creative is checked, then — for a video spot —
-encoded by Slike, then approved by a person in ad-ops, before it can air. A corrected file, a new
-website or new pixels make a new **version**; the approved one keeps airing until the new one is
-approved. `GET /v2/formats` also carries `languages`, `reject_reasons` and `slots`.
+A creative is checked at the door (see `docs/CREATIVE-INTAKE.md`) and — since 1 Dec 2026 (decision 2:
+ad-ops is the only user) — saving it is the approval: it is `ready` at once, a video spot once Slike has
+encoded it. There is no approve or reject route. A corrected file, a new website or new pixels make a
+new **version**, on air the moment it is saved; a spot's new file waits in `pending` beside the one on
+air until Slike answers. `GET /v2/formats` also carries `languages` and `slots`.
 
 | Route | What |
 |---|---|
-| `GET /v2/creatives` | Library, each with `used_by` count and `pending` (a replacement waiting, with its own `status`) |
-| `GET /v2/creatives/:id` | Full record + `history`, `versions` (retired ones), `pending`, detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format, and only while the creative is `ready` or on its way through review), and `deals` that could carry a new campaign |
+| `GET /v2/creatives` | Library, each with `used_by` count and `pending` (a spot's new file waiting for Slike, with its own `status`: `processing` or `needs fix`) |
+| `GET /v2/creatives/:id` | Full record + `history`, `versions` (retired ones), `pending`, detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format, and only while the creative is `ready` or `processing`), and `deals` that could carry a new campaign |
 | `POST /v2/creatives/preview` | Dry-run. With `format`: that format's `checks` (+ `fits`). **Without** one: `format` (the ad type the file is — the one it passes; sound breaks a tie toward `spot`; when none passes, the fewest failures and the nearest shape), `sure`, `checks`, and `fits[]` — every type's verdict and checks, for greying out. A `file.sha256` already in the library comes back as `duplicate_of { id, name }` (named, never refused) |
-| `POST /v2/creatives` | Create. Refuses with the full `checks` array (`CREATIVE_NOT_ACCEPTABLE`), `ADVERTISER_REQUIRED`, `CREATIVE_DETAILS_INVALID` (website or pixel not a full `https://` address; one click tracker). Takes `language[]` · `labels[]` · `notes` · `ends_on` (the offer's last day) · `landing_url` · `trackers[]` (the agency's pixels — on a spot every event, on an overlay the impression only). Starts `in review`; a spot starts `processing`. A ticker is a **strip** — a typed `text` is refused `TYPED_TEXT_NOT_YET` `approve: true` (1 Dec 2026) saves it approved by the uploader — `ready` at once, a spot when Slike answers |
+| `POST /v2/creatives` | Create. Refuses with the full `checks` array (`CREATIVE_NOT_ACCEPTABLE`), `ADVERTISER_REQUIRED`, `CREATIVE_DETAILS_INVALID` (website or pixel not a full `https://` address; one click tracker). Takes `language[]` · `labels[]` · `notes` · `ends_on` (the offer's last day) · `landing_url` · `trackers[]` (the agency's pixels — on a spot every event, on an overlay the impression only). Starts `ready` — saving is the approval; a spot starts `processing`. A ticker is a **strip** — a typed `text` is refused `TYPED_TEXT_NOT_YET` |
 | `PUT /v2/creatives/:id/file?version=N` | Store the raw bytes of that version (the one on air when omitted), served back from `/uploads`. A spot's bytes are handed to Slike for encoding |
-| `POST /v2/creatives/:id/encoded` | **Slike's callback**: `{ version, ok, renditions: [{ width, height, kbps, url, type }], loudness_out }` or `{ ok: false, error }`. `RENDITIONS_REQUIRED` · `NOT_ENCODING` · `VERSION_UNKNOWN` |
-| `POST /v2/creatives/:id/versions` | A replacement file → the next version. Checked against the creative's format (`CREATIVE_NOT_ACCEPTABLE` changes nothing). Never approved yet → it takes the old one's place; approved → it waits in `pending` beside it. Returns `new_version` `approve: true` puts it on air at once — a spot's when Slike answers, the one on air airing until then |
-| `DELETE /v2/creatives/:id/pending` | Withdraw the waiting replacement; the version on air carries on |
-| `PATCH /v2/creatives/:id` | `name` · `advertiser_id` (only while unused) · `language` · `labels` · `notes` · `ends_on` apply at once. `landing_url` / `trackers` are what a viewer meets or what fires, so they become a new version waiting for approval (or join the replacement already waiting) |
-| `POST /v2/creatives/:id/approve` | Approves whatever waits (the replacement first). `409 STILL_PROCESSING` while Slike works · `409 NOTHING_TO_REVIEW` |
-| `POST /v2/creatives/:id/reject` | `{ reason, note }` — `reason` from `reject_reasons` (`REASON_REQUIRED`); `other` needs a `note` (`NOTE_REQUIRED`). A rejected replacement leaves the version on air airing |
+| `POST /v2/creatives/:id/encoded` | **Slike's callback**: `{ version, ok, renditions: [{ width, height, kbps, url, type }], loudness_out }` → `ready` (a `pending` version takes the place of the one on air), or `{ ok: false, error }` → `needs fix` with `encoding.error` kept and a history line. `RENDITIONS_REQUIRED` · `NOT_ENCODING` · `VERSION_UNKNOWN` |
+| `POST /v2/creatives/:id/versions` | A replacement file → the next version, on air at once; the one it replaces joins `versions` (`retired: "replaced by version N"`). Checked against the creative's format (`CREATIVE_NOT_ACCEPTABLE` changes nothing). A spot's new file waits in `pending` while Slike encodes it, the one on air airing until then; if nothing of the creative has aired yet it simply takes its place. Returns `new_version` |
+| `DELETE /v2/creatives/:id/pending` | Withdraw the new file waiting beside the one on air (with Slike, or one Slike could not encode); the version on air carries on |
+| `PATCH /v2/creatives/:id` | `name` · `advertiser_id` (only while unused) · `language` · `labels` · `notes` · `ends_on` apply at once. `landing_url` / `trackers` are what a viewer meets or what fires, so they make a new version, on air at once (or join a spot's new file still with Slike; a creative that has never aired is corrected in place) |
 | `POST /v2/creatives/:id/archive` · `…/restore` | Out of every list and picker, history kept. Refused `CREATIVE_IN_USE` (campaigns named) while a campaign that can still run holds it |
 | `DELETE /v2/creatives/:id` | Only a creative no campaign has ever held (`CREATIVE_IN_USE`) |
 
@@ -49,9 +48,9 @@ rate and sound from the MP4 boxes, loudness to BS.1770) — loudness is shown, n
 Slike evens it to −24. Checks name the number found next to the number required; a fact the file did
 not say is refused as unread.
 
-Booking: a creative that is `ready`, `in review` or `processing` may be attached (the campaign then
-reads `awaiting approval` until one is approved); `refused` · `rejected` · `ended` · `archived` are
-refused `CREATIVE_NOT_CLEARED` with the reason, and one of another format `CREATIVE_WRONG_FORMAT`.
+Booking: a creative that is `ready` or `processing` may be attached (the campaign then reads
+`creative processing` until Slike answers); `needs fix` · `ended` · `archived` are refused
+`CREATIVE_NOT_CLEARED` with the reason, and one of another format `CREATIVE_WRONG_FORMAT`.
 
 ## Advertisers & deals (agreements)
 
@@ -87,16 +86,15 @@ first, that needs ad-ops, or `null`:
 |---|---|---|
 | `no_creative` | Booked, nothing attached can play | `starts` (its first day, while upcoming) |
 | `not_placed` | Booked, no player on its properties carries its line | `properties` (names), `slot` |
-| `awaiting_approval` | Its creatives still wait for Slike or a reviewer | — |
+| `creative_processing` | Every creative it holds is still with Slike | — |
 | `behind` | Live, counted delivery ≤ 95% of goal × the share of the flight gone | `delivered_pct`, `flight_pct` |
 | `runs_out` | Every playable creative ends before the flight does | `creative_ends`, `flight_ends`, `creatives` |
 | `ended_short` | Ended under its goal — an outcome, not a to-do | `owed` (goal − delivered) |
 
 Drafts and paused campaigns carry none.
 
-Statuses (documented fully in `README.md`): campaign `draft | live | awaiting approval | no creative |
-not placed | paused | complete`, creative `processing | in review | ready | rejected | refused | ended |
-archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
+Statuses (documented fully in `README.md`): campaign `draft | live | creative processing | no creative |
+not placed | paused | complete`, creative `processing | ready | needs fix | ended | archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
 request is answered, so an offer that ended at midnight reads `ended` on the next request.
 
 ## Serving — the answer a live player gets (1 Nov 2026)
@@ -166,9 +164,10 @@ already promised, plus a deal that wants it) · `contended` (two campaigns shari
 the same `placements` — the wired surfaces: the out-stream line on six properties on all five
 platforms, Gadgets Now and Speaking Tree on the web only, MensXP not at all; the **pre-roll** line
 (`slot: 'preroll'`) on TOI, ET, NBT, Cricbuzz and Times Now on every platform — Maharashtra Times not
-yet. The demo world also holds a live pre-roll spot campaign (`cmp_1024`, the Arena 20 s spot), a new
-L-band in review (`cr_1025`), a rejected banner with its reason (`cr_1026`), and a live L-band whose
-version 2 waits beside it (`cr_1013`, whose offer now ends three days in). Since 30 Nov 2026 it also holds
+yet. The demo world also holds a live pre-roll spot campaign (`cmp_1024`, the Arena 20 s spot), a Tata
+L-band a colleague saved this morning (`cr_1025`), a Hindi cut of the Punch spot that Slike could not
+encode — the library's one Slike `needs fix` (`cr_1026`) — and a live L-band whose offer ends three
+days in (`cr_1013`). Since 30 Nov 2026 it also holds
 one campaign for each thing the Campaigns room flags, on feeds nothing else books (NBT Live, Times Now
 Live, Maharashtra Times, ET's events): a banner whose goal NBT Live can never carry (behind), a spot on
 Maharashtra Times (not placed), a banner starting in two days with nothing attached (no creative), a

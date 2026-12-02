@@ -4,6 +4,15 @@
 questions it raised, and what the console now does. Read with `docs/OVERLAYS-ON-LIVE-GAP-ANALYSIS.md`
 (the overlay phase-1 calls) — this document pulls the video pre-roll it parked as phase 2 into phase 1.*
 
+> **1 Dec 2026 — the approval step is gone (decision 2).** The 30 Nov answers below took approval to be
+> a hand-over between people. Later that day the user said ad-ops is the only user of the console, so the
+> uploader is the approver and **saving is the approval**. Creative statuses are now `processing` ·
+> `ready` · `needs fix` · `ended` · `archived`; the review queue, Approve / Reject…, the reject reasons
+> and the campaign's `awaiting approval` are removed (a campaign waiting on Slike reads `creative
+> processing`). A new version — file, website or pixels — goes on air the moment it is saved; a spot's
+> waits beside the one on air while Slike encodes it, and when Slike cannot, it reads `needs fix` with
+> Slike's words. Rows below marked *superseded 1 Dec* are kept as the record of what was decided then.
+
 ## 1. Where the console stood
 
 | | Before 30 Nov 2026 |
@@ -45,7 +54,7 @@ lines, each held over 4 s, in the language of the claim. Hence a reject reason o
 | Pattern | Built |
 |---|---|
 | Checks on intake that name the number found beside the number needed | Already true; extended to video spots (codec, length, shape, frame rate, sound) |
-| A review state separate from file readiness, with reasons; file / website / pixels re-review, rename does not | Yes — DV360's rule exactly |
+| A review state separate from file readiness, with reasons; file / website / pixels re-review, rename does not | Built 30 Nov, *superseded 1 Dec* — no review state; file / website / pixels still make a version, rename does not |
 | Processing visible per file; safe to leave the page | Yes — Slike encodes; `processing` until its callback |
 | Name from the file; click-through; impression + click pixels; language; notes | Yes (pixels on spots only — user call) |
 | Library: search and filter by status, type, language; used-in count; archive not delete | Yes |
@@ -59,11 +68,11 @@ lines, each held over 4 s, in the language of the claim. Hence a reject reason o
 | Question | Answer |
 |---|---|
 | Video ads with sound alongside the overlays? | **Fully bookable on pre-roll now** (pulls the 27 Oct phase 2 forward) |
-| A person's review before air? | **Checks + ad-ops approval** (no client sign-off link) |
-| Who may approve? | **Anyone in ad-ops, their own uploads included** |
+| A person's review before air? | **Checks + ad-ops approval** (no client sign-off link) — *superseded 1 Dec: saving is the approval* |
+| Who may approve? | **Anyone in ad-ops, their own uploads included** — *superseded 1 Dec: the uploader, by saving* |
 | Who uploads? | **Ad-ops** (sellers keep the inline upload in the builder) |
 | Does a tap on an overlay open the advertiser's website? | **Yes, when a website is given** — optional per creative |
-| What does Replace do on a live creative? | **A new version of the same creative**; the approved one airs until the new one is approved |
+| What does Replace do on a live creative? | **A new version of the same creative**; the approved one airs until the new one is approved — *since 1 Dec the new one airs once saved (a spot's once Slike answers)* |
 | What else does every creative carry? | **Language, offer-ends date, labels and notes** (pixels not picked for overlays) |
 | Spot lengths? | **Any length up to 30 s** (5 s floor) |
 | Who prepares a spot for playback? | **Slike's video pipeline** — the console never encodes |
@@ -73,8 +82,9 @@ lines, each held over 4 s, in the language of the claim. Hence a reject reason o
 Calls made in the build and said to the user (each reversible):
 
 1. A creative in review may be attached; the campaign reads `awaiting approval` and airs on approval —
-   booking never queues behind a reviewer.
-2. Re-review on a new file, website or pixels only.
+   booking never queues behind a reviewer. *(1 Dec: the same holds for a spot with Slike — `creative
+   processing`.)*
+2. Re-review on a new file, website or pixels only. *(1 Dec: those make a new version, on air at once.)*
 3. The ad type is read from the file; types it fails grey out with the reason.
 4. Loudness is measured in the browser (counted, BS.1770) and shown; a silent spot is refused, a loud
    one is not, because Slike evens it.
@@ -85,22 +95,24 @@ Calls made in the build and said to the user (each reversible):
   one row per file — thumbnail, editable name, detected ad type, verdict; opened, a player preview,
   every check, the types it does not fit with the reason, and (spots) the agency's pixels. Shared
   details for the batch: language, offer ends (the one calendar, single-day), website, labels, note.
-  Save uploads with progress; each creative lands in review. The same component is the builder's
+  Save uploads with progress; each creative lands in review *(1 Dec: lands ready — saving approves; the
+  page was redrawn the same day, see README "The upload screen")*. The same component is the builder's
   inline sheet (ad type and advertiser fixed; a file of another type is named for what it is) and the
   creative sheet's **Replace file**.
-- **Library** (`web/js/views-creatives.js`): Needs review button with its count; filters for status,
+- **Library** (`web/js/views-creatives.js`): Needs review button with its count *(removed 1 Dec)*; filters for status,
   ad type, language, in use, dates; labels searchable; archived hidden unless asked for; a replacement
   waiting shows under the status.
 - **Creative sheet**: where the version stands (waiting / processing / rejected with the reason /
   ended / archived / approved by whom), the record, checks, Slike's copies and the pixels (spots),
   running-in, history; Approve / Reject… (our own dialog, a reason from a fixed list and a line on
-  what to fix) at the foot; version switch when a replacement waits; edit details in place; replace,
+  what to fix) at the foot *(removed 1 Dec — the foot's act is Replace file when it needs a fix)*; version switch when a replacement waits; edit details in place; replace,
   withdraw, archive, restore, delete.
 - **Server** (`api/server.js`, `api/store.js`, `api/formats.js`, `api/encode.js`, `api/serve.js`):
   the routes in `API-SPEC.md`; the `spot` format and its checks; `guessFormat`; per-slot wiring,
   capacity and serving; the VAST answer; statuses re-derived before every request.
 - **Mock** (`api/mock/`): Slike stood in (`slike.js`); two real sample spots with sound
-  (`samples/spot_*.mp4`, with posters) made for this; pre-roll wiring; a demo library mid-review.
+  (`samples/spot_*.mp4`, with posters) made for this; pre-roll wiring; a demo library mid-review *(1 Dec: a ready L-band and a spot Slike could not
+  encode instead)*.
 
 ## 5. Open items
 
@@ -111,7 +123,7 @@ Calls made in the build and said to the user (each reversible):
 | O3 | Where a tap on an overlay works on each platform (web, mweb, AMP, apps), and counting taps | Player team, Slike |
 | O4 | Client sign-off by preview link — not asked for in phase 1 | User, later |
 | O5 | ProRes / MOV masters: accepted as containers, refused unless H.264 inside, until Slike confirms it takes ProRes | Slike |
-| O6 | Roles: approval is open to anyone signed in (no role model yet) | When sign-in arrives |
+| O6 | ~~Roles: approval is open to anyone signed in~~ — closed 1 Dec: no approval step | — |
 
 ## Sources
 

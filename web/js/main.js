@@ -87,7 +87,6 @@ async function boot() {
   S.dialGroups = fmts.body.dial_groups || [];
   S.trackEvents = fmts.body.track_events || [];
   S.languages = fmts.body.languages || [];
-  S.rejectReasons = fmts.body.reject_reasons || [];
   renderMe();
   await refresh();
   render();

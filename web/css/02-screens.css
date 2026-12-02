@@ -1163,10 +1163,6 @@
 .dpreset.clear { margin-left:auto; color:var(--muted); border-style:dashed; }
 .dpreset.clear:hover { color:var(--red); border-color:var(--red); }
 .picker[id^="d-"] .pfoot { border-top:0; }
-td.rowact { text-align:right; white-space:nowrap; }
-td.rowact .link.quiet { color:var(--muted); font-size:var(--t-xs); opacity:0; }
-tr:hover td.rowact .link.quiet { opacity:1; }
-td.rowact .link.quiet:hover { color:var(--red); }
 
 /* which days it plays: seven circles, the way a calendar asks it */
 .dayrow { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
@@ -1445,12 +1441,6 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 #upfoot-cmrep .btn { margin-left:auto; }
 #upfoot-cmrep .btn + .btn { margin-left:0; }
 
-/* ---------- the library ---------- */
-.queuebtn b { margin-left:6px; background:var(--pending-soft); color:var(--pending-ink); border:1px solid var(--pending-line);
-  border-radius:9px; padding:0 7px; font-size:11px; }
-.queuebtn.on { border-color:var(--accent); color:var(--accent); }
-.page-head #crQueue:empty { display:none; }
-
 /* ---------- the creative sheet ---------- */
 .cmwho .rename { font-size:var(--t-xs); font-weight:500; margin-left:6px; opacity:0; transition:opacity .12s; }
 .cmhead:hover .rename, .rename:focus { opacity:1; }
@@ -1465,14 +1455,9 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
   display:flex; flex-direction:column; gap:3px; }
 .cmstate b { font-size:var(--t-sm); font-weight:650; display:flex; align-items:center; gap:7px; }
 .cmstate span { font-size:var(--t-xs); color:var(--ink-soft); line-height:1.5; }
-.cmstate .said { color:var(--ink); font-style:italic; }
 .cmstate .link { font-size:var(--t-xs); align-self:flex-start; margin-top:3px; }
-.cmstate.review { background:var(--pending-soft); border-color:var(--pending-line); }
-.cmstate.review b { color:var(--pending-ink); }
 .cmstate.no { background:var(--bad-soft); border-color:#f2d3d3; }
 .cmstate.no b { color:var(--bad); }
-.cmstate.ok { background:none; border:0; padding:0 0 2px; flex-direction:row; align-items:baseline; gap:8px; }
-.cmstate.ok b { color:var(--good); font-size:var(--t-xs); }
 .cmfact b .q { color:var(--ink-faint); font-weight:500; }
 .cmfact b a { color:var(--accent); text-decoration:none; }
 .cmfact b a:hover { text-decoration:underline; }
@@ -1494,20 +1479,8 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 .cmfoot .grow { flex:1; }
 .smallnote.warn { color:var(--bad); }
 
-/* ---------- the reject dialog ---------- */
-.askcard.rej { width:480px; }
-.rejlist { display:flex; flex-direction:column; gap:4px; margin-top:2px; }
-.ropt { display:flex; align-items:center; gap:10px; text-align:left; border:1px solid var(--line); border-radius:9px;
-  background:var(--panel); padding:8px 11px; font:inherit; font-size:var(--t-sm); color:var(--ink); cursor:pointer; }
-.ropt i { width:15px; height:15px; border-radius:50%; border:1.5px solid var(--line-strong); flex:0 0 auto; }
-.ropt:hover { border-color:var(--ink-faint); }
-.ropt.on { border-color:var(--bad); background:var(--bad-soft); }
-.ropt.on i { border:4.5px solid var(--bad); }
-.askcard textarea { border:1px solid var(--line); border-radius:9px; padding:8px 10px; font:inherit; font-size:var(--t-sm); resize:vertical; }
-.askcard textarea:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
-
-/* ---------- the builder, with creatives still waiting ---------- */
-.pcard .pwait, .filmcard .fwait { display:block; padding:0 11px 8px; font-size:10.5px; color:var(--pending-ink); }
+/* ---------- the builder, with a spot still with Slike ---------- */
+.pcard .pwait, .filmcard .fwait { display:block; padding:0 11px 8px; font-size:10.5px; color:var(--accent); }
 .filmcard .fwait { padding:0 9px 6px; }
 
 /* ---------- the spot in a player ---------- */

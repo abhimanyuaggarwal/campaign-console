@@ -223,134 +223,134 @@ test({
 
 test({
   id: 'CV-12', journey: J, surface: 'api',
-  title: 'A typed ticker is refused by name until the player can draw type; a seeded one reads refused',
+  title: 'A typed ticker is refused by name until the player can draw type; a seeded one needs a fix',
   given: 'The demo world, whose library holds a typed Arena ticker',
   when: 'A line of text is posted as a ticker, and the seeded one is read',
-  then: '422 TYPED_TEXT_NOT_YET for the post; the seeded record is refused on the Typed text check',
+  then: '422 TYPED_TEXT_NOT_YET for the post; the seeded record needs a fix, on the Typed text check',
   async run({ api, expect }) {
     const r = await api.post('/v2/creatives', { format: 'ticker', name: 'typed', advertiser_id: 'adv_1001',
       text: 'Maruti Arena. 0% interest till September.' });
     expect(r.status, 'status').toBe(422);
     expect(r.body.error, 'error').toBe('TYPED_TEXT_NOT_YET');
     const seeded = await api.get('/v2/creatives/cr_1012');
-    expect(seeded.body.status, 'seeded status').toBe('refused');
+    expect(seeded.body.status, 'seeded status').toBe('needs fix');
     expect(seeded.body.checks[0].label, 'the check').toBe('Typed text');
   },
 });
 
-/* ---------- 30 Nov 2026: the mature intake — review, versions, details, archive, the video spot ---------- */
+/* ---------- 30 Nov 2026: the mature intake — versions, details, archive, the video spot ----------
+   Since 1 Dec 2026 saving is the approval (decision 2): there is no review step. */
 
 const BANNER = (over = {}) => ({ name: 'qa.png', type: 'image/png', kind: 'image', bytes: 120_000, width: 1920, height: 320, ...over });
 const SPOT = (over = {}) => ({ name: 'qa_spot.mp4', type: 'video/mp4', kind: 'video', bytes: 9_400_000,
   width: 1920, height: 1080, duration_s: 15, codec: 'avc1', fps: 25, fps_constant: true,
   audio: true, audio_codec: 'mp4a', loudness_lufs: -16.7, ...over });
+// what Slike says when it has made a spot's copies
+const COPIES = { renditions: [{ width: 1920, height: 1080, kbps: 4000, url: 'https://cdn.example/1080.mp4' }] };
 const newBanner = (api, over = {}) => api.post('/v2/creatives', { format: 'band', name: 'QA banner',
   advertiser_id: 'adv_1001', file: BANNER(), ...over });
 // a live banner campaign of Maruti's, booked fresh with the given creatives (TOI loops — clear of every hold)
 const bookBanner = (api, creatives) => api.post('/v2/agreements/ag_1006/campaigns', {
   format: 'band', deal_type: 'impressions', goal: 50000, placement: 'over',
   targeting: { properties: ['toi'], streams: ['loop'] }, creatives });
+// the same for a video spot, on pre-roll
+const bookSpot = (api, creatives) => api.post('/v2/agreements/ag_1006/campaigns', {
+  format: 'spot', deal_type: 'impressions', goal: 50000, placement: 'preroll',
+  targeting: { properties: ['toi'], streams: ['loop'] }, creatives });
 
 test({
   id: 'CV-13', journey: J, surface: 'api', tags: ['smoke'],
-  title: 'A passing file waits for ad-ops; approving makes it ready, and a rejection must say why',
+  title: 'Saving is the approval: a passing file is ready at once, and nothing approves or rejects',
   given: 'A banner that passes every check',
-  when: 'It is saved, rejected without a reason, rejected with one, replaced, and the replacement approved',
-  then: 'in review → REASON_REQUIRED → rejected with the reason kept → in review → ready, approver recorded',
+  when: 'It is saved, and the approve and reject routes the console used to have are called',
+  then: 'Ready on save with one history line naming who saved it; both routes are gone and no reject reasons are offered',
   async run({ api, expect }) {
     const c = (await newBanner(api)).body;
-    expect(c.status, 'saved').toBe('in review');
-    const noWhy = await api.post(`/v2/creatives/${c.id}/reject`, {});
-    expect(noWhy.body.error, 'a rejection needs a reason').toBe('REASON_REQUIRED');
-    const other = await api.post(`/v2/creatives/${c.id}/reject`, { reason: 'other' });
-    expect(other.body.error, '"Something else" needs a line').toBe('NOTE_REQUIRED');
-    const no = await api.post(`/v2/creatives/${c.id}/reject`, { reason: 'unreadable', note: 'price line too small' });
-    expect(no.body.status, 'rejected').toBe('rejected');
-    expect(no.body.review.reason_name, 'the reason travels').toBe('Text too small or too fast to read');
-    const again = await api.post(`/v2/creatives/${c.id}/approve`);
-    expect(again.body.error, 'nothing left to approve').toBe('NOTHING_TO_REVIEW');
-    const v2 = await api.post(`/v2/creatives/${c.id}/versions`, { file: BANNER({ name: 'qa_v2.png' }) });
-    expect(v2.body.status, 'a fixed file goes back to review').toBe('in review');
-    expect(v2.body.version, 'as version 2 of the same creative').toBe(2);
-    const yes = await api.post(`/v2/creatives/${c.id}/approve`);
-    expect(yes.body.status, 'approved').toBe('ready');
-    expect(yes.body.review.by, 'who approved it').toBe('qa@streamads');
-    expect(yes.body.versions.length, 'the rejected version is kept in its history').toBe(1);
+    expect(c.status, 'saved').toBe('ready');
+    expect(c.history.map(h => h.changes.join(' · ')), 'one line').toEqual(['Uploaded · version 1']);
+    expect(c.history[0].by, 'who saved it').toBe('qa@streamads');
+    expect('review' in c, 'no review on the record').toBeFalsy();
+    expect((await api.post(`/v2/creatives/${c.id}/approve`)).status, 'no approve').toBe(404);
+    expect((await api.post(`/v2/creatives/${c.id}/reject`, { reason: 'quality' })).status, 'no reject').toBe(404);
+    expect('reject_reasons' in (await api.get('/v2/formats')).body, 'no reasons').toBeFalsy();
   },
 });
 
 test({
   id: 'CV-14', journey: J, surface: 'api',
-  title: 'Booking does not queue behind review: the campaign waits, then airs on approval',
-  given: 'A banner still in review',
-  when: 'It is booked on a live campaign, then approved',
-  then: 'The campaign reads "awaiting approval", then live — a refused or rejected file still cannot be booked',
+  title: 'Booking never waits on Slike: the campaign reads creative processing, then airs; a spot Slike could not encode cannot be booked',
+  given: 'A spot still with Slike, and one Slike could not encode',
+  when: 'The first is booked on pre-roll and Slike makes its copies; the second is booked',
+  then: '"creative processing" (flagged in the Campaigns room), then live; the second is refused CREATIVE_NOT_CLEARED — it needs a fix',
   async run({ api, expect }) {
-    const c = (await newBanner(api)).body;
-    const booked = await bookBanner(api, [{ creative_id: c.id }]);
+    const s = (await api.post('/v2/creatives', { format: 'spot', name: 'QA spot', advertiser_id: 'adv_1001', file: SPOT() })).body;
+    const booked = await bookSpot(api, [{ creative_id: s.id }]);
     expect(booked.status, 'booked').toBe(201);
     const id = booked.body.campaign.id;
-    expect(booked.body.campaign.status, 'waiting').toBe('awaiting approval');
-    await api.post(`/v2/creatives/${c.id}/approve`);
-    expect((await api.get(`/v2/campaigns/${id}`)).body.status, 'airs once approved').toBe('live');
-    const r = (await newBanner(api, { name: 'QA reject' })).body;
-    await api.post(`/v2/creatives/${r.id}/reject`, { reason: 'quality' });
-    const refused = await bookBanner(api, [{ creative_id: r.id }]);
-    expect(refused.body.error, 'a rejected file').toBe('CREATIVE_NOT_CLEARED');
-    expect(refused.body.hint, 'says why').toContain('rejected in review');
+    expect(booked.body.campaign.status, 'waiting on Slike').toBe('creative processing');
+    const row = (await api.get('/v2/campaigns')).body.campaigns.find(x => x.id === id);
+    expect(row?.attention?.kind, 'the room flags it').toBe('creative_processing');
+    await api.post(`/v2/creatives/${s.id}/encoded`, { version: 1, ...COPIES });
+    expect((await api.get(`/v2/campaigns/${id}`)).body.status, 'airs once Slike answers').toBe('live');
+    const f = (await api.post('/v2/creatives', { format: 'spot', name: 'QA spot 2', advertiser_id: 'adv_1001',
+      file: SPOT({ name: 'qa_spot_2.mp4' }) })).body;
+    const failed = (await api.post(`/v2/creatives/${f.id}/encoded`, { version: 1, ok: false,
+      error: 'Slike could not read the sound track' })).body;
+    expect(failed.status, 'Slike could not').toBe('needs fix');
+    const refused = await bookSpot(api, [{ creative_id: f.id }]);
+    expect(refused.body.error, 'refused').toBe('CREATIVE_NOT_CLEARED');
+    expect(refused.body.hint, 'says why').toContain('needs a fix');
   },
 });
 
 test({
   id: 'CV-15', journey: J, surface: 'api', tags: ['smoke'],
-  title: 'A corrected file is a new version; the approved one keeps airing until it is approved',
+  title: 'A corrected file goes on air the moment it is saved; the one it replaces is kept',
   given: 'The Arena banner (cr_1011), live on TOI FAST',
-  when: 'A corrected file is uploaded, the player asks, the fix is approved, and the player asks again',
-  then: 'Version 1 airs while version 2 is in review; after approval version 2 airs and version 1 is in the history',
+  when: 'A corrected file is saved and the player asks',
+  then: 'The player is handed version 2 at once; version 1 is in the history, replaced by version 2',
   async run({ api, expect }) {
     const ask = { session_id: 's', property: 'toi', platform: 'web', country: 'India', content_type: 'live',
       ad_playing: false, content_id: 'toi24', at: `${new Date().toISOString().slice(0, 10)}T15:00:00+05:30` };
-    const v = await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ name: 'arena_banner_fixed.png' }) });
+    const v = await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ name: 'arena_banner_fixed.png', width: 1280, height: 214 }) });
     expect(v.status, 'taken').toBe(201);
-    expect(v.body.status, 'the creative is still ready').toBe('ready');
-    expect(v.body.pending.status, 'the fix waits').toBe('in review');
-    expect((await api.post('/v2/serve', ask)).body.creative.version ?? 1, 'still version 1 on air').toBe(1);
-    const ok = await api.post('/v2/creatives/cr_1011/approve');
-    expect(ok.body.version, 'version 2 is now the one').toBe(2);
-    expect(ok.body.file.name, 'with the new file').toBe('arena_banner_fixed.png');
-    expect(ok.body.pending, 'nothing waiting').toBe(null);
-    expect(ok.body.versions.map(x => x.version), 'version 1 kept').toEqual([1]);
-    expect(ok.body.history.map(h => h.changes.join(' ')).join(' | '), 'the history says so').toContain('Approved version 2');
+    expect(v.body.version, 'version 2 is the one').toBe(2);
+    expect(v.body.file.name, 'with the new file').toBe('arena_banner_fixed.png');
+    expect(v.body.pending, 'nothing waiting').toBe(null);
+    expect((await api.post('/v2/serve', ask)).body.creative.width, 'the player gets the new file').toBe(1280);
+    expect(v.body.versions.map(x => `${x.version} ${x.retired}`), 'version 1 kept').toEqual(['1 replaced by version 2']);
+    expect(v.body.history.map(h => h.changes.join(' ')).join(' | '), 'the history says so').toContain('Version 2 · New file — on air');
   },
 });
 
 test({
   id: 'CV-16', journey: J, surface: 'api',
-  title: 'Only what a viewer meets sends a creative back to review',
-  given: 'The approved Arena banner (cr_1011)',
+  title: 'Only what a viewer meets makes a new version — and it airs at once',
+  given: 'The live Arena banner (cr_1011)',
   when: 'Its name, labels, language and note change; then its website changes',
-  then: 'The first edit stays ready with no new version; the website is version 2, waiting, while version 1 airs',
+  then: 'The first edit stays version 1; the website is version 2, on air, with version 1 kept',
   async run({ api, expect }) {
     const quiet = await api.patch('/v2/creatives/cr_1011', { name: 'Arena banner', labels: ['Festive', 'festive', 'news'],
       language: ['hi', 'xx'], notes: 'for the news bulletins' });
     expect(quiet.body.status, 'still ready').toBe('ready');
-    expect(quiet.body.pending, 'no new version').toBe(null);
+    expect(quiet.body.version, 'no new version').toBe(1);
     expect(quiet.body.labels, 'labels cleaned').toEqual(['festive', 'news']);
     expect(quiet.body.language, 'unknown language dropped').toEqual(['hi']);
     const bad = await api.patch('/v2/creatives/cr_1011', { landing_url: 'marutisuzuki.example' });
     expect(bad.body.error, 'a website is a full https address').toBe('CREATIVE_DETAILS_INVALID');
     const site = await api.patch('/v2/creatives/cr_1011', { landing_url: 'https://marutisuzuki.example/arena' });
-    expect(site.body.status, 'version 1 keeps airing').toBe('ready');
-    expect(site.body.pending?.status, 'the website waits for approval').toBe('in review');
-    expect(site.body.pending?.landing_url, 'carried by version 2').toBe('https://marutisuzuki.example/arena');
-    expect(site.body.landing_url ?? null, 'not on air yet').toBe(null);
+    expect(site.body.status, 'ready').toBe('ready');
+    expect(site.body.version, 'version 2').toBe(2);
+    expect(site.body.pending, 'nothing waiting').toBe(null);
+    expect(site.body.landing_url, 'on air').toBe('https://marutisuzuki.example/arena');
+    expect(site.body.versions.map(x => x.version), 'version 1 kept').toEqual([1]);
   },
 });
 
 test({
   id: 'CV-17', journey: J, surface: 'api',
   title: 'When the offer in a creative ends, it stops airing by itself',
-  given: 'The approved Arena banner (cr_1011), the only creative on a live campaign',
+  given: 'The live Arena banner (cr_1011), the only creative on a live campaign',
   when: 'Its offer-ends date is set to yesterday',
   then: 'It reads ended, its campaign has nothing to run, the player gets nothing from it, and it cannot be booked',
   async run({ api, expect }) {
@@ -429,20 +429,19 @@ test({
 
 test({
   id: 'CV-21', journey: J, surface: 'api',
-  title: 'A spot is processing until Slike answers, and nobody can approve it before then',
+  title: 'A spot is processing until Slike answers, then ready on its own',
   given: 'A spot that passes every check',
-  when: 'It is saved, approved too early, then Slike reports its copies',
-  then: 'processing → STILL_PROCESSING → in review, with the copies recorded',
+  when: 'It is saved, Slike answers without copies, then with them',
+  then: 'processing → RENDITIONS_REQUIRED → ready, with the copies recorded and no second step',
   async run({ api, expect }) {
     const c = (await api.post('/v2/creatives', { format: 'spot', name: 'QA spot', advertiser_id: 'adv_1001', file: SPOT() })).body;
     expect(c.status, 'processing').toBe('processing');
-    expect((await api.post(`/v2/creatives/${c.id}/approve`)).body.error, 'too early').toBe('STILL_PROCESSING');
     const none = await api.post(`/v2/creatives/${c.id}/encoded`, { version: 1, renditions: [] });
     expect(none.body.error, 'Slike must say what it made').toBe('RENDITIONS_REQUIRED');
     const done = await api.post(`/v2/creatives/${c.id}/encoded`, { version: 1, renditions: [
       { width: 1920, height: 1080, kbps: 4000, url: 'https://cdn.example/1080.mp4' },
       { width: 640, height: 360, kbps: 400, url: 'https://cdn.example/360.mp4' }] });
-    expect(done.body.status, 'ready for review').toBe('in review');
+    expect(done.body.status, 'ready').toBe('ready');
     expect(done.body.encoding.renditions.length, 'copies recorded').toBe(2);
   },
 });
@@ -450,7 +449,7 @@ test({
 test({
   id: 'CV-22', journey: J, surface: 'api',
   title: 'A creative only ever goes on a campaign of its own ad type',
-  given: 'The approved Arena 20s spot (cr_1023)',
+  given: 'The live Arena 20s spot (cr_1023)',
   when: 'It is put on a banner campaign',
   then: 'Refused CREATIVE_WRONG_FORMAT, naming what the campaign plays',
   async run({ api, expect }) {
@@ -462,23 +461,23 @@ test({
 
 test({
   id: 'CV-23', journey: J, tags: ['smoke'],
-  title: 'The review queue is one click from the library, and approving moves a creative on',
-  given: 'The demo world: a new L-band in review and a live L-band with a fix waiting',
-  when: 'Needs review is pressed, the new one is opened and approved',
-  then: 'The list narrows to the two waiting; after approval it reads Ready and the queue counts one',
+  title: 'The library speaks five statuses, and a creative that needs a fix opens on the fix',
+  given: 'The demo world: a Hindi cut of the Punch spot that Slike could not encode (cr_1026)',
+  when: 'The status filter is read, narrowed to Needs a fix, and the spot is opened',
+  then: 'Ready · Processing · Needs a fix · Ended · Archived and no review queue; the sheet says what Slike said and its one act is Replace file',
   async run({ ev, expect, wait }) {
-    await ev(() => go('creatives'));
-    await wait(600);
-    await ev(() => document.querySelector('.queuebtn').click());
+    await openCreatives(ev, wait);
+    expect(await ev(() => CR_STATUS.map(s => s.label)), 'five').toEqual(['Ready', 'Processing', 'Needs a fix', 'Ended', 'Archived']);
+    expect(await ev(() => /review/i.test(document.querySelector('.page-head').textContent)), 'no queue').toBeFalsy();
+    await ev(() => setFilter('creatives', 'status', 'needs fix'));
     await wait(400);
-    expect(await ev(() => document.querySelectorAll('#list-creatives tbody tr').length), 'two waiting').toBe(2);
-    await ev(() => peekCreative('cr_1025'));
+    const names = await ev(() => [...document.querySelectorAll('#list-creatives tbody tr b')].map(b => b.textContent));
+    expect(names, 'the Slike failure is listed').toContain('Punch launch — 15s, Hindi');
+    await ev(() => peekCreative('cr_1026'));
     await wait(1000);
-    expect(await ev(() => document.querySelector('#cmFoot').textContent), 'the decision is the foot').toContain('Approve');
-    await ev(() => approveCreative());
-    await wait(900);
-    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'approved').toBe('Ready');
-    expect(await ev(() => document.querySelector('.queuebtn b')?.textContent), 'one left').toBe('1');
+    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'pill').toBe('Needs a fix');
+    expect(await ev(() => document.querySelector('.cmstate.no')?.textContent || ''), 'Slike’s words').toContain('sound track');
+    expect(await ev(() => document.querySelector('#cmFoot').textContent.trim()), 'the act').toBe('Replace file');
   },
 });
 
@@ -504,62 +503,66 @@ test({
 
 test({
   id: 'CV-25', journey: J,
-  title: 'A rejected creative is fixed in its own sheet, and saving the fix puts it back on air',
-  given: 'The rejected Freshfizz Diwali banner (cr_1026)',
-  when: 'Replace file is pressed in its sheet and a passing banner is dropped and saved',
-  then: 'The sheet never closes; the creative comes back as version 2, ready — saving approves',
+  title: 'A creative that needs a fix is fixed in its own sheet; the new file goes to Slike and airs when it is done',
+  given: 'The Punch spot Slike could not encode (cr_1026)',
+  when: 'Replace file is pressed in its sheet and a passing spot is dropped and saved',
+  then: 'The sheet never closes; the creative is version 2 — processing, then ready once Slike answers',
   async run({ ev, expect, wait }) {
     await ev(() => peekCreative('cr_1026'));
     await wait(1000);
-    expect(await ev(() => document.querySelector('.cmstate.no')?.textContent || ''), 'the reason is shown').toContain('Text too small');
     await ev(() => startReplace());
     await wait(300);
-    await ev(DROP, { names: ['banner_gif.gif'], id: 'cmrep' });
-    await wait(800);
+    await ev(DROP, { names: ['spot_tata_punch_15s.mp4>punch_launch_15s_hindi_v2.mp4'], id: 'cmrep' });
+    await wait(1500);
     await ev(() => upSave('cmrep'));
-    await wait(1200);
+    await wait(1500);
     expect(await ev(() => document.querySelectorAll('.scrim:not([hidden])').length), 'still one sheet').toBe(1);
-    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'ready').toBe('Ready');
     expect(await ev(() => document.querySelector('.cmwho span').textContent), 'version 2').toContain('version 2');
+    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'with Slike').toBe('Processing');
+    await wait(4500);
+    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'on air').toBe('Ready');
   },
 });
 
-/* ═════ Saving approves (decision 2, 1 Dec 2026). Ad-ops is the only user and the uploader is
-   the approver, so the upload screen's Save is the approval: a still airs at once, a spot the moment
-   Slike answers. A new version saved the same way replaces the one on air — a spot's after Slike,
-   with the old one airing until then. ═════ */
-
-const COPIES = { renditions: [{ width: 1920, height: 1080, kbps: 4000, url: 'https://cdn.example/1080.mp4' }] };
+/* ═════ Slike's side of it (decision 2, 1 Dec 2026). Saving is the approval, so the only thing that
+   stands between a saved file and air is Slike, for a spot: a new version replaces the one on air
+   once Slike answers — or, when Slike cannot encode it, waits beside it needing a fix. ═════ */
 
 test({
   id: 'CV-26', journey: J, surface: 'api',
-  title: 'Saving approves: a still is ready at once, a spot the moment Slike answers',
-  given: 'A banner and a spot that pass every check',
-  when: 'Each is saved with the uploader’s approval, and Slike reports the spot’s copies',
-  then: 'The banner is ready on save; the spot is processing, then ready with no second step; the history says who approved',
+  title: 'When Slike cannot encode a new file, it needs a fix and says why — the version on air carries on',
+  given: 'The live Arena 20s spot (cr_1023)',
+  when: 'A new file is saved and Slike cannot encode it; then another file is saved and Slike makes its copies',
+  then: 'Version 1 airs throughout; version 2 needs a fix in Slike’s words; version 3 replaces it and airs when Slike answers',
   async run({ api, expect }) {
-    const b = (await api.post('/v2/creatives', { format: 'band', name: 'QA banner', advertiser_id: 'adv_1003', file: BANNER(), approve: true })).body;
-    expect(b.status, 'banner').toBe('ready');
-    expect(b.history[0].changes[0], 'history').toContain('approved');
-    const s = (await api.post('/v2/creatives', { format: 'spot', name: 'QA spot', advertiser_id: 'adv_1001', file: SPOT(), approve: true })).body;
-    expect(s.status, 'spot, while Slike works').toBe('processing');
-    const done = (await api.post(`/v2/creatives/${s.id}/encoded`, { version: 1, ...COPIES })).body;
-    expect(done.status, 'spot, after Slike').toBe('ready');
+    const v2 = (await api.post('/v2/creatives/cr_1023/versions', { file: SPOT({ name: 'arena_v2.mp4' }) })).body;
+    expect(v2.pending?.status, 'version 2 with Slike').toBe('processing');
+    const failed = (await api.post('/v2/creatives/cr_1023/encoded', { version: 2, ok: false,
+      error: 'Slike could not read the sound track' })).body;
+    expect(`${failed.version} ${failed.status}`, 'version 1 still airs').toBe('1 ready');
+    expect(failed.pending?.status, 'version 2').toBe('needs fix');
+    expect(failed.history.map(h => h.changes.join(' ')).join(' | '), 'in the history').toContain('Version 2 could not be encoded — Slike could not read the sound track');
+    const v3 = (await api.post('/v2/creatives/cr_1023/versions', { file: SPOT({ name: 'arena_v3.mp4' }) })).body;
+    expect(v3.pending?.version, 'version 3 waits').toBe(3);
+    expect(v3.versions.map(x => x.version), 'version 2 kept').toContain(2);
+    const done = (await api.post('/v2/creatives/cr_1023/encoded', { version: 3, ...COPIES })).body;
+    expect(`${done.version} ${done.status}`, 'version 3 on air').toBe('3 ready');
+    expect(done.pending, 'nothing waiting').toBe(null);
   },
 });
 
 test({
   id: 'CV-27', journey: J, surface: 'api',
-  title: 'A new version saved by ad-ops goes on air at once; a spot’s waits for Slike while the old one airs',
+  title: 'A new version goes on air at once; a spot’s waits for Slike while the old one airs',
   given: 'The live Arena banner (cr_1011) and the live Arena 20s spot (cr_1023)',
-  when: 'Each gets a new file saved with approval, and Slike reports the new spot',
+  when: 'Each gets a new file, and Slike reports the new spot',
   then: 'The banner is on version 2 with nothing waiting; the spot keeps version 1 on air until Slike answers, then version 2 airs',
   async run({ api, expect }) {
-    const b = (await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ width: 1280, height: 214 }), approve: true })).body;
+    const b = (await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ width: 1280, height: 214 }) })).body;
     expect(b.version, 'banner on air').toBe(2);
     expect(b.pending, 'nothing waiting').toBe(null);
     expect(b.status, 'banner').toBe('ready');
-    const s = (await api.post('/v2/creatives/cr_1023/versions', { file: SPOT(), approve: true })).body;
+    const s = (await api.post('/v2/creatives/cr_1023/versions', { file: SPOT() })).body;
     expect(s.version, 'version 1 still airs').toBe(1);
     expect(s.pending?.status, 'version 2 with Slike').toBe('processing');
     const after = (await api.post('/v2/creatives/cr_1023/encoded', { version: 2, ...COPIES })).body;

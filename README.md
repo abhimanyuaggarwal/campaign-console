@@ -67,19 +67,21 @@ Studied against Ad Manager, Campaign Manager 360, DV360, The Trade Desk, FreeWhe
   is: the one it passes; sound tips a tie toward a spot; when nothing passes, the nearest by failures
   and shape — so the fixes shown are for the type it was meant as. Every other type greys out where it
   sits with its reason. A file already in the library is named, never refused.
-- **Two gates before air.** The platform's checks (unchanged: the number found next to the number
-  needed), then **ad-ops approval** — Needs review → Ready, or Rejected with a reason from a fixed list
-  and a line on what to fix. Anyone in ad-ops may approve, their own uploads included (user call).
-- **A corrected file is a new version** of the same creative. The approved version keeps airing until
-  the new one is approved; a rejected replacement leaves it airing; every version stays in the history.
-  A new website or new pixels are versions too — they change what a viewer meets or what fires.
-  Name, labels, language, note and the offer date never send anything back to review.
+- **Saving is the approval** (decision 2, 1 Dec 2026 — ad-ops is the only user, so the uploader is the
+  approver). The platform's checks gate the door (the number found next to the number needed); a file
+  that passes is `ready` the moment it is saved — a spot when Slike has made its copies. There is no
+  review queue and no reject path. (30 Nov had added an ad-ops approval step; it lasted a day.)
+- **A corrected file is a new version** of the same creative and goes on air the moment it is saved; a
+  spot's waits beside the one on air while Slike encodes it, and if Slike cannot, it waits there as
+  **Needs a fix** with Slike's words while the old one keeps airing. Every version stays in the history.
+  A new website or new pixels are versions too — they change what a viewer meets or what fires — and
+  air at once. Name, labels, language, note and the offer date never make a version.
 - **The details**: language (searchable), labels, a note for whoever traffics it, the **offer's last
   day** (after it the creative reads `ended` and stops airing everywhere, by itself), and a **website**
   a tap opens while the stream keeps playing (optional; the player decides where taps work).
 - **Archive, not delete.** A creative something has run is archived — out of every list and picker,
   history intact, one click back — and never while a campaign that can still run holds it.
-- **The review queue is a filter**, one button from the library head, counted.
+- **The library's statuses are five**: Ready · Processing · Needs a fix · Ended · Archived.
 
 ## The upload screen (1 Dec 2026)
 
@@ -95,10 +97,8 @@ The round-2 design with the ad-ops calls applied (ad-ops is the only user; savin
 - **The side** plays the chosen file in the player, with its labels and note (and a spot's pixels).
 - **A file that fails** is one red line on its row and **Replace**; the side lists every check it missed
   with the template and a file that passes for its type. It is left out of the save.
-- **Save N is the approval**: `approve: true` on `POST /v2/creatives` and on a new version — a still
-  is `ready` at once, a spot the moment Slike answers (`encode.js` puts an approved replacement on air
-  itself). The review queue and reject path still exist for anything saved without approval; their
-  removal is the rest of decision 2.
+- **Save N is the approval** — there is no other step: a still is `ready` at once, a spot the moment
+  Slike answers (`encode.js` puts a spot's new file on air itself).
 - **Then the page becomes "Put them on a campaign"**: that advertiser's campaigns that play what was
   saved and have not ended, one button each — **Attach** (nothing on it yet) or **Add to rotation** —
   with Undo, and one faint line naming any file not saved.
@@ -113,14 +113,15 @@ break, whose Special line points at this console (`GET /v2/serve/preroll`, answe
 length from 5 to 30 s, no companion (page display stays out), no fixed cuts. We host the master; the
 agency may add its own pixels. **Slike's video pipeline** makes the copies a player picks from and
 evens the loudness to −24 (user call) — the console never encodes: a spot reads `processing` until
-Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, and cannot be approved before then.
+Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, then `ready` with no other step — or
+`needs fix`, with Slike's reason, when it could not encode the file.
 Pre-roll is its own seat: capacity is counted from pre-roll delivery only, spots never draw on the
 overlay strip's turns (or it on theirs), and the pre-roll line is wired per surface separately from the
 out-stream one. Exclusivity stays zone-wide, every format, both directions. Skipping is the break's
 setting in the Player Console, never the file's.
 
 We keep the uploaded bytes (`uploads/`, served at `/uploads`), so every screen can show a creative
-in place — the list, the builder tiles, the review step — not only the session that uploaded it.
+in place — the list, the builder tiles, the builder's last step — not only the session that uploaded it.
 
 ## The file is not the placement
 
@@ -225,7 +226,7 @@ and its mark is where the goal × the share of the flight gone says it should be
 |---|---|
 | **No creative** | Booked, and nothing attached can play — named before its first day |
 | **Not placed** | Booked, and no player on its properties carries its line (names them) |
-| **Waiting for approval** | Its creatives still wait for Slike or a reviewer |
+| **Creative processing** | Every creative it holds is still with Slike |
 | **Behind** | Counted delivery at or under 95% of what is due by today — the campaign page's own pace |
 | **Creative runs out** | Every creative that can play ends before the flight does |
 | **Ended short** | (Ended tab) the impressions owed |
@@ -346,8 +347,8 @@ Set by the platform, never typed by a seller. `paused` is the only one a human s
 |---|---|---|---|
 | `draft` | Saved, holds **no inventory**. Someone else can still take the zone. | Save as draft in the builder | No |
 | `live` | Booked and delivering. | Booked, or a draft is activated | Yes |
-| `awaiting approval` | Booked and holding its zone; its creatives are still with Slike or ad-ops. Airs the moment one is approved. | Booked with a creative in review (30 Nov 2026) | No — not yet |
-| `no creative` | Booked and holding its zone, but nothing attached can play — none attached, or every one rejected, refused, past its offer date or archived. | Last creative removed, or the last playable one stops being playable | No — the seat goes unfilled |
+| `creative processing` | Booked and holding its zone; every creative it holds is a spot Slike is still encoding. Airs the moment Slike answers. | Booked with a spot still with Slike | No — not yet |
+| `no creative` | Booked and holding its zone, but nothing attached can play — none attached, or every one needs a fix, is past its offer date or archived. | Last creative removed, or the last playable one stops being playable | No — the seat goes unfilled |
 | `not placed` | Booked and holding its zone, but no live player under its targeting carries the Campaign Console line, so nothing can ask for it. | Booked or edited onto properties whose live players are not wired (`surfaces.on` empty) | No — nothing asks |
 | `paused` | Deliberately stopped; keeps its zone and its counts. | `POST /v2/campaigns/:id/pause` | No |
 | `complete` | Reached the impressions it was sold. | `delivered >= goal` on an impressions campaign | No |
@@ -360,31 +361,31 @@ Notes for engineering:
 - `not placed` is derived from the Player Console's wiring (`surfacesOf` in `store.js`: property ×
   platform surfaces whose live ad setup carries the console's line — seeded in `mock/fixtures.js`
   today, read from the panel's publish plane later). It delivers nothing and is skipped by the seed.
-- Editing a live campaign re-derives the status (`awaiting approval` ↔ `no creative` ↔ `not placed` ↔ `live` ↔ `complete`); `paused` and
+- Editing a live campaign re-derives the status (`creative processing` ↔ `no creative` ↔ `not placed` ↔ `live` ↔ `complete`); `paused` and
   `draft` are left alone so an edit never silently restarts something. Since 30 Nov 2026 the derived
-  statuses are re-derived before every request (`rederive` in `store.js`), so an approval or an offer
+  statuses are re-derived before every request (`rederive` in `store.js`), so Slike answering or an offer
   date passing moves a campaign without anyone editing it. `not placed` reads the wiring of the
   campaign's own slot — a spot needs the pre-roll line, an overlay the out-stream line.
 
 ### Creative status
-Derived from its checks, then Slike's encoding (a spot), then ad-ops' review, then the calendar —
-never set by hand (`creativeStatus` in `store.js`). It describes the version **on air**; a replacement
-waiting beside it carries its own status in `pending`.
+Derived from its checks, then Slike's encoding (a spot), then the calendar — never set by hand
+(`creativeStatus` in `store.js`). Since 1 Dec 2026 saving is the approval, so there is no review state.
+It describes the version **on air**; a spot's new file waiting beside it carries its own status in
+`pending` (`processing`, or `needs fix` when Slike could not encode it).
 
 | Value | Means | Airs? |
 |---|---|---|
-| `processing` | A video spot whose master Slike is still encoding. Cannot be approved yet. | No |
-| `in review` | Every check passed; waiting for ad-ops. May be attached — the campaign waits. | No |
-| `ready` | Approved. The only state that airs. | Yes |
-| `rejected` | A reviewer said no, with a reason and a line on what to fix. Replace the file to try again. | No |
-| `refused` | A check failed (wrong size, over the byte ceiling, CMYK, no sound…), or Slike could not encode it. Each failure names the number found next to the number required. | No |
-| `ended` | Approved, but the offer's last day (`ends_on`) has passed. Move the date to bring it back. | No |
+| `processing` | A video spot whose master Slike is still encoding. May be attached — the campaign reads `creative processing`. | No |
+| `ready` | The only state that airs. | Yes |
+| `needs fix` | It no longer passes a check, or Slike could not encode it (Slike's reason is kept). A new file is the way back. | No |
+| `ended` | The offer's last day (`ends_on`) has passed. Move the date to bring it back. | No |
 | `archived` | Put away: out of every list and picker, history kept. | No |
 
 Notes for engineering:
 - Intake refuses on create (`422 CREATIVE_NOT_ACCEPTABLE` with the full `checks` array), so a
-  `refused` record normally only appears when the **spec changes under an existing file**.
-- Booking re-checks: `ready`, `in review` and `processing` may be attached; anything else fails
+  `needs fix` record appears only when **Slike fails** or the **spec changes under an existing file**
+  (the seeded typed ticker).
+- Booking re-checks: `ready` and `processing` may be attached; anything else fails
   `CREATIVE_NOT_CLEARED` naming why, and a creative of another format `CREATIVE_WRONG_FORMAT`.
 - Serving re-checks: only a `ready` creative is ever answered.
 - Status is per creative, not per campaign — the same file may pass for a Banner and fail for an
@@ -421,7 +422,7 @@ handful of consts read at load time.
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
 | `js/views-deals.js` | Deals listing, deal page, deal peek (a sheet) |
 | `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; Remove campaign behind ⋯ (30 Nov 2026) |
-| `js/views-creatives.js` | Creatives listing (with the review queue) + the creative sheet (review, versions, details, archive) |
+| `js/views-creatives.js` | Creatives listing + the creative sheet (versions, details, Replace, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |
 

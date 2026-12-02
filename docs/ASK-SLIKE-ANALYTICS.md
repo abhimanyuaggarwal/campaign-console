@@ -65,7 +65,7 @@ sound, 16:9, 5–30 s, ≤ 500 MB) and needs Slike to:
    `{ version, ok: true, renditions: [{ width, height, kbps, url, type }], loudness_out }` — or
    `{ version, ok: false, error }` in words a person can act on.
 
-Until the callback arrives the spot reads **Processing** and cannot be approved. Please say how long a
+Until the callback arrives the spot reads **Processing** and cannot air. Please say how long a
 30-second master usually takes, and whether ProRes masters are welcome (the console refuses anything
 but H.264 inside until you say so).
 

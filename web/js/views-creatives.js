@@ -1,27 +1,23 @@
-/* ═════ views-creatives.js — the creative library, its review queue, and the creative sheet. ═════
+/* ═════ views-creatives.js — the creative library and the creative sheet. ═════
 
-   30 Nov 2026 (user calls): a creative airs only once ad-ops has approved it; a corrected file is a
-   new version of the same creative and the approved one keeps airing until it is approved; each one
-   carries a language, labels, a note, the day its offer ends and a website. The library is therefore
-   also a work queue — "Needs review" is one click from the head — and the sheet is where a reviewer
-   looks, decides and says why. */
+   A corrected file is a new version of the same creative; each one carries a language, labels, a
+   note, the day its offer ends and a website. Since 1 Dec 2026 saving is the approval (decision 2:
+   ad-ops is the only user, the uploader is the approver), so there is no review queue — a creative
+   is processing (a spot with Slike), ready, in need of a fix, ended or archived. */
 
-/* What the library calls a status, in the order a person works through them. "Needs review" covers
-   a new upload and a replacement waiting beside a live one: both are a reviewer's to do. */
-const needsReview = c => c.status === 'in review' || c.pending?.status === 'in review';
+/* What the library calls a status — the five there are. */
 const CR_STATUS = [
-  { value: 'review', label: 'Needs review', test: needsReview },
   { value: 'ready', label: 'Ready' }, { value: 'processing', label: 'Processing' },
-  { value: 'rejected', label: 'Rejected' }, { value: 'refused', label: 'Refused' },
-  { value: 'ended', label: 'Offer ended' }, { value: 'archived', label: 'Archived' },
+  { value: 'needs fix', label: 'Needs a fix' }, { value: 'ended', label: 'Ended' },
+  { value: 'archived', label: 'Archived' },
 ];
+// a version's state in a sentence: "version 2 processing", "version 1 on air"
+const stateSaid = s => s === 'ready' ? 'on air' : s === 'needs fix' ? 'needs a fix' : s;
 const langNames = ids => (ids || []).map(l => (S.languages || []).find(x => x.id === l)?.name || l).join(', ');
 
 function viewCreatives() {
-  const queue = S.creatives.filter(needsReview).length;
   $('main').innerHTML = `
     <div class="page-head"><h1>Creatives</h1>
-      <span id="crQueue">${queueButton(queue)}</span>
       <button class="btn" onclick="uploadCreative()">Upload</button></div>
     ${toolbarHtml('creatives', { placeholder: 'Search creatives, advertisers, labels, file names…', dates: 'added',
         fields: [
@@ -41,16 +37,6 @@ function viewCreatives() {
   paintCreatives();
 }
 
-const queueButton = n => n
-  ? `<button class="btn ghost queuebtn ${FL.creatives.status === 'review' ? 'on' : ''}" onclick="reviewQueue()">Needs review <b>${n}</b></button>` : '';
-
-/* The queue is a filter, not a second screen — the same list, narrowed to what waits for a person. */
-function reviewQueue() {
-  const v = FL.creatives.status === 'review' ? '' : 'review';
-  pickOption('f-creatives-status', v, true);
-  setFilter('creatives', 'status', v);
-}
-
 let crPoll = null;
 
 function paintCreatives() {
@@ -58,30 +44,26 @@ function paintCreatives() {
   const advName = id => (S.advertisers || []).find(a => a.id === id)?.name || '';
   // archived creatives leave the library unless that is what is being looked for
   const all = S.creatives.filter(c => status === 'archived' || c.status !== 'archived');
-  const st = CR_STATUS.find(s => s.value === status);
   const rows = all.filter(c =>
     matches(q, hay(c.name, advName(c.advertiser_id), c.file?.name, c.file?.text, formatName(c.format), ...(c.labels || [])))
     && (!format || c.format === format)
     && (!lang || (c.language || []).includes(lang))
-    && (!st || (st.test ? st.test(c) : c.status === st.value))
+    && (!status || c.status === status)
     && (!use || (use === 'yes' ? c.used_by > 0 : !c.used_by))
     && inDateFilter(dates, c, 'added'));
   paintCount('creatives', rows.length, all.length);
-  const qb = $('crQueue');
-  if (qb) qb.innerHTML = queueButton(S.creatives.filter(needsReview).length);
   const kindOf = c => c.file?.text ? 'Text' : c.format === 'spot' ? 'Film'
     : c.file?.kind === 'video' ? 'Clip' : c.file?.kind === 'gif' ? 'GIF' : 'Still';
   const len = c => c.file?.duration_s ? ` · ${(+c.file.duration_s).toFixed(0)}s` : '';
-  /* the status, and under it whatever waits beside it — "Ready · version 2 in review" */
+  /* the status, and under it whatever waits beside it — "Ready · version 2 processing" */
   const stateCell = c => `${statusPill(c.status)}${c.pending
-    ? `<div class="smallnote">version ${c.pending.version} ${esc(c.pending.status === 'in review' ? 'waits for approval' : c.pending.status)}</div>`
-    : c.status === 'rejected' && c.review?.reason_name ? `<div class="smallnote ell" title="${esc(c.review.note || '')}">${esc(c.review.reason_name)}</div>`
+    ? `<div class="smallnote">version ${c.pending.version} ${esc(stateSaid(c.pending.status))}</div>`
     : c.status === 'ended' ? `<div class="smallnote">offer ended ${fmtDate(c.ends_on)}</div>`
     : c.ends_on && c.status === 'ready' ? `<div class="smallnote">offer ends ${fmtDate(c.ends_on)}</div>` : ''}`;
   $('list-creatives').innerHTML = rows.length ? `
       <table>
         <thead><tr><th>Name</th><th>Advertiser</th><th>Ad type</th><th>Language</th><th>Added</th>
-          <th>Used by</th><th>Status</th><th></th></tr></thead>
+          <th>Used by</th><th>Status</th></tr></thead>
         <tbody>${pageOf('creatives', rows).map(c => `
           <tr class="click" onclick="peekCreative('${c.id}')">
             <td><div class="rowsplit">${thumb(c)}<div class="grow"><b>${esc(c.name)}</b>
@@ -92,13 +74,10 @@ function paintCreatives() {
             <td title="${new Date(c.created_at).toLocaleString('en-IN')}">${fmtDate(new Date(c.created_at).toISOString().slice(0, 10))}</td>
             <td>${c.used_by ? `${c.used_by} campaign${c.used_by > 1 ? 's' : ''}` : '<span class="smallnote">not used</span>'}</td>
             <td>${stateCell(c)}</td>
-            <td class="rowact">${needsReview(c)
-              ? `<button class="btn ghost small" onclick="event.stopPropagation();peekCreative('${c.id}')">Review</button>` : ''}</td>
           </tr>`).join('')}</tbody>
       </table>`
     : all.length
-      ? `<div class="empty"><b>${status === 'review' ? 'Nothing waiting for review' : 'Nothing matches'}</b>${status === 'review'
-          ? 'Every creative uploaded has been looked at.' : 'No creative fits that search and those filters.'}</div>`
+      ? `<div class="empty"><b>Nothing matches</b>No creative fits that search and those filters.</div>`
       : `<div class="empty"><b>No creatives yet</b>
           <button class="btn" style="margin-top:10px" onclick="uploadCreative()">Upload creatives</button></div>`;
   /* a spot with Slike says so until Slike answers — check back while anything is processing */
@@ -119,7 +98,7 @@ async function deleteCreative(id) {
 /* ================= the creative sheet =================
    A creative shown inside a player, not on its own: the scene behind it carries a scorecard, because
    "does the band cover the scorecard" is what an L-band preview exists to answer, and a spot plays
-   with its sound. Left, the version being looked at; right, the record, what to decide, and what
+   with its sound. Left, the version being looked at; right, the record, where it runs, and what
    happened to it. The one act it exists for is pinned at the foot. */
 
 let CM = null;                                  // { c, view: 'air'|'pending', mode: null|'placing'|'edit'|'replace' }
@@ -127,8 +106,8 @@ let CM = null;                                  // { c, view: 'air'|'pending', m
 async function peekCreative(id) {
   const r = await API.creatives.get(id);
   if (!r.ok) return toast('Creative not found', true);
-  // a replacement waiting for a reviewer is the thing to look at; otherwise what is on air
-  CM = { c: r.body, view: r.body.pending ? 'pending' : 'air', mode: null };
+  // what is on air — unless the new file beside it needs a fix, which is the thing to look at
+  CM = { c: r.body, view: r.body.pending?.status === 'needs fix' ? 'pending' : 'air', mode: null };
   openSheet('<div class="cmodal" id="cmBody"></div>', true);
   $('sheet').classList.add('cwide');
   paintCreative();
@@ -142,7 +121,7 @@ async function reloadCreative() {
   paintCreative();
 }
 
-/* The version in view: the replacement waiting, or the one on air. Both carry the same fields. */
+/* The version in view: the new file waiting beside it, or the one on air. Both carry the same fields. */
 const viewed = () => (CM.view === 'pending' && CM.c.pending) ? CM.c.pending : CM.c;
 const viewedState = () => CM.view === 'pending' && CM.c.pending ? CM.c.pending.status : CM.c.status;
 const ago = ts => ts ? AGO(ts) : '';
@@ -183,9 +162,9 @@ function paintCreative() {
 
   const versions = c.pending ? `<div class="vswitch">
       <button class="${CM.view === 'air' ? 'on' : ''}" onclick="CM.view='air';CM.mode=null;paintCreative()">
-        <b>Version ${c.version}</b><span>${c.status === 'ready' ? 'on air' : esc(c.status)}</span></button>
+        <b>Version ${c.version}</b><span>${esc(stateSaid(c.status))}</span></button>
       <button class="${CM.view === 'pending' ? 'on' : ''}" onclick="CM.view='pending';CM.mode=null;paintCreative()">
-        <b>Version ${c.pending.version}</b><span>${esc(c.pending.status === 'in review' ? 'waits for approval' : c.pending.status)}</span></button>
+        <b>Version ${c.pending.version}</b><span>${esc(stateSaid(c.pending.status))}</span></button>
     </div>` : '';
 
   $('cmBody').innerHTML = `
@@ -269,31 +248,17 @@ function paintCreative() {
   }
 }
 
-/* WHERE THIS VERSION STANDS — said once, at the top of the record, with the way forward. */
+/* WHERE THIS VERSION STANDS — said once, at the top of the record. Ready says nothing: it airs. */
 function stateBlockHtml(c, v, state) {
-  const r = v.review || {};
-  const by = v.version_by || c.uploaded_by;
-  if (state === 'in review') return `<div class="cmstate review">
-    <b>Waiting for approval</b>
-    <span>Uploaded by ${esc(by)} · ${esc(ago(v.version_at || c.created_at))}${CM.view === 'pending'
-      ? ` · ${esc((v.changes || []).join(', '))}. Version ${c.version} keeps airing until this is approved.`
-      : '. Look at it in the player, then approve it or say what to fix.'}</span></div>`;
+  const beside = CM.view === 'pending' ? ` · version ${c.version} keeps airing` : '';
   if (state === 'processing') return `<div class="cmstate wait">
-    <b><i class="spin"></i>Slike is preparing it</b>
-    <span>Copies for every connection, and the sound evened to ${S.formats.find(x => x.id === 'spot')?.loudness_target ?? -24} LUFS. It comes to review on its own when Slike is done.</span></div>`;
-  if (state === 'rejected') return `<div class="cmstate no">
-    <b>Rejected — ${esc(r.reason_name || 'no reason given')}</b>
-    ${r.note ? `<span class="said">“${esc(r.note)}”</span>` : ''}
-    <span>${esc(r.by || '')} · ${esc(ago(r.at))}${CM.view === 'pending' ? ` · version ${c.version} carries on airing` : ''}</span>
-    <button class="link" onclick="startReplace()">Replace the file</button></div>`;
-  if (state === 'refused') return `<div class="cmstate no"><b>Did not pass its checks</b>
-    <span>${esc((v.encoding?.state === 'failed' ? [v.encoding.error] : (v.checks || []).filter(x => !x.ok).map(x => `${x.label}: ${x.detail}`)).join(' · '))}</span></div>`;
+    <b><i class="spin"></i>Slike is encoding it</b><span>On air when it finishes${beside}</span></div>`;
+  if (state === 'needs fix') return `<div class="cmstate no"><b>Needs a fix</b>
+    <span>${esc((v.encoding?.state === 'failed' ? [v.encoding.error] : (v.checks || []).filter(x => !x.ok).map(x => `${x.label}: ${x.detail}`)).join(' · '))}${beside}</span></div>`;
   if (state === 'ended') return `<div class="cmstate"><b>The offer ended on ${fmtDate(c.ends_on)}</b>
     <span>It no longer airs anywhere. Move the date if the offer was extended.</span></div>`;
   if (state === 'archived') return `<div class="cmstate"><b>Archived</b>
     <span>${esc(c.archived_by || '')} · ${esc(ago(c.archived_at))} — out of every list and picker, history kept.</span></div>`;
-  if (state === 'ready' && r.by) return `<div class="cmstate ok"><b>✓ Approved</b>
-    <span>by ${esc(r.by)} · ${esc(ago(r.at))}</span></div>`;
   return '';
 }
 
@@ -322,12 +287,7 @@ function footHtml(c, v, state) {
     <button class="btn ghost" onclick="CM.mode=null;paintCreative()">Cancel</button>
     <button class="btn" onclick="saveDetails()">Save details</button>`;
   if (CM.mode === 'replace') return `<div class="cmacts" id="upfoot-cmrep" style="width:100%"></div>`;
-  if (state === 'in review') return `<span class="grow"></span>
-    <button class="btn danger" onclick="rejectCreative()">Reject…</button>
-    <button class="btn" onclick="approveCreative()">Approve${CM.view === 'pending' ? ` version ${v.version}` : ''}</button>`;
-  if (state === 'processing') return '<span class="cmnote">It can be approved once Slike has finished.</span>';
-  if (state === 'rejected' || state === 'refused') return `<span class="cmnote">A ${state} file cannot air until it is replaced.</span>
-    <span class="grow"></span><button class="btn" onclick="startReplace()">Replace file</button>`;
+  if (state === 'needs fix') return `<span class="grow"></span><button class="btn" onclick="startReplace()">Replace file</button>`;
   if (state === 'ended') return `<span class="cmnote">Change the offer date to put it back on air.</span>
     <span class="grow"></span><button class="btn" onclick="CM.mode='edit';paintCreative()">Change the date</button>`;
   if (state === 'archived') return `<span class="grow"></span><button class="btn" onclick="restoreCreative()">Restore</button>`;
@@ -342,61 +302,6 @@ function footHtml(c, v, state) {
   return `<button class="btn block" onclick="CM.mode='placing';paintCreative()">Use in a new campaign</button>`;
 }
 
-/* ---------- deciding ---------- */
-
-async function approveCreative() {
-  const r = await API.creatives.approve(CM.c.id);
-  if (!r.ok) return toast(r.body?.hint || 'Could not approve it', true);
-  await refresh();
-  CM.view = 'air';
-  await reloadCreative();
-  if (S.view === 'creatives') paintCreatives();
-}
-
-async function rejectCreative() {
-  const said = await askReject(CM.c.format);
-  if (!said) return;
-  const r = await API.creatives.reject(CM.c.id, said.reason, said.note);
-  if (!r.ok) return toast(r.body?.hint || 'Could not reject it', true);
-  await refresh();
-  await reloadCreative();
-  if (S.view === 'creatives') paintCreatives();
-}
-
-/* WHY NOT — our own dialog (no native ones): the reasons as a list to pick one from, and a line to
-   say what to fix. "Something else" needs the line; the others take it if there is more to say. */
-let REJ = null;
-function askReject(format) {
-  const reasons = (S.rejectReasons || []).filter(r => !r.only || r.only.includes(format));
-  return new Promise(res => {
-    askResolve = res;
-    REJ = { v: null, needs: false };
-    let el = $('askbox');
-    if (!el) { el = document.createElement('div'); el.id = 'askbox'; el.className = 'askwrap'; document.body.appendChild(el); }
-    el.innerHTML = `<div class="askcard rej" role="dialog" aria-modal="true">
-      <h3>What needs fixing?</h3>
-      <p>The person who uploaded it sees this, so they can send a corrected file.</p>
-      <div class="rejlist">${reasons.map(r => `<button class="ropt" data-v="${r.id}" data-note="${r.needs_note ? 1 : ''}"
-        onclick="rejPick(this)"><i></i>${esc(r.name)}</button>`).join('')}</div>
-      <label class="asklbl" for="rejNote">Say what to change <span id="rejNeed">— optional</span></label>
-      <textarea id="rejNote" rows="2" maxlength="400" oninput="rejSync()" placeholder="e.g. make the price line twice the size"></textarea>
-      <div class="askways">
-        <button class="btn ghost" onclick="askDone(null)">Cancel</button>
-        <button class="btn danger solid" id="rejGo" disabled
-          onclick="askDone({ reason: REJ.v, note: $('rejNote').value.trim() })">Reject</button>
-      </div></div>`;
-    el.hidden = false;
-    el.onmousedown = e => { if (e.target === el) askDone(null); };
-  });
-}
-function rejPick(b) {
-  REJ.v = b.dataset.v; REJ.needs = !!b.dataset.note;
-  document.querySelectorAll('.rejlist .ropt').forEach(x => x.classList.toggle('on', x === b));
-  $('rejNeed').textContent = REJ.needs ? '— needed for “Something else”' : '— optional';
-  rejSync();
-}
-function rejSync() { $('rejGo').disabled = !REJ.v || (REJ.needs && !$('rejNote').value.trim()); }
-
 /* ---------- the record ---------- */
 
 async function renameCreative() {
@@ -409,11 +314,11 @@ async function renameCreative() {
 }
 
 /* Editing the details in place. Only the website and the pixels are something a viewer meets, so only
-   they come back as a new version waiting for approval — the sheet says so before you save. */
+   they make a new version — on air the moment it is saved, like any other. */
 const ED = {};
 function editDetailsHtml() {
   const { c } = CM;
-  const base = c.pending || c;
+  const base = c.pending?.status === 'processing' ? c.pending : c;   // a new spot file with Slike takes them along
   Object.assign(ED, { language: [...(c.language || [])], labels: [...(c.labels || [])], notes: c.notes || '',
     ends_on: c.ends_on || null, landing_url: base.landing_url || '', trackers: JSON.parse(JSON.stringify(base.trackers || [])) });
   const isSpot = c.format === 'spot';
@@ -421,14 +326,13 @@ function editDetailsHtml() {
     <h4>Details</h4>
     <div class="field"><label>Website</label>
       <input id="edUrl" type="url" value="${esc(ED.landing_url)}" placeholder="https://" oninput="ED.landing_url=this.value;edSync()">
-      <span class="hint" id="edUrlHint">Where a tap takes the viewer. A new website is approved before it airs.</span></div>
+      <span class="hint" id="edUrlHint"></span></div>
     <div class="field"><label>Language</label>${langPickerHtml('edLang', ED.language, "edLang('{v}')")}</div>
     <div class="field"><label>Offer ends</label>${offerPickerHtml('ed', () => ED.ends_on, v => { ED.ends_on = v; })}
       <span class="hint">It stops airing by itself after this day</span></div>
     <div class="field"><label>Labels</label>${labelsHtml('edLb', ED.labels)}</div>
     <div class="field"><label>Note</label><textarea rows="3" maxlength="600" oninput="ED.notes=this.value">${esc(ED.notes)}</textarea></div>
-    ${isSpot ? `<div class="field"><label>The agency’s pixels</label>${pixelsHtml('ed:px', ED.trackers)}
-      <span class="hint">New pixels are approved before they fire.</span></div>` : ''}
+    ${isSpot ? `<div class="field"><label>The agency’s pixels</label>${pixelsHtml('ed:px', ED.trackers)}</div>` : ''}
   </div>`;
 }
 function wireEditDetails() { edSync(); }
@@ -437,8 +341,7 @@ function edSync() {
   const h = $('edUrlHint'); if (!h) return;
   const bad = ED.landing_url.trim() && !/^https:\/\/\S+$/i.test(ED.landing_url.trim());
   h.classList.toggle('err', !!bad);
-  h.textContent = bad ? 'A full https:// address — the player will not open anything else'
-    : 'Where a tap takes the viewer. A new website is approved before it airs.';
+  h.textContent = bad ? 'A full https:// address — the player will not open anything else' : '';
 }
 async function saveDetails() {
   const body = { language: ED.language, labels: ED.labels, notes: ED.notes.trim(), ends_on: ED.ends_on,
@@ -448,9 +351,7 @@ async function saveDetails() {
   if (!r.ok) return toast(r.body?.hint || 'Could not save', true);
   CM.mode = null;
   await refresh();
-  CM.view = r.body.pending ? 'pending' : 'air';
   await reloadCreative();
-  if (r.body.pending && r.body.pending.status === 'in review' && !CM.c.pending?.changes?.includes('New file')) toast('Saved · the change waits for approval');
   if (S.view === 'creatives') paintCreatives();
 }
 
@@ -499,7 +400,7 @@ async function attachHere(campaignId) {
   const existing = cur.ok ? (cur.body.creatives || []) : [];
   const r = await API.campaigns.update(campaignId, { creatives: [...existing, { creative_id: c.id }] });
   if (!r.ok) return toast(r.body?.hint || 'Could not add it', true);
-  toast(c.status === 'ready' ? 'Added to the campaign' : 'Added — it airs once approved');
+  toast(c.status === 'processing' ? 'Added — on air when Slike finishes' : 'Added to the campaign');
   await refresh();
   CM.mode = null;
   await reloadCreative();

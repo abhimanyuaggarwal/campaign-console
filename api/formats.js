@@ -161,25 +161,12 @@ export const slotOf = formatId => byId(formatId)?.slot || 'outstream';
 
 /* WHAT A CREATIVE CARRIES BEYOND ITS FILE (30 Nov 2026, user call): the language it speaks, free
    labels, a note for whoever traffics it, and the date an offer in it ends. None of these change what
-   a viewer sees, so editing them never sends a creative back to review. */
+   a viewer sees, so editing them never makes a new version. */
 export const LANGUAGES = [
   { id: 'hi', name: 'Hindi' }, { id: 'en', name: 'English' }, { id: 'mr', name: 'Marathi' },
   { id: 'bn', name: 'Bengali' }, { id: 'ta', name: 'Tamil' }, { id: 'te', name: 'Telugu' },
   { id: 'kn', name: 'Kannada' }, { id: 'ml', name: 'Malayalam' }, { id: 'gu', name: 'Gujarati' },
   { id: 'pa', name: 'Punjabi' }, { id: 'or', name: 'Odia' },
-];
-
-/* WHY A REVIEWER SAYS NO. A rejection always carries one of these, so the uploader knows what to fix
-   without an email thread; "Something else" needs a note. `only` = the formats it applies to. */
-export const REJECT_REASONS = [
-  { id: 'wrong_advertiser', name: 'Not this advertiser’s ad' },
-  { id: 'covers_programme', name: 'Covers the score or the programme', only: ['lband', 'band', 'ticker'] },
-  { id: 'unreadable', name: 'Text too small or too fast to read', only: ['lband', 'band', 'ticker'] },
-  { id: 'disclaimer', name: 'Disclaimer missing or too short to read (ASCI)' },
-  { id: 'website', name: 'Website does not match the ad' },
-  { id: 'sound', name: 'Sound is wrong — distorted, clipped or missing', only: ['spot'] },
-  { id: 'quality', name: 'Picture quality too poor to air' },
-  { id: 'other', name: 'Something else', needs_note: true },
 ];
 
 /* WHAT THE PLAYER CAN DRAW — its display slots, by the keys the Player Console carries on the wire

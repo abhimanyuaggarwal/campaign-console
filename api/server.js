@@ -7,13 +7,13 @@ import fs from 'node:fs';
 import { ALL, PROPERTIES, PLATFORMS, REGIONS,
   CATEGORIES, RATE_TYPES, PAYMENT_TERMS } from './inventory.js';
 import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, check, reachOf,
-  TRACK_EVENTS, trackEventsFor, LANGUAGES, REJECT_REASONS, SLOTS, slotOf, guessFormat,
+  TRACK_EVENTS, trackEventsFor, LANGUAGES, SLOTS, slotOf, guessFormat,
   EXPOSURE, EXPOSURE_DIALS, DIAL_GROUPS, dialsFor, defaultExposure, checkExposure,
   LAYOUTS, layoutPayload, formatsPayload } from './formats.js';
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
   deriveStatus, surfacesOf, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
-  WAITING, rederive, VERSION_KEYS, promotePending } from './store.js';
+  WAITING, rederive, VERSION_KEYS } from './store.js';
 import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
@@ -49,9 +49,9 @@ app.use('/v2', (_req, _res, next) => { rederive(); next(); });
 app.get('/v2/inventory', (_req, res) => res.json(ALL));
 app.get('/v2/formats', (_req, res) => res.json({ formats: formatsPayload(), placements: PLACEMENTS, rotations: ROTATIONS,
   exposure: EXPOSURE, dials: EXPOSURE_DIALS, dial_groups: DIAL_GROUPS, layouts: LAYOUTS,
-  track_events: TRACK_EVENTS, languages: LANGUAGES, reject_reasons: REJECT_REASONS, slots: SLOTS }));
+  track_events: TRACK_EVENTS, languages: LANGUAGES, slots: SLOTS }));
 /* An artwork template, so an agency designs against our geometry instead of discovering it through
-   a rejection. SVG rather than PNG on purpose: it opens in Illustrator, Figma, XD and Photoshop,
+   a failed check. SVG rather than PNG on purpose: it opens in Illustrator, Figma, XD and Photoshop,
    it carries the measurements as text, and the designer can place it as a guide layer at any scale. */
 app.get('/v2/formats/:id/template.svg', (req, res) => {
   const f = formatById(req.params.id);
@@ -133,11 +133,13 @@ app.get('/v2/formats/:id/reach', (req, res) => {
 /* ---------- creatives ----------
 
    30 Nov 2026 (user calls, after a study of Ad Manager, Campaign Manager, DV360, FreeWheel and Meta —
-   docs/CREATIVE-INTAKE.md): a creative is checked by the platform, then approved by a person in
-   ad-ops, before it may air. A corrected file is a new VERSION of the same creative: the approved one
-   keeps airing until the new one is approved, and every version stays in its history. It carries a
-   language, labels, a note and the date its offer ends; a website a viewer may open; and — on a video
-   spot only — the agency's own pixels. Only a file, a website or the pixels send it back to review. */
+   docs/CREATIVE-INTAKE.md): a creative is checked by the platform at the door, and — since 1 Dec 2026
+   (decision 2: ad-ops is the only user, so the uploader is the approver) — saving it is the approval.
+   A corrected file is a new VERSION of the same creative and goes on air the moment it is saved; a
+   spot's waits for Slike while the one it replaces keeps airing. Every version stays in its history.
+   It carries a language, labels, a note and the date its offer ends; a website a viewer may open;
+   and — on a video spot only — the agency's own pixels. Only a file, a website or the pixels make a
+   new version. */
 
 const usedBy = c => db.campaigns.filter(x => (x.creatives || []).some(a => a.creative_id === c.id));
 const withPending = c => ({ ...c, pending: c.pending ? { ...c.pending, status: versionState(c.pending) } : null });
@@ -165,7 +167,7 @@ app.get('/v2/creatives/:id', (req, res) => {
     used_by: db.campaigns.filter(holds).map(brief),
     /* Where else it may go: same advertiser (a creative can only run on its own advertiser's deals),
        same format (the file physically cannot play anywhere else), still open to changes — and only
-       while the creative itself can still air (ready, or on its way through review). */
+       while the creative itself can still air (ready, or with Slike). */
     placeable: !canGo ? [] : db.campaigns.filter(x => !holds(x)
       && x.format === c.format
       && advOf(x) === c.advertiser_id
@@ -224,36 +226,36 @@ function creativeMeta(b, format) {
 /* The parts of a creative that make up one VERSION — what a viewer sees and what fires. Name,
    labels, language, notes and the offer date belong to the creative and are never versioned. */
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
-const onAir = c => c.review?.state === 'approved' && !(c.checks || []).some(x => !x.ok);
+const onAir = c => versionState(c) === 'ready';
 const isSpot = c => slotOf(c.format) === 'preroll';
 const nextVersion = c => Math.max(c.version || 1, c.pending?.version || 0, ...(c.versions || []).map(v => v.version)) + 1;
 const note = (c, by, ...changes) => (c.history ||= []).push({ at: Date.now(), by, changes });
 
-/* A new version: a new file, or the same file with a new website or new pixels. If nothing of this
-   creative has been approved yet there is nothing on air to protect, so it simply takes the old one's
-   place; otherwise it waits beside the approved one, which keeps airing until this is approved. */
-function startVersion(c, fields, what, by, approve = false) {
+/* A new version: a new file, or the same file with a new website or new pixels. Saving it is the
+   approval, so it takes the place of the one on air at once — except a new spot file, which waits
+   beside it (`pending`) while Slike encodes it and goes on air when Slike answers (encode.js). If
+   nothing of this creative has aired yet, there is nothing to protect and it simply takes its place. */
+function startVersion(c, fields, what, by) {
   const at = Date.now();
   const n = nextVersion(c);
   const fresh = fields.file !== undefined;
   const v = {
     ...pick(c, VERSION_KEYS), ...fields, version: n,
     encoding: fresh ? (isSpot(c) ? { state: 'processing', since: at } : null) : c.encoding,
-    review: approve ? { state: 'approved', by, at } : { state: 'pending' }, version_by: by, version_at: at, changes: what,
+    version_by: by, version_at: at, changes: what,
   };
   if (fresh) v.url = null;
-  const withSlike = v.encoding?.state === 'processing';
-  if (!onAir(c)) {
-    c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: 'replaced before approval' }];
-    if (c.pending) c.versions.push({ ...c.pending, retired_at: at, retired: 'replaced' });
-    Object.assign(c, v);
-    c.pending = null;
-    note(c, by, `Version ${n} · ${what.join(' · ')}`);
-  } else {
-    if (c.pending) c.versions = [...(c.versions || []), { ...c.pending, retired_at: at, retired: 'replaced' }];
+  const said = `Version ${n} · ${what.join(' · ')}`;
+  if (c.pending) c.versions = [...(c.versions || []), { ...c.pending, retired_at: at, retired: 'replaced' }];
+  c.pending = null;
+  const airing = onAir(c);
+  if (airing && v.encoding?.state === 'processing') {
     c.pending = v;
-    if (approve && !withSlike) promotePending(c, by, `Version ${n} · ${what.join(' · ')} — on air`);
-    else note(c, by, `Version ${n} · ${what.join(' · ')} — ${approve ? 'on air once Slike finishes' : 'waits for approval'}; version ${c.version} keeps airing`);
+    note(c, by, `${said} — on air once Slike finishes; version ${c.version} keeps airing`);
+  } else {
+    c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: `replaced by version ${n}` }];
+    Object.assign(c, v);
+    note(c, by, airing ? `${said} — on air` : said);
   }
   return n;
 }
@@ -292,11 +294,9 @@ app.post('/v2/creatives', (req, res) => {
     file, url: null, checks,
     version: 1, version_by: by, version_at: at, changes: ['Uploaded'],
     encoding: fmt.slot === 'preroll' ? { state: 'processing', since: at } : null,
-    // saving approves when ad-ops says so (decision 2, 1 Dec 2026) — the uploader is the approver
-    review: b.approve ? { state: 'approved', by, at } : { state: 'pending' },
     pending: null, versions: [], archived_at: null,
     uploaded_by: by, created_at: at,
-    history: [{ at, by, changes: [b.approve ? 'Uploaded and approved · version 1' : 'Uploaded · version 1'] }],
+    history: [{ at, by, changes: ['Uploaded · version 1'] }],
   };
   cr.status = creativeStatus(cr);
   db.creatives.push(cr);
@@ -349,12 +349,13 @@ app.post('/v2/creatives/:id/versions', (req, res) => {
     hint: failed.map(f => `${f.label}: ${f.detail}`).join(' · ') });
   const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
-  const n = startVersion(c, { file: b.file, checks, ...meta }, ['New file'], user(req), !!b.approve);
+  const n = startVersion(c, { file: b.file, checks, ...meta }, ['New file'], user(req));
   rederive();
   res.status(201).json({ ...withPending(c), new_version: n });
 });
 
-/* Withdraw a replacement that is still waiting — the version on air simply carries on. */
+/* Withdraw a new file still waiting beside the one on air (with Slike, or one Slike could not
+   encode) — the version on air simply carries on. */
 app.delete('/v2/creatives/:id/pending', (req, res) => {
   const c = creative(req.params.id);
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
@@ -401,73 +402,25 @@ app.patch('/v2/creatives/:id', (req, res) => {
   }
   if (said.length) note(c, by, ...said);
 
-  /* What a viewer meets or what fires: a new website or new pixels are a new version, approved
-     before they air. On a replacement still waiting, they simply join it. */
-  const base = c.pending || c;
+  /* What a viewer meets or what fires: a new website or new pixels are a new version, on air at once.
+     A new spot file still with Slike takes them along — it is the one about to air; one that has
+     never aired is simply corrected in place. */
+  const joining = c.pending && versionState(c.pending) === 'processing';
+  const base = joining ? c.pending : c;
   const moved = Object.keys(meta).filter(k => JSON.stringify(meta[k]) !== JSON.stringify(base[k] ?? (k === 'trackers' ? [] : null)));
   if (moved.length) {
     const what = moved.map(k => k === 'landing_url' ? 'Website changed' : 'Pixels changed');
-    if (c.pending && versionState(c.pending) !== 'rejected') {
+    if (joining) {
       Object.assign(c.pending, pick(meta, moved));
       c.pending.changes = [...new Set([...(c.pending.changes || []), ...what])];
       note(c, by, `Version ${c.pending.version} · ${what.join(' · ')}`);
-    } else if (!onAir(c) && versionState(c) === 'in review') {
+    } else if (!onAir(c)) {
       Object.assign(c, pick(meta, moved));
       note(c, by, `Version ${c.version} · ${what.join(' · ')}`);
     } else {
       startVersion(c, pick(meta, moved), what, by);
     }
   }
-  rederive();
-  res.json(withPending(c));
-});
-
-/* ---------- the review ----------
-   Ad-ops approves what the checks passed (user call, 30 Nov 2026: anyone in ad-ops, their own uploads
-   included). A reviewer looks at the replacement when one waits, else at the creative itself. */
-const awaitingReview = c => {
-  if (c.archived_at) return null;
-  if (c.pending && versionState(c.pending) === 'in review') return c.pending;
-  if (versionState(c) === 'in review') return c;
-  return null;
-};
-const notReviewable = (res, c) => {
-  const s = c.pending ? versionState(c.pending) : versionState(c);
-  if (s === 'processing') return res.status(409).json({ error: 'STILL_PROCESSING',
-    hint: 'Slike is still encoding it — it can be reviewed once that finishes' });
-  return res.status(409).json({ error: 'NOTHING_TO_REVIEW', hint: `${c.name} is not waiting for approval` });
-};
-
-app.post('/v2/creatives/:id/approve', (req, res) => {
-  const c = creative(req.params.id);
-  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
-  const v = awaitingReview(c);
-  if (!v) return notReviewable(res, c);
-  const at = Date.now(), by = user(req);
-  v.review = { state: 'approved', by, at };
-  if (v === c.pending) {
-    promotePending(c, by, `Approved version ${v.version} — it is now the one that airs`);
-  } else {
-    note(c, by, `Approved version ${v.version}`);
-  }
-  rederive();
-  res.json(withPending(c));
-});
-
-app.post('/v2/creatives/:id/reject', (req, res) => {
-  const c = creative(req.params.id);
-  if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
-  const b = req.body || {};
-  const reason = REJECT_REASONS.find(r => r.id === b.reason);
-  if (!reason) return bad(res, 'REASON_REQUIRED', 'Say why — pick a reason, so the fix is obvious');
-  const said = String(b.note || '').trim().slice(0, 400);
-  if (reason.needs_note && !said) return bad(res, 'NOTE_REQUIRED', 'Say in a line what is wrong');
-  const v = awaitingReview(c);
-  if (!v) return notReviewable(res, c);
-  const at = Date.now(), by = user(req);
-  v.review = { state: 'rejected', by, at, reason: reason.id, reason_name: reason.name, note: said || null };
-  note(c, by, `Rejected version ${v.version} — ${reason.name}${said ? `: ${said}` : ''}`
-    + (v === c.pending ? ` · version ${c.version} keeps airing` : ''));
   rederive();
   res.json(withPending(c));
 });
@@ -596,13 +549,12 @@ app.patch('/v2/agreements/:id', (req, res) => {
 
 /* ---------- campaigns ---------- */
 
-/* What may be put on a campaign (30 Nov 2026): a creative that is ready, or one still on its way
-   through Slike and review — the campaign then waits (`awaiting approval`) and airs the moment it is
-   approved, so booking never queues behind a reviewer. Never one that was refused, rejected, whose
-   offer ended or that is archived; never one of another format. Each refusal names why. */
+/* What may be put on a campaign: a creative that is ready, or a spot still with Slike — the campaign
+   then reads `creative processing` and airs the moment Slike answers, so booking never waits on
+   Slike. Never one that needs a fix, whose offer ended or that is archived; never one of another
+   format. Each refusal names why. */
 const WHY_NOT = {
-  refused: 'has not passed its checks', rejected: 'was rejected in review',
-  ended: 'carries an offer that has ended', archived: 'is archived',
+  'needs fix': 'needs a fix', ended: 'carries an offer that has ended', archived: 'is archived',
 };
 function attachRefusal(list, format) {
   for (const a of list) {

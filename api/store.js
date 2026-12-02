@@ -118,15 +118,15 @@ export function normaliseExposure(c = {}) {
    run; no live player wired to ask for it and it cannot run either; a goal already met and it is done. Draft and paused are the two states a person chooses —
    everything else follows from the record, so no fixture and no patch can claim a state the
    platform would not produce itself. */
-/* Since 30 Nov 2026 a creative needs ad-ops approval before it airs, and it may be attached while it
-   waits (so booking never queues behind review). A campaign holding only creatives that cannot play
-   yet is `awaiting approval`; one whose creatives can never play (rejected, offer ended, archived)
-   has nothing to run — `no creative`, the same as an empty one. */
+/* A creative may go on a campaign while Slike is still encoding it (so booking never waits on Slike):
+   a campaign holding only creatives that cannot play YET is `creative processing`; one whose creatives
+   can never play (needs a fix, offer ended, archived) has nothing to run — `no creative`, the same as
+   an empty one. */
 export const deriveStatus = c => {
   const held = (c.creatives || []).map(a => creative(a.creative_id)).filter(Boolean);
   if (!held.length) return 'no creative';
   if (!held.some(x => x.status === 'ready')) {
-    return held.some(x => WAITING.includes(x.status)) ? 'awaiting approval' : 'no creative';
+    return held.some(x => WAITING.includes(x.status)) ? 'creative processing' : 'no creative';
   }
   if (!surfacesOf(c.targeting, slotOf(c.format)).on.length) return 'not placed';
   return (c.goal && c.delivered >= c.goal) ? 'complete' : 'live';
@@ -134,33 +134,31 @@ export const deriveStatus = c => {
 
 /* The statuses the platform re-derives on its own. `draft` and `paused` are a person's choice and
    are never touched; `complete` stays complete; `cancelled` belongs to the deal. */
-export const DERIVED = ['live', 'no creative', 'not placed', 'awaiting approval'];
+export const DERIVED = ['live', 'no creative', 'not placed', 'creative processing'];
 
 /* ---------- a creative's status ----------
 
-   Derived, never typed (CLAUDE.md principle 7, widened 30 Nov 2026 by the user's call for ad-ops
-   approval): first the file checks, then — for a spot — Slike's encoding, then a person's review,
-   then the dates.
+   Derived, never typed (CLAUDE.md principle 7). Since 1 Dec 2026 saving is the approval — ad-ops is
+   the only user and the uploader is the approver (decision 2) — so there is no review step: first the
+   file checks, then — for a spot — Slike's encoding, then the dates.
 
-     refused     a check failed; it never reaches a reviewer
      processing  a spot whose master Slike is still encoding
-     in review   checks passed, waiting for ad-ops
-     rejected    a reviewer said no, with a reason
-     ready       approved — the only state that airs
-     ended       approved, but the offer in it ended (`ends_on` has passed)
+     ready       the only state that airs
+     needs fix   it no longer passes a check, or Slike could not encode it — a new file is the way back
+     ended       the offer in it ended (`ends_on` has passed)
      archived    put away; it keeps its history and leaves every picker
 
-   The status describes the version ON AIR. A replacement waiting its turn is `pending` beside it and
-   has its own state, so a live creative never stops airing because a fix is under review. */
-export const WAITING = ['processing', 'in review'];
+   The status describes the version ON AIR. A new spot file waits beside it as `pending` while Slike
+   encodes it, so a live creative never stops airing because its replacement is being made. */
+export const WAITING = ['processing'];
 
 /* What makes a version: the file and everything that changes what a viewer meets or what fires. */
-export const VERSION_KEYS = ['version', 'file', 'url', 'checks', 'landing_url', 'trackers', 'encoding', 'review',
+export const VERSION_KEYS = ['version', 'file', 'url', 'checks', 'landing_url', 'trackers', 'encoding',
   'version_by', 'version_at', 'changes'];
 const pickKeys = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 
-/* The waiting version goes on air; the one it replaces joins the history. One way to do it, whether a
-   reviewer approved it or Slike just finished a version ad-ops approved when they saved it. */
+/* The waiting version goes on air; the one it replaces joins the history. Slike finishing a new spot
+   file is what does this (encode.js). */
 export function promotePending(c, by, why) {
   const at = Date.now(), v = c.pending;
   if (!v) return;
@@ -172,11 +170,10 @@ export function promotePending(c, by, why) {
 
 export function versionState(v) {
   if (!v) return null;
-  if ((v.checks || []).some(x => !x.ok)) return 'refused';
+  if ((v.checks || []).some(x => !x.ok)) return 'needs fix';
   if (v.encoding && v.encoding.state === 'processing') return 'processing';
-  if (v.encoding && v.encoding.state === 'failed') return 'refused';
-  const r = v.review?.state || 'pending';
-  return r === 'approved' ? 'ready' : r === 'rejected' ? 'rejected' : 'in review';
+  if (v.encoding && v.encoding.state === 'failed') return 'needs fix';
+  return 'ready';
 }
 
 export function creativeStatus(c, on = today()) {

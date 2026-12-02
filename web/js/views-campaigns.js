@@ -20,7 +20,7 @@ const BOOK_TABS = [
 ];
 
 // worst first: what cannot air, then what airs nowhere, then what is waiting, slipping, running out
-const ATT_RANK = ['no_creative', 'not_placed', 'awaiting_approval', 'behind', 'runs_out', 'ended_short'];
+const ATT_RANK = ['no_creative', 'not_placed', 'creative_processing', 'behind', 'runs_out', 'ended_short'];
 const byDay = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const BOOK_SORT = {
   attention: (a, b) => ATT_RANK.indexOf(a.attention.kind) - ATT_RANK.indexOf(b.attention.kind) || byDay(a.flight.starts, b.flight.starts),
@@ -130,7 +130,7 @@ const listOf = names => names.length <= 3 ? names.join(', ') : `${names.slice(0,
 const ATT_WORDS = {
   no_creative: a => ['No creative', a.starts ? `Starts ${fmtDate(a.starts)} with nothing that can play` : 'Nothing attached can play', 'bad'],
   not_placed: a => ['Not placed', `No ${a.slot === 'preroll' ? 'pre-roll' : 'overlay'} line on ${listOf(a.properties)} yet`, ''],
-  awaiting_approval: () => ['Waiting for approval', 'Its creative is still with Slike or in review', ''],
+  creative_processing: () => ['Creative processing', 'With Slike — airs when it finishes', ''],
   behind: a => ['Behind', `${a.delivered_pct}% delivered, ${a.flight_pct}% of the flight gone`, ''],
   runs_out: a => ['Creative runs out',
     `${a.creatives === 1 ? 'Its only creative ends' : 'Its creatives end'} ${fmtDate(a.creative_ends)}; the flight runs to ${fmtDate(a.flight_ends)}`, ''],
