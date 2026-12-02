@@ -299,7 +299,8 @@ test({
   async run({ ev, expect, wait }) {
     await ev(() => openCampaign('cmp_1005'));
     await wait(1000);
-    expect(await ev(() => document.querySelector('#campCreatives .cp-row .cp-warn')?.textContent || ''), 'the early end is named on the row').toContain('3 Dec');
+    const ends = await ev(() => fmtDate(CAMP.creatives[0].file.ends_on));   // three days out, whatever today is
+    expect(await ev(() => document.querySelector('#campCreatives .cp-row .cp-warn')?.textContent || ''), 'the early end is named on the row').toContain(`Ends ${ends}`);
     await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].find(b => b.textContent.trim() === 'Swap').click());
     await wait(500);
     expect(await ev(() => document.querySelector('#sheet h2')?.textContent || ''), 'sheet').toContain('Swap');

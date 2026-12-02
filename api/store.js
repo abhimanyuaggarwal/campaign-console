@@ -154,6 +154,22 @@ export const DERIVED = ['live', 'no creative', 'not placed', 'awaiting approval'
    has its own state, so a live creative never stops airing because a fix is under review. */
 export const WAITING = ['processing', 'in review'];
 
+/* What makes a version: the file and everything that changes what a viewer meets or what fires. */
+export const VERSION_KEYS = ['version', 'file', 'url', 'checks', 'landing_url', 'trackers', 'encoding', 'review',
+  'version_by', 'version_at', 'changes'];
+const pickKeys = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+
+/* The waiting version goes on air; the one it replaces joins the history. One way to do it, whether a
+   reviewer approved it or Slike just finished a version ad-ops approved when they saved it. */
+export function promotePending(c, by, why) {
+  const at = Date.now(), v = c.pending;
+  if (!v) return;
+  c.versions = [...(c.versions || []), { ...pickKeys(c, VERSION_KEYS), retired_at: at, retired: `replaced by version ${v.version}` }];
+  Object.assign(c, pickKeys(v, VERSION_KEYS));
+  c.pending = null;
+  (c.history ||= []).push({ at, by, changes: [why || `Version ${v.version} is now the one that airs`] });
+}
+
 export function versionState(v) {
   if (!v) return null;
   if ((v.checks || []).some(x => !x.ok)) return 'refused';

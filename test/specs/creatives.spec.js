@@ -50,8 +50,9 @@ const DROP = async ({ names, id }) => {
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
       return new File([blob], `drawn_${w}x${h}.png`, { type: 'image/png' });
     }
-    const blob = await (await fetch('/samples/' + n)).blob();
-    return new File([blob], n, { type: blob.type });
+    const [src, as] = n.split('>');   // "sample.png>freshfizz_x.png" — the name an agency would send it under
+    const blob = await (await fetch('/samples/' + src)).blob();
+    return new File([blob], as || src, { type: blob.type });
   }));
   await upAdd(id, files);
 };
@@ -61,7 +62,7 @@ test({
   title: 'Upload asks for the files first, and works out what each one is',
   given: 'The upload page',
   when: 'A banner, an L-band, a ticker strip and a video spot are dropped together',
-  then: 'No ad-type question comes first; each row names its own type and passes',
+  then: 'No ad-type question comes first; each row names its own type and none fails',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(600);
@@ -72,71 +73,73 @@ test({
     const types = await ev(() => UPLOADERS.page.rows.map(r => r.format));
     expect(types, 'typed from the files').toEqual(['band', 'lband', 'ticker', 'spot']);
     expect(await ev(() => UPLOADERS.page.rows.every(rowPasses)), 'all pass').toBeTruthy();
-    expect(await ev(() => document.querySelectorAll('.uprow .upv.ok').length), 'and say so').toBe(4);
+    expect(await ev(() => document.querySelectorAll('.ul-row:not(.bad)').length), 'four rows, none failing').toBe(4);
+    expect(await ev(() => [...document.querySelectorAll('.ul-row .ul-meta')].map(m => m.textContent.split(' · ')[0])), 'each says what it is')
+      .toEqual(['Banner', 'L-band', 'Ticker', 'Video spot']);
   },
 });
 
 test({
   id: 'CV-04', journey: J,
-  title: 'A file that fails is read as the type it was meant to be, and the others grey out with their reason',
+  title: 'A file that fails is read as the type it was meant to be: one red line on its row, every miss beside it',
   given: 'The upload page',
-  when: 'A 1920 × 300 strip is dropped and opened',
-  then: 'It reads as a banner with the size found beside the sizes taken; the other types are disabled, each saying why',
+  when: 'A 1920 × 300 strip is dropped',
+  then: 'It reads as a banner; its row says the size found beside the sizes taken, with Replace; the side lists the check; nothing can be saved',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
     await ev(DROP, dropSamples(['canvas:1920:300']));
     await wait(700);
     expect(await ev(() => UPLOADERS.page.rows[0].format), 'read as a banner').toBe('band');
-    expect(await ev(() => document.querySelector('.uprow .upv.no')?.textContent || ''), 'the number found beside the ones taken')
+    expect(await ev(() => document.querySelector('.ul-row.bad .ul-problem')?.textContent || ''), 'the number found beside the ones taken')
       .toContain('1920 × 300 — we accept 1920 × 320');
-    const chips = await ev(() => [...document.querySelectorAll('.tchip')].map(b => ({ on: b.classList.contains('on'), off: b.disabled, why: b.querySelector('span').textContent })));
-    expect(chips.filter(c => c.off).length, 'every type is unavailable').toBe(4);
-    expect(chips.every(c => c.why.length > 6), 'each with its reason').toBeTruthy();
+    expect(await ev(() => document.querySelector('.ul-row.bad .btn')?.textContent.trim()), 'fixed where it sits').toBe('Replace');
+    expect(await ev(() => document.querySelector('.ul-insp').textContent), 'the side names the check').toContain('Size: 1920 × 300');
+    expect(await ev(() => $('upSaveBtn').disabled), 'nothing to save').toBeTruthy();
   },
 });
 
 test({
   id: 'CV-05', journey: J, tags: ['smoke'],
-  title: 'Saving waits for the advertiser, leaves failing files out, and sends the rest to review',
-  given: 'Two passing files and one failing file on the upload page',
-  when: 'They are saved without an advertiser, then with Freshfizz and a website for all of them',
-  then: 'Save is held with the reason; then two creatives are saved in review, carrying the website — the failing one is not saved',
+  title: 'Saving waits for the advertiser, leaves failing files out, and saving approves',
+  given: 'Two passing files and one failing file on the upload page, named nothing that says whose they are',
+  when: 'They are saved without an advertiser, then with Freshfizz and a website on each',
+  then: 'Save is held, saying why on the button; then two creatives are saved ready, carrying the website — the failing one is not saved',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
     await ev(DROP, dropSamples(['banner_image.png', 'spare_lband_image.png', 'canvas:1920:300']));
     await wait(800);
-    expect(await ev(() => $('upActbar').textContent), 'held').toContain('Choose the advertiser');
-    expect(await ev(() => $('upActbar').querySelector('.btn').disabled), 'and the button with it').toBeTruthy();
+    expect(await ev(() => document.querySelector('.ul-adv .pickbtn').textContent), 'the title asks').toContain('choose advertiser');
+    expect(await ev(() => $('upSaveBtn').disabled), 'held').toBeTruthy();
+    expect(await ev(() => $('upSaveBtn').title), 'and says why').toBe('Choose the advertiser');
     const before = await ev(() => S.creatives.length);
-    await ev(() => { upSetAdvertiser('page', 'adv_1003'); UPLOADERS.page.details.landing_url = 'https://freshfizz.example/diwali'; });
-    expect(await ev(() => $('upActbar').querySelector('.btn').textContent.trim()), 'the button counts what will be saved').toBe('Save 2 creatives');
+    await ev(() => { upSetAdvertiser('page', 'adv_1003'); UPLOADERS.page.rows.forEach(r => { r.details.landing_url = 'https://freshfizz.example/diwali'; }); upPaintFoot(UPLOADERS.page); });
+    expect(await ev(() => $('upSaveBtn').textContent.trim()), 'the button counts what will be saved').toBe('Save 2');
     await ev(() => upSave('page'));
-    await wait(600);
+    await wait(900);
     const saved = await ev(() => S.creatives.filter(c => c.landing_url === 'https://freshfizz.example/diwali').map(c => c.status));
     expect(await ev(() => S.creatives.length) - before, 'two saved').toBe(2);
-    expect(saved, 'both wait for ad-ops').toEqual(['in review', 'in review']);
-    expect(await ev(() => $('upActbar').textContent), 'and the page says where they went').toContain('Needs review');
+    expect(saved, 'saving approved them').toEqual(['ready', 'ready']);
+    expect(await ev(() => document.querySelector('.ehead h1').textContent), 'the head says so').toContain('2 saved for Freshfizz');
+    expect(await ev(() => document.querySelector('.ul-dh h2')?.textContent), 'and the page moves on').toBe('Put them on a campaign');
   },
 });
 
 test({
   id: 'CV-06', journey: J,
-  title: 'What each ad type takes is one click from the drop zone, with a template and a file that passes',
+  title: 'A file that fails offers the template for its type and a file that passes',
   given: 'The upload page',
-  when: 'What each ad type takes is opened',
-  then: 'A card per ad type — the video spot included — with its rules, a template and a sample that passes',
+  when: 'A banner of the wrong size is dropped',
+  then: 'Beside it: Replace, the banner template and a banner that passes',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
-    await ev(() => upToggleSpec('page'));
-    await wait(200);
-    expect(await ev(() => [...document.querySelectorAll('.speccard > b')].map(b => b.textContent)), 'every type')
-      .toEqual(['L-band', 'Banner', 'Ticker', 'Video spot']);
-    const links = await ev(() => [...document.querySelectorAll('.speccard')].at(-1).innerHTML);
-    expect(links, 'a guide for the spot').toContain('/v2/formats/spot/template.svg');
-    expect(links, 'and a spot that passes').toContain('/samples/spot_tata_punch_15s.mp4');
+    await ev(DROP, dropSamples(['canvas:1920:300']));
+    await wait(700);
+    const html = await ev(() => document.querySelector('.ul-insp .ul-fixacts')?.innerHTML || '');
+    expect(html, 'the template').toContain('/v2/formats/band/template.svg');
+    expect(html, 'and a file that passes').toContain('/samples/banner_image.png');
   },
 });
 
@@ -492,8 +495,8 @@ test({
     await wait(500);
     await ev(DROP, { names: ['spot_tata_punch_15s.mp4', 'banner_image.png'], id: 'inline' });
     await wait(900);
-    expect(await ev(() => document.querySelectorAll('.uprow')[1].textContent), 'named').toContain('This is a Banner');
-    expect(await ev(() => $('upfoot-inline').textContent), 'one offered').toContain('Add to the campaign');
+    expect(await ev(() => document.querySelectorAll('.ul-row')[1].querySelector('.ul-problem')?.textContent || ''), 'named').toContain('This is a Banner');
+    expect(await ev(() => $('upfoot-inline').textContent), 'one offered').toContain('Add 1');
     expect(await ev(() => saveable(UPLOADERS.inline).length), 'only the spot').toBe(1);
     await ev(() => { closeSheet(); B.left = true; });
   },
@@ -501,10 +504,10 @@ test({
 
 test({
   id: 'CV-25', journey: J,
-  title: 'A rejected creative is fixed in its own sheet, and the fix goes back to review',
+  title: 'A rejected creative is fixed in its own sheet, and saving the fix puts it back on air',
   given: 'The rejected Freshfizz Diwali banner (cr_1026)',
   when: 'Replace file is pressed in its sheet and a passing banner is dropped and saved',
-  then: 'The sheet never closes; the creative comes back as version 2, in review',
+  then: 'The sheet never closes; the creative comes back as version 2, ready — saving approves',
   async run({ ev, expect, wait }) {
     await ev(() => peekCreative('cr_1026'));
     await wait(1000);
@@ -516,7 +519,78 @@ test({
     await ev(() => upSave('cmrep'));
     await wait(1200);
     expect(await ev(() => document.querySelectorAll('.scrim:not([hidden])').length), 'still one sheet').toBe(1);
-    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'in review').toBe('In review');
+    expect(await ev(() => document.querySelector('.cmhead .pill').textContent.trim()), 'ready').toBe('Ready');
     expect(await ev(() => document.querySelector('.cmwho span').textContent), 'version 2').toContain('version 2');
+  },
+});
+
+/* ═════ Saving approves (decision 2, 1 Dec 2026). Ad-ops is the only user and the uploader is
+   the approver, so the upload screen's Save is the approval: a still airs at once, a spot the moment
+   Slike answers. A new version saved the same way replaces the one on air — a spot's after Slike,
+   with the old one airing until then. ═════ */
+
+const COPIES = { renditions: [{ width: 1920, height: 1080, kbps: 4000, url: 'https://cdn.example/1080.mp4' }] };
+
+test({
+  id: 'CV-26', journey: J, surface: 'api',
+  title: 'Saving approves: a still is ready at once, a spot the moment Slike answers',
+  given: 'A banner and a spot that pass every check',
+  when: 'Each is saved with the uploader’s approval, and Slike reports the spot’s copies',
+  then: 'The banner is ready on save; the spot is processing, then ready with no second step; the history says who approved',
+  async run({ api, expect }) {
+    const b = (await api.post('/v2/creatives', { format: 'band', name: 'QA banner', advertiser_id: 'adv_1003', file: BANNER(), approve: true })).body;
+    expect(b.status, 'banner').toBe('ready');
+    expect(b.history[0].changes[0], 'history').toContain('approved');
+    const s = (await api.post('/v2/creatives', { format: 'spot', name: 'QA spot', advertiser_id: 'adv_1001', file: SPOT(), approve: true })).body;
+    expect(s.status, 'spot, while Slike works').toBe('processing');
+    const done = (await api.post(`/v2/creatives/${s.id}/encoded`, { version: 1, ...COPIES })).body;
+    expect(done.status, 'spot, after Slike').toBe('ready');
+  },
+});
+
+test({
+  id: 'CV-27', journey: J, surface: 'api',
+  title: 'A new version saved by ad-ops goes on air at once; a spot’s waits for Slike while the old one airs',
+  given: 'The live Arena banner (cr_1011) and the live Arena 20s spot (cr_1023)',
+  when: 'Each gets a new file saved with approval, and Slike reports the new spot',
+  then: 'The banner is on version 2 with nothing waiting; the spot keeps version 1 on air until Slike answers, then version 2 airs',
+  async run({ api, expect }) {
+    const b = (await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ width: 1280, height: 214 }), approve: true })).body;
+    expect(b.version, 'banner on air').toBe(2);
+    expect(b.pending, 'nothing waiting').toBe(null);
+    expect(b.status, 'banner').toBe('ready');
+    const s = (await api.post('/v2/creatives/cr_1023/versions', { file: SPOT(), approve: true })).body;
+    expect(s.version, 'version 1 still airs').toBe(1);
+    expect(s.pending?.status, 'version 2 with Slike').toBe('processing');
+    const after = (await api.post('/v2/creatives/cr_1023/encoded', { version: 2, ...COPIES })).body;
+    expect(after.version, 'version 2 on air').toBe(2);
+    expect(after.pending, 'nothing waiting').toBe(null);
+    expect(after.status, 'spot').toBe('ready');
+  },
+});
+
+test({
+  id: 'CV-28', journey: J,
+  title: 'Upload ends on the campaign: the advertiser comes from the file names, a column head sets every file, Save approves',
+  given: 'Two Freshfizz L-bands, named the way an agency sends them',
+  when: 'They are dropped, Hindi is set for all from the Language head, they are saved and added to the cricket L-band',
+  then: 'The title reads Freshfizz on its own; both carry Hindi; the cricket campaign is offered and now rotates three creatives',
+  async run({ api, ev, expect, wait }) {
+    await ev(() => { go('creatives'); uploadCreative(); });
+    await wait(500);
+    await ev(DROP, dropSamples(['spare_lband_image.png>freshfizz_diwali_lband.png', 'lband_gif.gif>freshfizz_diwali_lband_animated.gif']));
+    await wait(1000);
+    expect(await ev(() => UPLOADERS.page.advertiser_id), 'read from the names').toBe('adv_1003');
+    expect(await ev(() => document.querySelector('.ul-adv .pickbtn').textContent), 'in the title').toContain('Freshfizz');
+    await ev(() => upAllLang('page', 'hi'));
+    expect(await ev(() => UPLOADERS.page.rows.every(r => r.details.language.includes('hi'))), 'for all').toBeTruthy();
+    await ev(() => upSave('page'));
+    await wait(1400);
+    const camps = await ev(() => [...document.querySelectorAll('.ul-camp b')].map(b => b.textContent));
+    expect(camps, 'its L-band campaigns').toContain('L-band through the cricket');
+    await ev(() => [...document.querySelectorAll('.ul-camp')].find(r => /cricket/.test(r.textContent)).querySelector('.btn').click());
+    await wait(1000);
+    expect(await ev(() => document.querySelector('.ul-ok')?.textContent || ''), 'said in place').toContain('In rotation');
+    expect((await api.get('/v2/campaigns/cmp_1005')).body.creatives.length, 'now rotating three').toBe(3);
   },
 });

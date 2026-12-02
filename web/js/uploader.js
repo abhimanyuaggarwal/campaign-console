@@ -1,25 +1,30 @@
-/* ═════ uploader.js — Creative intake: many files at once, each one read, typed and checked by itself. ═════
+/* ═════ uploader.js — Creative intake: drop the files, check each one, save — and saving approves. ═════
 
    30 Nov 2026 (user calls, after a study of Ad Manager, Campaign Manager, DV360 and Meta): ad-ops
-   drops a client's whole delivery in one go — L-bands, banners, strips and video spots mixed — and the
-   console works out which file is which from the file itself (probe.js reads it, the server's checks
-   decide), so nobody answers "what kind of ad is it?" before they can drop anything. Each file is a
-   row: what it is, whether it passes, and — opened — the player preview and every check. The details
-   a delivery shares (language, labels, website, offer end, a note) are said once for the batch.
+   drops a client's delivery in one go and the console works out which file is which from the file
+   itself (probe.js reads it, the server's checks decide) — nobody answers "what kind of ad is it?" first.
+
+   1 Dec 2026, the round-2 screen with the ad-ops decisions applied:
+     · the advertiser is the title — "Upload for Freshfizz ▾", read from the file names when they say it;
+     · one row per file: name, what it is, and its own language, website and offer end — set on one
+       file, or for every file from the column head (the heading row was already there);
+     · the player beside the list shows the chosen file, with its labels and note under it;
+     · a file that fails is one red line and Replace; it is left out of the save;
+     · Save is the approval (decision 2) — a still airs at once, a spot when Slike has made its copies;
+     · then the page becomes "Put them on a campaign": that advertiser's campaigns of the type, one
+       button each.
 
    One component, three doors:
-     · page     — Creatives › Upload: choose the advertiser, drop, save;
-     · inline   — inside the campaign builder: advertiser and ad type are the campaign's, saving attaches;
-     · replace  — inside a creative's sheet: one file, the creative's ad type, saved as its next version.
+     · page     — Creatives › Upload, ending on the campaign step;
+     · inline   — inside the builder and the campaign page: advertiser and ad type fixed, saving attaches;
+     · replace  — inside a creative's sheet: one file, saved as its next version.
 
-   Rows repaint one at a time, and the shared details never repaint while they are being typed in —
-   so an answer arriving for one file never takes the caret away from another field.               */
+   Rows repaint one at a time; nothing repaints the field being typed in.                         */
 
 const UPLOADERS = {};
 const MAX_FILES = 50;      // Ad Manager's bulk ceiling; a delivery bigger than this is two deliveries
 
-/* A file that is known to pass, for anyone who wants to see the journey work before an agency sends
-   anything. Served from /samples — the same files the demo library was built from. */
+/* A file that is known to pass, per ad type — offered beside a file that fails, with the template. */
 const SAMPLES = {
   'lband:image': 'spare_lband_image.png', 'lband:gif': 'lband_gif.gif', 'lband:video': 'spare_lband_video.mp4',
   'band:image': 'banner_image.png', 'band:gif': 'spare_banner_gif.gif', 'band:video': 'banner_video.mp4',
@@ -27,14 +32,17 @@ const SAMPLES = {
 };
 
 const upFormat = id => S.formats.find(f => f.id === id);
+const blankDetails = () => ({ language: [], landing_url: '', ends_on: null, labels: [], notes: '' });
+const shortUrl = u => (u || '').replace(/^https:\/\//, '');
+const badUrl = u => !!u && !/^https:\/\/\S+\.\S+$/i.test(u);
 
 function makeUploader(opts) {
   const u = {
     id: opts.id, mode: opts.mode || 'page',
     lockFormat: opts.format || null, creative: opts.creative || null,
-    advertiser_id: opts.advertiser_id || '',
-    rows: [], open: null, seq: 0, saving: false, done: false, specOpen: false,
-    details: { language: [], labels: [], landing_url: '', ends_on: null, notes: '' },
+    advertiser_id: opts.advertiser_id || '', advChosen: !!opts.advertiser_id,
+    rows: [], sel: null, seq: 0, saving: false, replacing: null,
+    stage: 'files', saved: [], camps: null, attached: {},
     onSaved: opts.onSaved, onCancel: opts.onCancel,
   };
   UPLOADERS[u.id] = u;
@@ -49,78 +57,124 @@ async function upAdd(id, files) {
   if (u.mode === 'replace') { u.rows = []; list.length = Math.min(list.length, 1); }
   const room = MAX_FILES - u.rows.length;
   if (list.length > room) toast(`Up to ${MAX_FILES} files at a time — the first ${room} were taken`, true);
-  for (const file of list.slice(0, room)) {
-    const r = { key: `r${++u.seq}`, raw: file, url: null, meta: { name: file.name, bytes: file.size },
-      name: file.name.replace(/\.[a-z0-9]+$/i, ''), state: 'reading', format: null, fits: null, checks: null,
-      trackers: [], progress: 0 };
-    u.rows.push(r);
-  }
-  u.done = false;
+  for (const file of list.slice(0, room)) u.rows.push(newRow(u, file));
+  if (!u.sel && u.rows.length) u.sel = u.rows[0].key;
+  if (upGuessAdvertiser(u)) upPaintHead(u);
   upPaint(u);
   // read them one after another: a tab decoding six videos at once helps nobody
   for (const r of u.rows.filter(x => x.state === 'reading')) await upRead(u, r);
+}
+
+const newRow = (u, file) => ({ key: `r${++u.seq}`, raw: file, url: null, meta: { name: file.name, bytes: file.size },
+  name: u.mode === 'replace' ? u.creative.name : file.name.replace(/\.[a-z0-9]+$/i, ''),
+  state: 'reading', format: null, fits: null, checks: null, trackers: [], progress: 0, details: blankDetails() });
+
+// Replace on a failing row: the new file takes its place and keeps whatever was already said about it
+function upSwapFile(u, key, file) {
+  const r = u.rows.find(x => x.key === key);
+  if (!r || !file) return;
+  Object.assign(r, { raw: file, url: null, meta: { name: file.name, bytes: file.size }, state: 'reading',
+    format: null, fits: null, checks: null, error: null, duplicate_of: null, progress: 0 });
+  u.sel = key;
+  upPaintRow(u, r); upPaintInsp(u); upPaintFoot(u);
+  upRead(u, r);
 }
 
 async function upRead(u, r) {
   try {
     const { meta, url } = await probeFile(r.raw);
     r.meta = meta; r.url = url;
-  } catch { r.state = 'unreadable'; upPaintRow(u, r); upPaintFoot(u); return; }
+  } catch { r.state = 'unreadable'; upAfterRead(u, r); return; }
   const res = await API.creatives.preview(u.lockFormat || undefined, r.meta);
-  if (!res.ok) { r.state = 'unreadable'; r.error = res.body?.hint; upPaintRow(u, r); upPaintFoot(u); return; }
+  if (!res.ok) { r.state = 'unreadable'; r.error = res.body?.hint; upAfterRead(u, r); return; }
   r.fits = res.body.fits || [];
   r.duplicate_of = res.body.duplicate_of || null;
   r.guess = u.lockFormat ? (res.body.fits || []).find(x => x.ok)?.format || null : res.body.format;
   r.format = u.lockFormat || res.body.format;
-  r.checks = u.lockFormat ? res.body.checks : res.body.checks;
+  r.checks = res.body.checks;
   r.state = 'checked';
-  if (u.rows.length === 1 && !u.open) u.open = r.key;     // a single file opens itself
+  upAfterRead(u, r);
+}
+
+function upAfterRead(u, r) {
   upPaintRow(u, r);
+  if (u.sel === r.key) upPaintInsp(u);
+  upPaintHd(u);
   upPaintFoot(u);
 }
 
 const rowPasses = r => r.state === 'checked' && r.checks?.every(c => c.ok);
 const saveable = u => u.rows.filter(rowPasses);
 
+/* The advertiser, read from the file names: "freshfizz_diwali_lband.png" is Freshfizz's. Only when every
+   name that says one says the same one, and never once a person has chosen. */
+const squash = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function upGuessAdvertiser(u) {
+  if (u.mode !== 'page' || u.advChosen) return false;
+  const keys = S.advertisers.map(a => ({ id: a.id,
+    keys: [squash(a.name), squash(a.name.split(/\s+/)[0])].filter(k => k.length >= 4) }));
+  const hits = new Set();
+  for (const r of u.rows) {
+    const f = squash(r.meta.name);
+    const a = keys.find(x => x.keys.some(k => f.includes(k)));
+    if (a) hits.add(a.id);
+  }
+  const next = hits.size === 1 ? [...hits][0] : '';
+  if (next === u.advertiser_id) return false;
+  u.advertiser_id = next;
+  return true;
+}
+
+/* What is wrong with a row, as one line for the row and the full list for the side — or null. */
+function problemsOf(u, r) {
+  if (r.state === 'unreadable') return { line: `Could not read this file${r.error ? ` — ${r.error}` : ''}`, lines: [] };
+  if (r.state === 'failed') return { line: `Not saved — ${r.error || 'try again'}`, lines: [] };
+  if (r.state !== 'checked' || rowPasses(r)) return null;
+  if (u.lockFormat && r.guess && r.guess !== u.lockFormat) {
+    const is = upFormat(r.guess).name, wants = upFormat(u.lockFormat).name;
+    return { line: `This is ${/^[AEIOU]/.test(is) ? 'an' : 'a'} ${is} — ${u.mode === 'replace' ? 'this creative is' : 'this campaign plays'} ${wants}s`, lines: [] };
+  }
+  const bad = (r.checks || []).filter(c => !c.ok);
+  const first = bad[0].detail.split('. ')[0];
+  return { line: bad.length > 1 ? `${first} · and ${bad.length - 1} more` : first,
+    lines: bad.map(c => `${c.label}: ${c.detail}`) };
+}
+
 /* ---------- painting ---------- */
+
+const hasCols = u => u.mode !== 'replace';
+const hasInsp = u => u.mode !== 'replace';
 
 function upPaint(u) {
   const host = $(`up-${u.id}`);
   if (!host) return;
+  if (u.mode === 'page' && u.stage === 'done') { host.innerHTML = doneHtml(u); return; }
   const f = u.lockFormat && upFormat(u.lockFormat);
-  const page = u.mode === 'page';
-  host.innerHTML = `<div class="upage m-${u.mode}">
-    ${page ? `<section class="upsec upadv">
-      <div class="field"><label>Advertiser</label>
-        ${selectHtml(`adv-${u.id}`, [{ value: '', label: 'Choose the advertiser…' },
-          ...S.advertisers.map(a => ({ value: a.id, label: a.name, note: a.category || '' }))],
-          { value: u.advertiser_id, search: 'Search advertisers', onPick: v => upSetAdvertiser(u.id, v) })}
-        <span class="hint">Every file in this upload is theirs — a creative only ever runs on its own advertiser’s deals.</span>
-      </div>
-    </section>` : ''}
-    <section class="upsec">
-      <div class="updrop" id="dz-${u.id}" tabindex="0" role="button">
-        <input type="file" id="fi-${u.id}" ${u.mode === 'replace' ? '' : 'multiple'}
-          accept="${esc(upAccept(u))}" hidden>
-        <b>${u.mode === 'replace' ? `Drop the corrected ${esc(f.name.toLowerCase())}`
-          : f ? `Drop ${esc(f.name.toLowerCase())} files` : 'Drop the files — any mix of ad types'}</b>
-        <span>${u.mode === 'replace' ? 'It becomes the next version; the one on air keeps airing until it is approved'
-          : f ? 'or click to choose' : 'We read each file and work out whether it is an L-band, a banner, a ticker strip or a video spot'}</span>
-        <button class="btn ghost small" onclick="event.stopPropagation();$('fi-${u.id}').click()">Choose files</button>
-      </div>
-      ${u.mode === 'replace' ? '' : `<button class="link upspec" onclick="upToggleSpec('${u.id}')">${u.specOpen ? 'Hide' : 'What each ad type takes'} ${u.specOpen ? '▴' : '▾'}</button>
-      <div id="spec-${u.id}">${u.specOpen ? specHtml(u) : ''}</div>`}
-    </section>
-    <section class="upsec uplist" id="rows-${u.id}" ${u.rows.length ? '' : 'hidden'}>
-      <div class="uplisthd"><span id="tally-${u.id}"></span></div>
-      ${u.rows.map(r => `<div class="uprow" id="row-${u.id}-${r.key}"></div>`).join('')}
-    </section>
-    ${u.mode === 'replace' ? '' : `<section class="upsec updet" id="det-${u.id}" ${u.rows.length ? '' : 'hidden'}>
-      ${detailsHtml(u)}
-    </section>`}
+  const drop = u.mode === 'replace' ? 'Drop the new file' : f ? `Drop ${f.name.toLowerCase()} files` : 'Drop files';
+  host.innerHTML = `<div class="ul m-${u.mode} ${hasCols(u) ? 'cols' : ''}" id="ul-${u.id}">
+    <input type="file" id="fi-${u.id}" ${u.mode === 'replace' ? '' : 'multiple'} accept="${esc(upAccept(u))}" hidden>
+    ${u.rows.length ? `
+      <div class="ul-grid">
+        <section class="ul-files">
+          <div class="ul-table">
+            ${hasCols(u) ? `<div class="ul-hd" id="hd-${u.id}"></div>` : ''}
+            ${u.rows.map(r => `<div class="ul-row" id="row-${u.id}-${r.key}"></div>`).join('')}
+          </div>
+          ${u.mode === 'replace' ? '' : `<button class="ul-add" onclick="upPick('${u.id}')">+ Add files</button>`}
+        </section>
+        ${hasInsp(u) ? `<section class="ul-insp" id="insp-${u.id}"></section>` : ''}
+      </div>`
+    : `<div class="ul-drop" id="dz-${u.id}" tabindex="0" role="button">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+        <b>${esc(drop)}</b>
+        ${u.mode === 'page' ? '<span>L-band · banner · ticker · video spot</span>' : ''}
+        <span class="btn ghost small">${u.mode === 'replace' ? 'Choose file' : 'Choose files'}</span>
+      </div>`}
   </div>`;
-  upWireDrop(u);
+  upWire(u);
+  upPaintHd(u);
   u.rows.forEach(r => upPaintRow(u, r));
+  upPaintInsp(u);
   upPaintFoot(u);
 }
 
@@ -131,126 +185,162 @@ function upAccept(u) {
   return [...types, '.mov'].join(',');
 }
 
-function upWireDrop(u) {
-  const dz = $(`dz-${u.id}`), input = $(`fi-${u.id}`);
-  if (!dz) return;
-  dz.onclick = () => input.click();
-  dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } };
-  input.onchange = e => { if (e.target.files.length) upAdd(u.id, e.target.files); e.target.value = ''; };
-  ['dragenter', 'dragover'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach(t => dz.addEventListener(t, e => { e.preventDefault(); dz.classList.remove('over'); }));
-  dz.addEventListener('drop', e => e.dataTransfer.files.length && upAdd(u.id, e.dataTransfer.files));
+// the whole uploader takes a drop — onto the empty zone or onto the list of files already there
+function upWire(u) {
+  const root = $(`ul-${u.id}`), input = $(`fi-${u.id}`), dz = $(`dz-${u.id}`);
+  if (!root) return;
+  if (dz) {
+    dz.onclick = () => upPick(u.id);
+    dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); upPick(u.id); } };
+  }
+  input.onchange = e => {
+    const files = e.target.files;
+    if (files.length) { if (u.replacing) upSwapFile(u, u.replacing, files[0]); else upAdd(u.id, files); }
+    u.replacing = null; e.target.value = '';
+  };
+  ['dragenter', 'dragover'].forEach(t => root.addEventListener(t, e => { e.preventDefault(); root.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => root.addEventListener(t, e => { e.preventDefault(); root.classList.remove('over'); }));
+  root.addEventListener('drop', e => e.dataTransfer.files.length && upAdd(u.id, e.dataTransfer.files));
 }
 
-/* WHAT EACH AD TYPE TAKES — the spec sheet an agency would otherwise have to ask for, with the
-   template to design against and a file that passes, per type. */
-function specHtml(u) {
-  const list = u.lockFormat ? [upFormat(u.lockFormat)] : S.formats;
-  return `<div class="specgrid">${list.map(f => {
-    const kinds = f.media ? Object.keys(f.media) : ['image'];
-    return `<div class="speccard">
-      <b>${esc(f.name)}</b><span class="sw">${esc(f.what)}</span>
-      <ul>${(f.requirements || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <div class="speclinks">
-        <a href="${API.formats.templateUrl(f.id)}" download>${f.slot === 'preroll' ? 'Safe-area guide' : 'Artwork template'}</a>
-        ${kinds.map(k => SAMPLES[`${f.id}:${k}`] ? `<a href="/samples/${SAMPLES[`${f.id}:${k}`]}" download>Sample ${kinds.length > 1 ? esc({ image: 'still', gif: 'GIF', video: 'clip' }[k]) : ''} that passes</a>` : '').join('')}
-      </div></div>`;
-  }).join('')}</div>`;
+function upPick(id) { UPLOADERS[id].replacing = null; $(`fi-${id}`)?.click(); }
+function upReplaceRow(id, key) { UPLOADERS[id].replacing = key; $(`fi-${id}`)?.click(); }
+
+/* THE HEADING ROW — Name · Language · Website · Offer ends. With two or more files that pass, each of
+   the last three is a menu that sets it for every one of them. */
+function upPaintHd(u) {
+  const host = $(`hd-${u.id}`);
+  if (!host) return;
+  const ok = saveable(u), many = ok.length > 1;
+  const all = `<div class="phint">For all ${ok.length} files</div>`;
+  const head = (key, label, panel) => many
+    ? `<span class="ul-h">${pickerHtml(`h${key}-${u.id}`, label, 0, null, all + panel)}</span>` : `<span class="ul-h plain">${label}</span>`;
+  // the websites already typed are what "for all" offers — nothing is invented
+  u.urls = [...new Set(ok.map(r => r.details.landing_url).filter(x => x && !badUrl(x)))];
+  const common = ok.length && ok.every(r => r.details.ends_on === ok[0].details.ends_on) ? ok[0].details.ends_on : null;
+  RANGE_CTX[`offer-all-${u.id}`] = {
+    id: `hends-${u.id}`, single: true, label: 'Offer ends',
+    get: () => ({ starts: common, ends: common }), set: v => upAllEnds(u.id, v.ends),
+    cal: () => RANGE_CTX[`offer-all-${u.id}`]._cal, setCal: v => { RANGE_CTX[`offer-all-${u.id}`]._cal = v; },
+    clear: () => upAllEnds(u.id, null), done: () => { closePickers(); upPaintHd(u); },
+  };
+  host.innerHTML = `<span></span><span class="ul-h plain">Name</span>
+    ${head('lang', 'Language', (S.languages || []).map(l => `
+      <button class="opt ${ok.length && ok.every(r => r.details.language.includes(l.id)) ? 'on' : ''}" data-v="${l.id}"
+        onclick="upAllLang('${u.id}','${l.id}')"><span class="bx">✓</span><span class="nm">${esc(l.name)}</span></button>`).join(''))}
+    ${head('url', 'Website', u.urls.length
+      ? u.urls.map((x, i) => `<button class="opt" onclick="closePickers();upAllUrl('${u.id}',${i})"><span class="nm">Use ${esc(shortUrl(x))}</span></button>`).join('')
+      : '<div class="phint">Type it on one file first</div>')}
+    ${head('ends', 'Offer ends', rangeCalHtml(`offer-all-${u.id}`))}
+    <span></span>`;
 }
-function upToggleSpec(id) {
+
+function upAllLang(id, l) {
+  const u = UPLOADERS[id], ok = saveable(u);
+  const on = ok.every(r => r.details.language.includes(l));
+  ok.forEach(r => { r.details.language = on ? r.details.language.filter(x => x !== l) : [...new Set([...r.details.language, l])]; });
+  // the checklist stays open: its ticks change in place, the rows repaint under it
+  $(`hlang-${id}`)?.querySelector(`.opt[data-v="${l}"]`)?.classList.toggle('on', !on);
+  ok.forEach(r => upPaintRow(u, r));
+}
+function upAllUrl(id, i) {
+  const u = UPLOADERS[id], v = u.urls[i];
+  saveable(u).forEach(r => { r.details.landing_url = v; upPaintRow(u, r); });
+  upPaintFoot(u);
+}
+function upAllEnds(id, v) {
   const u = UPLOADERS[id];
-  u.specOpen = !u.specOpen;
-  $(`spec-${id}`).innerHTML = u.specOpen ? specHtml(u) : '';
-  const b = $(`spec-${id}`).previousElementSibling;
-  if (b) b.textContent = `${u.specOpen ? 'Hide' : 'What each ad type takes'} ${u.specOpen ? '▴' : '▾'}`;
+  saveable(u).forEach(r => { r.details.ends_on = v; upPaintRow(u, r); });
 }
 
-/* ONE ROW — what the file is, whether it passes, and (opened) the player and every check. */
+/* ONE ROW — a file that passes: picture, name, what it is, and its own details as quiet text that turns
+   into a field when touched. A file that fails: its name and one red line, with Replace. */
 function upPaintRow(u, r) {
   const host = $(`row-${u.id}-${r.key}`);
   if (!host) return;
-  const f = r.format && upFormat(r.format);
-  const open = u.open === r.key && r.state !== 'reading';
-  const bad = (r.checks || []).filter(c => !c.ok);
-  const kind = r.meta.kind === 'video' ? (r.format === 'spot' ? 'Film' : 'Clip') : r.meta.kind === 'gif' ? 'GIF' : 'Still';
-  const facts = [r.meta.width ? `${r.meta.width} × ${r.meta.height}` : '', r.meta.duration_s ? `${(+r.meta.duration_s).toFixed(1)}s` : '',
-    r.meta.bytes ? kb(r.meta.bytes) : ''].filter(Boolean).join(' · ');
-  // the one other ad type this file also passes as, if any — offered, never assumed
-  const alsoPasses = (r.fits || []).filter(x => x.ok && x.format !== r.format && !u.lockFormat);
-  /* inside a campaign, a file of another type is named for what it is rather than "failing" */
-  const wrongType = u.lockFormat && !rowPasses(r) && r.guess && r.guess !== u.lockFormat;
-
-  let verdict;
-  if (r.state === 'reading') verdict = '<span class="upv wait"><i class="spin"></i>Reading the file…</span>';
-  else if (r.state === 'unreadable') verdict = `<span class="upv no">Could not read this file${r.error ? ` — ${esc(r.error)}` : ''}</span>`;
-  else if (r.state === 'saving') verdict = `<span class="upv wait"><span class="upbar"><i id="pg-${u.id}-${r.key}" style="width:${Math.round(r.progress * 100)}%"></i></span>Uploading</span>`;
-  else if (r.state === 'saved') verdict = `<span class="upv">${statusPill(r.saved?.status || 'in review')}
-    ${u.mode === 'page' ? `<button class="link" onclick="event.stopPropagation();peekCreative('${r.saved?.id}')">Open</button>` : ''}</span>`;
-  else if (r.state === 'failed') verdict = `<span class="upv no">Not saved — ${esc(r.error || 'try again')}</span>`;
-  else if (wrongType) verdict = `<span class="upv no">This is ${/^[AEIOU]/.test(upFormat(r.guess).name) ? 'an' : 'a'} ${esc(upFormat(r.guess).name)} — ${u.mode === 'replace' ? 'this creative is' : 'this campaign plays'} ${esc(upFormat(u.lockFormat).name)}</span>`;
-  else if (!bad.length) verdict = `<span class="upv ok">✓ Passes</span>`;
-  else verdict = `<span class="upv no">${bad.length === 1 ? `${esc(bad[0].label)}: ${esc(bad[0].detail)}` : `${bad.length} things to fix`}</span>`;
-
-  const editable = r.state === 'checked' || r.state === 'unreadable' || r.state === 'failed';
-  host.className = `uprow ${open ? 'open' : ''} ${r.state}`;
-  host.innerHTML = `
-    <div class="uphead" onclick="upToggleRow('${u.id}','${r.key}', event)">
-      <span class="upthumb">${r.state === 'reading' ? '' : r.meta.kind === 'video'
-        ? (r.meta.poster ? `<img src="${r.meta.poster}" alt="">` : '') : r.url ? `<img src="${r.url}" alt="">` : ''}</span>
-      <span class="upname">
-        ${editable && u.mode !== 'replace' && rowPasses(r)
-          ? `<input value="${esc(r.name)}" maxlength="60" aria-label="Name" onclick="event.stopPropagation()"
-              oninput="upRowName('${u.id}','${r.key}',this.value)">`
-          : `<b class="ell">${esc(r.name)}</b>`}
-        <span class="ell">${esc(r.meta.name)}${facts ? ` · ${esc(facts)}` : ''}</span>
-      </span>
-      <span class="uptype">${f ? `${esc(f.name)}<small>${kind}${alsoPasses.length ? ' · or ' + alsoPasses.map(x => esc(upFormat(x.format).name)).join(', ') : ''}</small>` : ''}</span>
-      ${verdict}
-      ${r.duplicate_of && r.state === 'checked' ? `<span class="updup" title="The same file is already in the library">Already in the library as “${esc(r.duplicate_of.name)}”</span>` : ''}
-      ${['saving', 'saved'].includes(r.state) || u.saving ? '<span class="upx"></span>'
-        : `<button class="upx" title="Remove this file" onclick="event.stopPropagation();upRemove('${u.id}','${r.key}')">${I_X}</button>`}
-    </div>
-    ${open ? `<div class="uppanel">
-      <div class="upstage" id="st-${u.id}-${r.key}"></div>
-      <div class="upside">
-        ${!u.lockFormat && (r.fits || []).length ? `<div class="upgroup"><h5>It is ${r.fits.filter(x => x.ok).length > 1 ? 'one of' : 'a'}</h5>
-          <div class="typechips">${r.fits.map(x => {
-            const fx = upFormat(x.format);
-            const why = x.checks.find(c => !c.ok);
-            return `<button class="tchip ${x.format === r.format ? 'on' : ''}" ${x.ok ? `onclick="upSetType('${u.id}','${r.key}','${x.format}')"` : 'disabled'}
-              ${why ? `title="${esc(`${why.label}: ${why.detail}`)}"` : ''}>
-              <b>${esc(fx.name)}</b><span>${x.ok ? (x.format === r.format ? 'chosen' : 'also passes') : esc(why.label + ' — ' + why.detail)}</span></button>`;
-          }).join('')}</div></div>` : ''}
-        <div class="upgroup"><h5>${bad.length ? 'What to fix' : 'Checks'}</h5>
-          <ul class="upchecks">${(r.checks || []).slice().sort((a, b) => a.ok - b.ok).map(c => `<li class="${c.ok ? 'ok' : 'no'}">
-            <i>${c.ok ? '✓' : '✗'}</i><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></li>`).join('')}</ul>
-          ${bad.length && SAMPLES[`${r.format}:${r.meta.kind}`] ? `<a class="sample" href="/samples/${SAMPLES[`${r.format}:${r.meta.kind}`]}" download>↓ A sample that passes</a>` : ''}
-        </div>
-        ${f?.slot === 'preroll' && rowPasses(r) && u.mode !== 'replace' ? `<div class="upgroup"><h5>The agency’s pixels <small>optional</small></h5>
-          ${pixelsHtml(`${u.id}:${r.key}`, r.trackers)}</div>` : ''}
-      </div>
-    </div>` : ''}`;
-  if (open) renderStage($(`st-${u.id}-${r.key}`), r.format, r.url, r.meta, { bare: true });
-  const tally = $(`tally-${u.id}`);
-  if (tally) tally.textContent = tallyLine(u);
+  const p = problemsOf(u, r);
+  const busy = u.saving || r.state === 'saving' || r.state === 'saved';
+  host.className = `ul-row ${u.sel === r.key ? 'on' : ''} ${p ? 'bad' : ''} ${r.state}`;
+  host.onclick = e => upSelect(u.id, r.key, e);
+  const still = r.meta.kind === 'video' ? r.meta.poster : r.url;
+  const thumb = `<span class="ul-thumb">${still ? `<img src="${still}" alt="">` : ''}</span>`;
+  const x = busy || u.mode === 'replace' ? '<span></span>'
+    : `<button class="ul-x" title="Remove this file" onclick="event.stopPropagation();upRemove('${u.id}','${r.key}')">${I_X}</button>`;
+  if (r.state === 'reading') {
+    host.innerHTML = `${thumb}<div class="ul-name span"><b class="ell">${esc(r.name)}</b>
+      <div class="ul-meta"><i class="spin"></i>Reading</div></div>${x}`;
+    return;
+  }
+  if (p) {
+    host.innerHTML = `${thumb}<div class="ul-name span"><b class="ell">${esc(r.name)}</b>
+        <div class="ul-problem">${esc(p.line)}</div>
+        ${!hasInsp(u) && p.lines.length > 1 ? `<ul class="ul-fix">${p.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div>
+      <div class="ul-c end">${busy ? '' : `<button class="btn ghost small" onclick="event.stopPropagation();upReplaceRow('${u.id}','${r.key}')">Replace</button>`}</div>${x}`;
+    return;
+  }
+  const meta = r.state === 'saving'
+    ? `<span class="upbar"><i id="pg-${u.id}-${r.key}" style="width:${Math.round(r.progress * 100)}%"></i></span>Uploading`
+    : r.state === 'saved' ? '✓ Saved' : esc(metaLine(r));
+  // the same bytes are already in the library — named, never refused
+  const dup = r.duplicate_of && r.state === 'checked' ? `<div class="ul-dup">In the library as “${esc(r.duplicate_of.name)}”</div>` : '';
+  const d = r.details;
+  host.innerHTML = `${thumb}
+    <div class="ul-name">${u.mode === 'replace' || busy ? `<b class="ell">${esc(r.name)}</b>`
+      : `<input class="qv nm" value="${esc(r.name)}" maxlength="60" aria-label="Name" oninput="upRowName('${u.id}','${r.key}',this.value)">`}
+      <div class="ul-meta">${meta}</div>${dup}</div>
+    ${hasCols(u) ? `
+      <div class="ul-c ${d.language.length ? '' : 'unset'}" id="lc-${u.id}-${r.key}">${langPickerHtml(`ln-${u.id}-${r.key}`, d.language, `upRowLang('${u.id}','${r.key}','{v}')`)}</div>
+      <div class="ul-c"><input class="qv ${d.landing_url ? '' : 'unset'} ${badUrl(d.landing_url) ? 'badline' : ''}" placeholder="None"
+        value="${esc(shortUrl(d.landing_url))}" aria-label="Website" ${busy ? 'disabled' : ''}
+        onfocus="upUrlFocus(this,'${u.id}','${r.key}')" oninput="UPLOADERS['${u.id}'].rows.find(x=>x.key==='${r.key}').details.landing_url=this.value"
+        onblur="upUrlBlur('${u.id}','${r.key}')"></div>
+      <div class="ul-c ${d.ends_on ? '' : 'unset'}">${offerPickerHtml(`${u.id}-${r.key}`, () => r.details.ends_on,
+        v => { r.details.ends_on = v; }, () => { closePickers(); upPaintRow(u, r); upPaintHd(u); })}</div>` : '<span></span>'}
+    ${x}`;
 }
 
-const tallyLine = u => {
-  const n = u.rows.length, ok = saveable(u).length, reading = u.rows.filter(r => r.state === 'reading').length;
-  const saved = u.rows.filter(r => r.state === 'saved').length;
-  if (saved) return `${saved} of ${n} saved`;
-  return `${n} file${n === 1 ? '' : 's'}${reading ? ` · reading ${reading}` : ''}${ok ? ` · ${ok} pass` : ''}${n - ok - reading ? ` · ${n - ok - reading} need${n - ok - reading === 1 ? 's' : ''} fixing` : ''}`;
-};
+// "L-band · GIF · 1920 × 1080" — what tells the still and the animated cut apart, nothing more
+function metaLine(r) {
+  const f = upFormat(r.format);
+  const kind = r.format === 'spot' ? '' : { image: 'Still', gif: 'GIF', video: 'Video' }[r.meta.kind] || '';
+  return [f?.name, kind, r.meta.duration_s ? `${(+r.meta.duration_s).toFixed(1)} s` : '',
+    r.meta.width ? `${r.meta.width} × ${r.meta.height}` : ''].filter(Boolean).join(' · ');
+}
 
-function upToggleRow(id, key, e) {
-  if (e?.target.closest('input,button,a,.picker')) return;
+function upSelect(id, key, e) {
+  if (e?.target.closest('input,textarea,button,a,.picker')) return;
   const u = UPLOADERS[id];
-  const was = u.open;
-  u.open = was === key ? null : key;
-  const prev = was && u.rows.find(r => r.key === was);
-  if (prev) upPaintRow(u, prev);
-  const r = u.rows.find(x => x.key === key);
-  if (r && was !== key) upPaintRow(u, r);
+  if (!hasInsp(u) || u.sel === key) return;
+  u.sel = key;
+  u.rows.forEach(r => $(`row-${id}-${r.key}`)?.classList.toggle('on', r.key === key));
+  upPaintInsp(u);
+}
+
+function upRowName(id, key, v) { UPLOADERS[id].rows.find(r => r.key === key).name = v; }
+function upRowLang(id, key, v) {
+  const u = UPLOADERS[id], r = u.rows.find(x => x.key === key), d = r.details;
+  d.language = d.language.includes(v) ? d.language.filter(x => x !== v) : [...d.language, v];
+  syncLangPicker(`ln-${id}-${key}`, d.language);
+  $(`lc-${id}-${key}`)?.classList.toggle('unset', !d.language.length);
+}
+// the website reads short ("freshfizz.example/diwali") until touched; a bare address gains https://
+function upUrlFocus(el, id, key) { el.value = UPLOADERS[id].rows.find(r => r.key === key).details.landing_url; }
+function upUrlBlur(id, key) {
+  const u = UPLOADERS[id], r = u.rows.find(x => x.key === key);
+  let v = (r.details.landing_url || '').trim();
+  if (v && !/^[a-z]+:\/\//i.test(v)) v = `https://${v}`;
+  r.details.landing_url = v;
+  upPaintRow(u, r); upPaintHd(u); upPaintFoot(u);
+}
+
+function upRemove(id, key) {
+  const u = UPLOADERS[id];
+  u.rows = u.rows.filter(r => r.key !== key);
+  if (u.sel === key) u.sel = u.rows[0]?.key || null;
+  if (!u.rows.length) { upPaint(u); return; }
+  $(`row-${id}-${key}`)?.remove();
+  u.rows.forEach(r => $(`row-${id}-${r.key}`)?.classList.toggle('on', r.key === u.sel));
+  upPaintHd(u); upPaintInsp(u); upPaintFoot(u);
 }
 
 function upSetType(id, key, format) {
@@ -258,125 +348,116 @@ function upSetType(id, key, format) {
   const fit = (r.fits || []).find(x => x.format === format);
   if (!fit?.ok) return;
   r.format = format; r.checks = fit.checks;
-  upPaintRow(u, r); upPaintFoot(u);
+  upPaintRow(u, r); upPaintInsp(u); upPaintFoot(u);
 }
 
-function upRowName(id, key, v) { UPLOADERS[id].rows.find(r => r.key === key).name = v; }
-
-function upRemove(id, key) {
+function upSetAdvertiser(id, v) {
   const u = UPLOADERS[id];
-  u.rows = u.rows.filter(r => r.key !== key);
-  if (u.open === key) u.open = null;
-  $(`row-${id}-${key}`)?.remove();
-  if (!u.rows.length) { upPaint(u); return; }
-  const tally = $(`tally-${id}`); if (tally) tally.textContent = tallyLine(u);
+  u.advertiser_id = v; u.advChosen = true;
+  $('adv-page')?.closest('.ul-adv')?.classList.toggle('unset', !v);
   upPaintFoot(u);
 }
 
-function upSetAdvertiser(id, v) { UPLOADERS[id].advertiser_id = v; upPaintFoot(UPLOADERS[id]); }
-
-/* ---------- the shared details ----------
-   Said once for the whole delivery. None of them changes what a viewer sees except the website, so
-   none of them except the website sends a creative back to review when edited later. */
-function detailsHtml(u) {
-  const d = u.details;
-  const spotOnly = u.rows.length && u.rows.every(r => r.format === 'spot');
-  return `<div class="updethd"><b>Details</b><span>for every file in this upload — each can be changed later on its own</span></div>
-    <div class="detgrid">
-      <div class="field"><label>Language</label>${langPickerHtml(`lang-${u.id}`, d.language, `upLang('${u.id}', '{v}')`)}</div>
-      <div class="field"><label>Offer ends <small>optional</small></label>${offerPickerHtml(`up-${u.id}`, () => d.ends_on, v => { d.ends_on = v; })}
-        <span class="hint">It stops airing by itself after this day</span></div>
-      <div class="field wide"><label>Website <small>optional</small></label>
-        <input id="url-${u.id}" type="url" value="${esc(d.landing_url)}" placeholder="https://"
-          oninput="UPLOADERS['${u.id}'].details.landing_url=this.value" onblur="upCheckUrl('${u.id}')">
-        <span class="hint" id="urlh-${u.id}">${spotOnly ? 'Where a tap on the spot takes the viewer' : 'Where a tap on the ad takes the viewer, while the stream keeps playing'}</span></div>
-      <div class="field wide"><label>Labels <small>optional</small></label>${labelsHtml(`lb-${u.id}`, d.labels)}</div>
-      <div class="field full"><label>Note for whoever traffics it <small>optional</small></label>
-        <textarea rows="2" maxlength="600" oninput="UPLOADERS['${u.id}'].details.notes=this.value">${esc(d.notes)}</textarea></div>
+/* THE SIDE — the chosen file in the player, because saving approves what you have just looked at; its
+   labels and note under it (rare, so they live here, not on every row). A file that fails shows itself
+   as sent, every check it missed, Replace, and the template and a file that passes for its type. */
+function upPaintInsp(u) {
+  const host = $(`insp-${u.id}`);
+  if (!host) return;
+  const r = u.rows.find(x => x.key === u.sel);
+  if (!r) { host.innerHTML = ''; return; }
+  if (r.state === 'reading') { host.innerHTML = `<div class="ul-wait"><i class="spin"></i>Reading ${esc(r.meta.name)}</div>`; return; }
+  const p = problemsOf(u, r);
+  if (p) {
+    const still = r.meta.kind === 'video' ? r.meta.poster : r.url;
+    const sample = SAMPLES[`${r.format}:${r.meta.kind}`] || SAMPLES[`${r.format}:image`];
+    host.innerHTML = `
+      <div class="ul-raw">${still ? `<img src="${still}" alt="${esc(r.name)} as sent">` : ''}</div>
+      <div class="ul-probs"><b>${esc(r.name)}</b>
+        ${(p.lines.length ? p.lines : [p.line]).map(l => `<div class="ul-problem">${esc(l)}</div>`).join('')}</div>
+      <div class="ul-fixacts">
+        <button class="btn ghost small" onclick="upReplaceRow('${u.id}','${r.key}')">Replace</button>
+        ${r.format ? `<a href="${API.formats.templateUrl(r.format)}" download>${r.format === 'spot' ? 'Safe-area guide' : 'Template'}</a>` : ''}
+        ${sample ? `<a href="/samples/${sample}" download>A file that passes</a>` : ''}
+      </div>`;
+    return;
+  }
+  const d = r.details;
+  const alt = !u.lockFormat ? (r.fits || []).filter(x => x.ok) : [];
+  host.innerHTML = `
+    <div class="ul-stage" id="st-${u.id}-${r.key}"></div>
+    <div class="ul-kv">
+      ${alt.length > 1 ? `<div class="kv"><span>Ad type</span><div class="seg">${alt.map(x => `
+        <button class="${x.format === r.format ? 'on' : ''}" onclick="upSetType('${u.id}','${r.key}','${x.format}')">${esc(upFormat(x.format).name)}</button>`).join('')}</div></div>` : ''}
+      <div class="kv"><span>Labels</span>${labelsHtml(`lb-${u.id}-${r.key}`, d.labels, 'None')}</div>
+      <div class="kv"><span>Note</span><textarea class="qv" rows="1" maxlength="600" placeholder="None"
+        oninput="UPLOADERS['${u.id}'].rows.find(x=>x.key==='${r.key}').details.notes=this.value">${esc(d.notes)}</textarea></div>
+      ${r.format === 'spot' ? `<div class="kv"><span>Pixels</span>${pixelsHtml(`${u.id}:${r.key}`, r.trackers)}</div>` : ''}
     </div>`;
+  renderStage($(`st-${u.id}-${r.key}`), r.format, r.url, r.meta, { bare: true });
 }
 
-function upCheckUrl(id) {
-  const v = UPLOADERS[id].details.landing_url.trim();
-  const h = $(`urlh-${id}`);
-  if (!h) return;
-  const bad = v && !/^https:\/\/\S+$/i.test(v);
-  h.classList.toggle('err', !!bad);
-  if (bad) h.textContent = 'A full https:// address — the player will not open anything else';
-  else h.textContent = 'Where a tap on the ad takes the viewer, while the stream keeps playing';
-  upPaintFoot(UPLOADERS[id]);
-}
+/* ---------- the one button ---------- */
 
-function upLang(id, v) {
-  const d = UPLOADERS[id].details;
-  d.language = d.language.includes(v) ? d.language.filter(x => x !== v) : [...d.language, v];
-  syncLangPicker(`lang-${id}`, d.language);
-}
+const nextVersionOf = c => Math.max(c.version || 1, c.pending?.version || 0, ...(c.versions || []).map(v => v.version || 0)) + 1;
 
-/* ---------- the foot: what will happen, and the one button that does it ---------- */
+// why Save is off — said on the button's hover, never as a sentence on the page
+function upBlock(u) {
+  if (!u.rows.length) return 'Drop files first';
+  if (u.rows.some(r => r.state === 'reading')) return 'Reading the files';
+  if (u.mode === 'page' && !u.advertiser_id) return 'Choose the advertiser';
+  const ok = saveable(u);
+  if (!ok.length) return 'No file passes yet';
+  if (ok.some(r => badUrl(r.details.landing_url))) return 'A website needs a full https:// address';
+  return '';
+}
 
 function upPaintFoot(u) {
-  const ok = saveable(u).length;
-  const reading = u.rows.some(r => r.state === 'reading');
-  const badUrl = u.details.landing_url.trim() && !/^https:\/\/\S+$/i.test(u.details.landing_url.trim());
-  const needAdv = u.mode === 'page' && !u.advertiser_id;
-  const left = u.rows.length - ok;
-  const why = u.saving ? 'Saving — keep this page open until the files are up'
-    : !u.rows.length ? ''
-    : reading ? 'Reading the files…'
-    : needAdv ? 'Choose the advertiser to save'
-    : badUrl ? 'The website needs a full https:// address'
-    : !ok ? 'Nothing here passes yet — open a file to see what to fix'
-    : u.mode === 'replace' ? 'Saved as the next version — ad-ops approves it before it airs'
-    : `${left ? `${left} that do${left === 1 ? 'es' : ''} not pass ${left === 1 ? 'is' : 'are'} left out · ` : ''}each one waits for ad-ops approval before it airs`;
-  const can = ok && !reading && !needAdv && !badUrl && !u.saving;
-  const label = u.mode === 'replace' ? 'Save as the next version'
-    : u.mode === 'inline' ? `Add ${ok > 1 ? ok : ''} to the campaign`.replace('  ', ' ')
-    : `Save ${ok || ''} creative${ok === 1 ? '' : 's'}`.replace('  ', ' ');
-
+  const n = saveable(u).length, why = upBlock(u);
+  const label = u.saving ? 'Saving…'
+    : u.mode === 'replace' ? `Save as version ${nextVersionOf(u.creative)}`
+    : u.mode === 'inline' ? `Add ${n || ''}`.trim() : `Save ${n || ''}`.trim();
+  const off = !!why || u.saving;
   if (u.mode === 'page') {
-    const bar = $('upActbar');
-    if (!bar) return;
-    bar.hidden = !u.rows.length;
-    bar.innerHTML = u.done
-      ? `<span class="grow"></span><span class="ctx">${u.rows.filter(r => r.state === 'saved').length} saved · they wait in <b>Needs review</b> until ad-ops approves them</span>
-         <button class="btn ghost" onclick="uploadCreative()">Upload more</button>
-         <button class="btn" onclick="FL.creatives.status='review';go('creatives')">Go to the review queue</button>`
-      : `<span class="grow"></span><span class="ctx">${esc(why)}</span>
-         <button class="btn" onclick="upSave('${u.id}')" ${can ? '' : 'disabled'}>${u.saving ? 'Saving…' : esc(label)}</button>`;
+    const b = $('upSaveBtn');
+    if (!b) return;
+    b.hidden = !u.rows.length;
+    b.textContent = label; b.disabled = off; b.title = why;
     return;
   }
   const foot = $(`upfoot-${u.id}`);
-  if (foot) foot.innerHTML = `<span class="ctx">${esc(why)}</span>
+  if (foot) foot.innerHTML = `<span class="grow"></span>
     <button class="btn ghost" onclick="upCancel('${u.id}')">Cancel</button>
-    <button class="btn" onclick="upSave('${u.id}')" ${can ? '' : 'disabled'}>${u.saving ? 'Saving…' : esc(label)}</button>`;
+    <button class="btn" onclick="upSave('${u.id}')" ${off ? 'disabled' : ''} title="${esc(why)}">${esc(label)}</button>`;
 }
 
 function upCancel(id) { UPLOADERS[id].onCancel?.(); }
 
 /* ---------- saving ----------
-   Record first (the server re-runs every check and is the authority), then the bytes, with
-   progress. A spot's bytes go on to Slike; the row then reads Processing until Slike answers. */
+   Record first (the server re-runs every check and is the authority), then the bytes, with progress.
+   Saving approves (decision 2): `approve: true` on the record and on a new version. A spot's bytes go
+   on to Slike; it airs the moment Slike answers. */
 
 async function upSave(id) {
   const u = UPLOADERS[id];
   const list = saveable(u);
-  if (!list.length || u.saving) return;
-  u.saving = true; upPaintFoot(u);
-  const d = u.details;
-  const details = { language: d.language, labels: d.labels, notes: d.notes.trim(), ends_on: d.ends_on,
-    landing_url: d.landing_url.trim() || null };
+  if (upBlock(u) || u.saving) return;
+  u.saving = true;
+  upPaintFoot(u);
+  u.rows.forEach(r => upPaintRow(u, r));
   const saved = [];
   for (const r of list) {
     r.state = 'saving'; r.progress = 0; upPaintRow(u, r);
     let rec, version = 1;
     if (u.mode === 'replace') {
-      const res = await API.creatives.replace(u.creative.id, { file: r.meta });
+      const res = await API.creatives.replace(u.creative.id, { file: r.meta, approve: true });
       if (!res.ok) { upFailed(u, r, res); continue; }
       rec = res.body; version = res.body.new_version;
     } else {
-      const res = await API.creatives.create({ format: r.format, name: r.name.trim() || r.meta.name,
-        file: r.meta, advertiser_id: u.advertiser_id, trackers: r.trackers.filter(t => t.url.trim()), ...details });
+      const d = r.details;
+      const res = await API.creatives.create({ format: r.format, name: r.name.trim() || r.meta.name, file: r.meta,
+        advertiser_id: u.advertiser_id, trackers: r.trackers.filter(t => t.url.trim()), approve: true,
+        language: d.language, labels: d.labels, notes: d.notes.trim(), ends_on: d.ends_on, landing_url: d.landing_url || null });
       if (!res.ok) { upFailed(u, r, res); continue; }
       rec = res.body;
     }
@@ -390,15 +471,12 @@ async function upSave(id) {
   }
   u.saving = false;
   await refresh();
-  // the status may have moved on while the bytes went up (a spot to processing, say) — read it back
-  for (const r of u.rows.filter(x => x.state === 'saved')) {
-    const now = S.creatives.find(c => c.id === r.saved.id);
-    if (now) { r.saved = now; upPaintRow(u, r); }
-  }
-  if (u.mode !== 'page') { if (saved.length) u.onSaved?.(saved); else upPaintFoot(u); return; }
-  u.done = saved.length > 0;
-  upPaintFoot(u);
-  if (saved.length) toast(`${saved.length} saved · waiting for approval`);
+  if (u.mode !== 'page') { if (saved.length) u.onSaved?.(saved); else { upPaintFoot(u); u.rows.forEach(r => upPaintRow(u, r)); } return; }
+  if (!saved.length) { upPaintFoot(u); u.rows.forEach(r => upPaintRow(u, r)); return; }
+  // the page becomes the campaign step — the second half of the same job
+  u.stage = 'done'; u.saved = saved.map(c => S.creatives.find(x => x.id === c.id) || c);
+  upPaintHead(u); upPaint(u);
+  upLoadCamps(u);
 }
 
 function upFailed(u, r, res) {
@@ -406,6 +484,66 @@ function upFailed(u, r, res) {
   r.error = res.body?.hint || res.body?.error || 'the server did not take it';
   if (res.body?.checks) { r.checks = res.body.checks; r.state = 'checked'; }   // the server is the authority
   upPaintRow(u, r);
+}
+
+/* ---------- after saving: put them on a campaign ----------
+   That advertiser's campaigns that play what was saved and have not ended, one button each — Attach
+   where nothing is on it yet, Add to rotation beside what is. Undo takes it back off. */
+
+async function upLoadCamps(u) {
+  const r = await API.campaigns.list();
+  const fmts = new Set(u.saved.map(c => c.format));
+  u.camps = (r.ok ? r.body.campaigns : [])
+    .filter(c => c.advertiser_id === u.advertiser_id && fmts.has(c.format) && c.phase !== 'ended')
+    .sort((a, b) => (a.flight.starts < b.flight.starts ? -1 : 1));
+  if (UPLOADERS[u.id] === u && u.stage === 'done') upPaint(u);
+}
+
+function doneHtml(u) {
+  const adv = S.advertisers.find(a => a.id === u.advertiser_id)?.name || '';
+  const types = [...new Set(u.saved.map(c => formatName(c.format)))];
+  const left = u.rows.filter(r => r.state !== 'saved');
+  const camps = u.camps;
+  const row = c => {
+    const on = u.attached[c.id];
+    return `<div class="ul-camp">
+      <div class="grow"><b>${esc(c.name)}</b>
+        <div class="smallnote">${statusPill(c.status)} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
+      ${on ? `<span class="ul-ok">✓ ${on.before.length ? 'In rotation' : 'Attached'}</span>
+          <button class="link" onclick="upUndoAttach('${u.id}','${c.id}')">Undo</button>`
+        : `<button class="btn ghost small" onclick="upAttach('${u.id}','${c.id}')">${c.creatives ? 'Add to rotation' : 'Attach'}</button>`}
+    </div>`;
+  };
+  return `<div class="ul-done">
+    <div class="ul-dh"><h2>Put them on a campaign</h2><span class="smallnote">${esc(adv)} · ${esc(types.join(', '))}</span></div>
+    <section class="card ul-camps">${camps === null ? '<div class="smallnote">Loading…</div>'
+      : camps.length ? camps.map(row).join('')
+      : `<div class="smallnote">No ${esc(adv)} campaign plays ${esc(types.join(' or ').toLowerCase())}s.</div>`}</section>
+    ${left.length ? `<div class="smallnote">Not saved: ${esc(left.map(r => `${r.meta.name} (${problemsOf(u, r)?.line || 'not saved'})`).join(', '))}</div>` : ''}
+  </div>`;
+}
+
+const attachmentList = c => (c.creatives || []).map(({ creative_id, share, properties, platforms, starts, ends }) =>
+  ({ creative_id, share, properties, platforms, starts, ends }));
+
+async function upAttach(id, cid) {
+  const u = UPLOADERS[id];
+  const r = await API.campaigns.get(cid);
+  if (!r.ok) return toast('Could not open that campaign', true);
+  const before = attachmentList(r.body);
+  const add = u.saved.filter(c => c.format === r.body.format && !before.some(a => a.creative_id === c.id)).map(c => blankAttach(c.id));
+  const p = await API.campaigns.update(cid, { creatives: [...before, ...add] });
+  if (!p.ok) return toast(p.body?.hint || 'Could not put them on it', true);
+  u.attached[cid] = { before };
+  upPaint(u);
+}
+
+async function upUndoAttach(id, cid) {
+  const u = UPLOADERS[id];
+  const p = await API.campaigns.update(cid, { creatives: u.attached[cid].before });
+  if (!p.ok) return toast(p.body?.hint || 'Could not take them off', true);
+  delete u.attached[cid];
+  upPaint(u);
 }
 
 /* ---------- small controls the details and the sheet share ---------- */
@@ -430,11 +568,11 @@ function syncLangPicker(id, chosen) {
 /* LABELS — free words for finding things later. Enter or a comma adds one; × takes it away. The chips
    repaint, the input never does, so typing carries on uninterrupted. */
 const LABELS = {};
-function labelsHtml(id, list) {
+function labelsHtml(id, list, placeholder = 'e.g. diwali, launch week') {
   LABELS[id] = list;
   return `<div class="lblbox" onclick="$('${id}-in').focus()">
     <span id="${id}-chips">${lblChips(id)}</span>
-    <input id="${id}-in" placeholder="${list.length ? '' : 'e.g. diwali, launch week'}" maxlength="24"
+    <input id="${id}-in" placeholder="${list.length ? '' : esc(placeholder)}" maxlength="24"
       onkeydown="lblKey('${id}', event)" onblur="lblAdd('${id}', this)"></div>`;
 }
 const lblChips = id => LABELS[id].map((l, i) => `<span class="lblchip">${esc(l)}<button onclick="event.stopPropagation();lblDrop('${id}',${i})">${I_X}</button></span>`).join('');
@@ -493,7 +631,7 @@ function pxDrop(key, i) { PIXEL_ROWS[key].splice(i, 1); pxRepaint(key); }
 
 /* ---------- the doors ---------- */
 
-/* the standalone page */
+/* the standalone page: Creatives › Upload */
 function uploadCreative() {
   makeUploader({ id: 'page', mode: 'page' });
   S.view = 'upload'; renderUpload();
@@ -501,13 +639,36 @@ function uploadCreative() {
 
 function renderUpload() {
   const u = UPLOADERS.page || makeUploader({ id: 'page', mode: 'page' });
-  // this view enters without going through render(), so it reserves its own room for the sticky bar
-  document.body.classList.add('has-actbar');
-  $('main').innerHTML = `
-    <div class="ehead"><button class="eh-back" onclick="go('creatives')">←</button><h1>Upload creatives</h1></div>
-    <div id="up-page"></div>
-    <div class="actbar" id="upActbar" hidden></div>`;
+  document.body.classList.remove('has-actbar');   // the act lives in the head now
+  $('main').innerHTML = `<div class="ehead ul-head" id="upHead"></div><div id="up-page"></div>`;
+  upPaintHead(u);
   upPaint(u);
+}
+
+/* The head: the advertiser is the title ("Upload for Freshfizz ▾"), Save beside it. After saving it
+   says what was saved, with the files' pictures, then Upload more and Done. */
+function upPaintHead(u) {
+  const host = $('upHead');
+  if (!host || u.mode !== 'page') return;
+  const back = `<button class="eh-back" onclick="go('creatives')">←</button>`;
+  if (u.stage === 'done') {
+    const adv = S.advertisers.find(a => a.id === u.advertiser_id)?.name || '';
+    host.innerHTML = `${back}<span class="ul-tick">✓</span>
+      <h1>${u.saved.length} saved for ${esc(adv)}</h1>
+      <span class="ul-minis">${u.saved.map(c => thumb(c, 40)).join('')}</span>
+      <span class="eh-gap"></span>
+      <button class="btn ghost" onclick="uploadCreative()">Upload more</button>
+      <button class="btn" onclick="go('creatives')">Done</button>`;
+    return;
+  }
+  host.innerHTML = `${back}
+    <div class="ul-title"><h1>Upload for</h1>
+      <span class="ul-adv ${u.advertiser_id ? '' : 'unset'}">${selectHtml('adv-page',
+        S.advertisers.map(a => ({ value: a.id, label: a.name })),
+        { value: u.advertiser_id, placeholder: 'choose advertiser', search: 'Search advertisers', onPick: v => upSetAdvertiser(u.id, v) })}</span></div>
+    <span class="eh-gap"></span>
+    <button class="btn" id="upSaveBtn" onclick="upSave('${u.id}')" hidden></button>`;
+  upPaintFoot(u);
 }
 
 /* From a creative straight into a booking — the journey runs both ways. The deal chooser lives in

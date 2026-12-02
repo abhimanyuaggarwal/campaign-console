@@ -66,7 +66,7 @@ function render() {
   // the new screen arrives with a short rise rather than a cut
   const m = $('main');
   if (m) { m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }
-  document.body.classList.toggle('has-actbar', S.view === 'build' || S.view === 'upload');
+  document.body.classList.toggle('has-actbar', S.view === 'build');
   const views = { campaigns: viewCampaigns, agreements: viewAgreements, agreement: viewAgreement, campaign: viewCampaign,
     creatives: viewCreatives, build: viewBuild, upload: renderUpload, reporting: viewReporting };
   (views[S.view] || viewCampaigns)();

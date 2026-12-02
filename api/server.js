@@ -13,7 +13,7 @@ import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, 
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
   deriveStatus, surfacesOf, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
-  WAITING, rederive } from './store.js';
+  WAITING, rederive, VERSION_KEYS, promotePending } from './store.js';
 import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
@@ -223,8 +223,6 @@ function creativeMeta(b, format) {
 
 /* The parts of a creative that make up one VERSION — what a viewer sees and what fires. Name,
    labels, language, notes and the offer date belong to the creative and are never versioned. */
-const VERSION_KEYS = ['version', 'file', 'url', 'checks', 'landing_url', 'trackers', 'encoding', 'review',
-  'version_by', 'version_at', 'changes'];
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const onAir = c => c.review?.state === 'approved' && !(c.checks || []).some(x => !x.ok);
 const isSpot = c => slotOf(c.format) === 'preroll';
@@ -234,16 +232,17 @@ const note = (c, by, ...changes) => (c.history ||= []).push({ at: Date.now(), by
 /* A new version: a new file, or the same file with a new website or new pixels. If nothing of this
    creative has been approved yet there is nothing on air to protect, so it simply takes the old one's
    place; otherwise it waits beside the approved one, which keeps airing until this is approved. */
-function startVersion(c, fields, what, by) {
+function startVersion(c, fields, what, by, approve = false) {
   const at = Date.now();
   const n = nextVersion(c);
   const fresh = fields.file !== undefined;
   const v = {
     ...pick(c, VERSION_KEYS), ...fields, version: n,
     encoding: fresh ? (isSpot(c) ? { state: 'processing', since: at } : null) : c.encoding,
-    review: { state: 'pending' }, version_by: by, version_at: at, changes: what,
+    review: approve ? { state: 'approved', by, at } : { state: 'pending' }, version_by: by, version_at: at, changes: what,
   };
   if (fresh) v.url = null;
+  const withSlike = v.encoding?.state === 'processing';
   if (!onAir(c)) {
     c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: 'replaced before approval' }];
     if (c.pending) c.versions.push({ ...c.pending, retired_at: at, retired: 'replaced' });
@@ -253,7 +252,8 @@ function startVersion(c, fields, what, by) {
   } else {
     if (c.pending) c.versions = [...(c.versions || []), { ...c.pending, retired_at: at, retired: 'replaced' }];
     c.pending = v;
-    note(c, by, `Version ${n} · ${what.join(' · ')} — waits for approval; version ${c.version} keeps airing`);
+    if (approve && !withSlike) promotePending(c, by, `Version ${n} · ${what.join(' · ')} — on air`);
+    else note(c, by, `Version ${n} · ${what.join(' · ')} — ${approve ? 'on air once Slike finishes' : 'waits for approval'}; version ${c.version} keeps airing`);
   }
   return n;
 }
@@ -292,10 +292,11 @@ app.post('/v2/creatives', (req, res) => {
     file, url: null, checks,
     version: 1, version_by: by, version_at: at, changes: ['Uploaded'],
     encoding: fmt.slot === 'preroll' ? { state: 'processing', since: at } : null,
-    review: { state: 'pending' },
+    // saving approves when ad-ops says so (decision 2, 1 Dec 2026) — the uploader is the approver
+    review: b.approve ? { state: 'approved', by, at } : { state: 'pending' },
     pending: null, versions: [], archived_at: null,
     uploaded_by: by, created_at: at,
-    history: [{ at, by, changes: ['Uploaded · version 1'] }],
+    history: [{ at, by, changes: [b.approve ? 'Uploaded and approved · version 1' : 'Uploaded · version 1'] }],
   };
   cr.status = creativeStatus(cr);
   db.creatives.push(cr);
@@ -348,7 +349,7 @@ app.post('/v2/creatives/:id/versions', (req, res) => {
     hint: failed.map(f => `${f.label}: ${f.detail}`).join(' · ') });
   const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
-  const n = startVersion(c, { file: b.file, checks, ...meta }, ['New file'], user(req));
+  const n = startVersion(c, { file: b.file, checks, ...meta }, ['New file'], user(req), !!b.approve);
   rederive();
   res.status(201).json({ ...withPending(c), new_version: n });
 });
@@ -445,11 +446,7 @@ app.post('/v2/creatives/:id/approve', (req, res) => {
   const at = Date.now(), by = user(req);
   v.review = { state: 'approved', by, at };
   if (v === c.pending) {
-    // the replacement goes on air; the one it replaces joins the history
-    c.versions = [...(c.versions || []), { ...pick(c, VERSION_KEYS), retired_at: at, retired: `replaced by version ${v.version}` }];
-    Object.assign(c, pick(v, VERSION_KEYS));
-    c.pending = null;
-    note(c, by, `Approved version ${v.version} — it is now the one that airs`);
+    promotePending(c, by, `Approved version ${v.version} — it is now the one that airs`);
   } else {
     note(c, by, `Approved version ${v.version}`);
   }

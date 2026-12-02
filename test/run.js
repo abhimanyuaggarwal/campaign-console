@@ -24,7 +24,7 @@ const flag = (name, fallback = null) => {
 const BASE = process.env.BASE || 'http://localhost:4100';
 const HEADED = !!flag('headed');
 const TIMEOUT = Number(flag('timeout', 45000));
-const SHOTS = join(here, '..', '..', 'v2', 'test', 'failures');
+const SHOTS = join(here, 'failures');   // test/failures — ignored by git
 const CHROME = process.env.CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',

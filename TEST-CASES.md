@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-110 cases across 9 journeys. 54 run over HTTP alone (about half a second for the lot); 56 drive the console in headless Chrome.
+113 cases across 9 journeys. 56 run over HTTP alone (about half a second for the lot); 57 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, BK-10, BK-11, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, INV-01, INV-02, DEAL-01, DEAL-02, AV-09, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-09, BK-10, BK-11, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, INV-01, INV-02, DEAL-01, DEAL-02, AV-09, DEL-01, CR-01, CR-02, CR-03, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order. | BK-07, AV-04, AV-06, CAP-01, DEL-02 |
@@ -111,10 +111,10 @@ inherits what the one before it booked.
 |---|---|---|---|---|---|---|
 | **CV-01** | The list carries what a seller sorts by, and nothing they do not | The demo world | The creatives list is opened | Added is a column and the raw file size is not | `demo` | Console |
 | **CV-02** | Filtering by ad type shows exactly the ones of that type | The demo world | The list is filtered to L-band | The visible rows match the number of L-bands on file | `demo` | Console |
-| **CV-03** | Upload asks for the files first, and works out what each one is | The upload page | A banner, an L-band, a ticker strip and a video spot are dropped together | No ad-type question comes first; each row names its own type and passes | `demo` | Console |
-| **CV-04** | A file that fails is read as the type it was meant to be, and the others grey out with their reason | The upload page | A 1920 × 300 strip is dropped and opened | It reads as a banner with the size found beside the sizes taken; the other types are disabled, each saying why | `demo` | Console |
-| **CV-05** | Saving waits for the advertiser, leaves failing files out, and sends the rest to review | Two passing files and one failing file on the upload page | They are saved without an advertiser, then with Freshfizz and a website for all of them | Save is held with the reason; then two creatives are saved in review, carrying the website — the failing one is not saved | `demo` | Console |
-| **CV-06** | What each ad type takes is one click from the drop zone, with a template and a file that passes | The upload page | What each ad type takes is opened | A card per ad type — the video spot included — with its rules, a template and a sample that passes | `demo` | Console |
+| **CV-03** | Upload asks for the files first, and works out what each one is | The upload page | A banner, an L-band, a ticker strip and a video spot are dropped together | No ad-type question comes first; each row names its own type and none fails | `demo` | Console |
+| **CV-04** | A file that fails is read as the type it was meant to be: one red line on its row, every miss beside it | The upload page | A 1920 × 300 strip is dropped | It reads as a banner; its row says the size found beside the sizes taken, with Replace; the side lists the check; nothing can be saved | `demo` | Console |
+| **CV-05** | Saving waits for the advertiser, leaves failing files out, and saving approves | Two passing files and one failing file on the upload page, named nothing that says whose they are | They are saved without an advertiser, then with Freshfizz and a website on each | Save is held, saying why on the button; then two creatives are saved ready, carrying the website — the failing one is not saved | `demo` | Console |
+| **CV-06** | A file that fails offers the template for its type and a file that passes | The upload page | A banner of the wrong size is dropped | Beside it: Replace, the banner template and a banner that passes | `demo` | Console |
 | **CV-07** | The preview is our own surface: light, split, with the advertiser stated first | The demo world | A creative is previewed | The player sits on one side and a record on the other, opening with the advertiser | `demo` | Console |
 | **CV-08** | The one action the preview exists for is never out of reach | A creative preview | The sheet is measured | The call to action is on screen and Delete is not offered at all | `demo` | Console |
 | **CV-09** | Putting a creative into a campaign happens in the sheet you are already in | A creative preview | Use in a campaign is pressed | The deal picker replaces the panel in place — no second modal opens | `demo` | Console |
@@ -133,7 +133,10 @@ inherits what the one before it booked.
 | **CV-22** | A creative only ever goes on a campaign of its own ad type | The approved Arena 20s spot (cr_1023) | It is put on a banner campaign | Refused CREATIVE_WRONG_FORMAT, naming what the campaign plays | `demo` | HTTP |
 | **CV-23** | The review queue is one click from the library, and approving moves a creative on | The demo world: a new L-band in review and a live L-band with a fix waiting | Needs review is pressed, the new one is opened and approved | The list narrows to the two waiting; after approval it reads Ready and the queue counts one | `demo` | Console |
 | **CV-24** | Inside a campaign, a file of another ad type is named for what it is and never attached | A video-spot campaign being built for Tata | Upload new is used with a spot and a banner | The banner row says it is a banner; only the spot is offered to the campaign | `demo` | Console |
-| **CV-25** | A rejected creative is fixed in its own sheet, and the fix goes back to review | The rejected Freshfizz Diwali banner (cr_1026) | Replace file is pressed in its sheet and a passing banner is dropped and saved | The sheet never closes; the creative comes back as version 2, in review | `demo` | Console |
+| **CV-25** | A rejected creative is fixed in its own sheet, and saving the fix puts it back on air | The rejected Freshfizz Diwali banner (cr_1026) | Replace file is pressed in its sheet and a passing banner is dropped and saved | The sheet never closes; the creative comes back as version 2, ready — saving approves | `demo` | Console |
+| **CV-26** | Saving approves: a still is ready at once, a spot the moment Slike answers | A banner and a spot that pass every check | Each is saved with the uploader’s approval, and Slike reports the spot’s copies | The banner is ready on save; the spot is processing, then ready with no second step; the history says who approved | `demo` | HTTP |
+| **CV-27** | A new version saved by ad-ops goes on air at once; a spot’s waits for Slike while the old one airs | The live Arena banner (cr_1011) and the live Arena 20s spot (cr_1023) | Each gets a new file saved with approval, and Slike reports the new spot | The banner is on version 2 with nothing waiting; the spot keeps version 1 on air until Slike answers, then version 2 airs | `demo` | HTTP |
+| **CV-28** | Upload ends on the campaign: the advertiser comes from the file names, a column head sets every file, Save approves | Two Freshfizz L-bands, named the way an agency sends them | They are dropped, Hindi is set for all from the Language head, they are saved and added to the cricket L-band | The title reads Freshfizz on its own; both carry Hindi; the cricket campaign is offered and now rotates three creatives | `demo` | Console |
 
 ## Deals
 
@@ -213,7 +216,7 @@ inherits what the one before it booked.
 - **MOCK-01** — Every scenario loads, and each one is a different world
 - **CV-01** — The list carries what a seller sorts by, and nothing they do not
 - **CV-03** — Upload asks for the files first, and works out what each one is
-- **CV-05** — Saving waits for the advertiser, leaves failing files out, and sends the rest to review
+- **CV-05** — Saving waits for the advertiser, leaves failing files out, and saving approves
 - **CV-07** — The preview is our own surface: light, split, with the advertiser stated first
 - **CV-08** — The one action the preview exists for is never out of reach
 - **CV-13** — A passing file waits for ad-ops; approving makes it ready, and a rejection must say why

@@ -90,6 +90,7 @@ export function bookRow(c, on = today()) {
     days_left: on > c.flight.ends ? 0 : Math.max(0, nDays(on, c.flight.ends) - 1),
     starts_in: c.flight.starts > on ? nDays(on, c.flight.starts) - 1 : 0,
     status: c.status, phase, paused_at: pausedAt,
+    creatives: (c.creatives || []).length,   // attached, playable or not — "Attach" or "Add to rotation"
   };
   row.attention = attentionOf({ ...c, delivered: row.delivered }, phase, pace, flightPct);
   return row;

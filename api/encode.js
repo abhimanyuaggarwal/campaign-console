@@ -13,7 +13,7 @@
    The submitter is installed by whoever stands in for Slike — the mock (mock/slike.js) today, Slike's
    ingest API on the day it is wired. With no submitter, a job simply waits for its callback.         */
 
-import { creative } from './store.js';
+import { creative, promotePending } from './store.js';
 
 let submitter = null;
 export const useEncoder = fn => { submitter = fn; };
@@ -44,5 +44,9 @@ export function finishEncoding(id, version, answer = {}) {
   v.encoding = { state: 'done', at, renditions,
     loudness_out: answer.loudness_out != null ? Number(answer.loudness_out) : null,
     stand_in: !!answer.stand_in };
+  // saved with approval (1 Dec 2026): nothing else stands between it and air
+  if (v === c.pending && v.review?.state === 'approved') {
+    promotePending(c, v.version_by, `Version ${v.version} is on air — Slike finished it`);
+  }
   return null;
 }

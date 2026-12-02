@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  110 automated cases (npm run test:api for the fast lane)
+    npm test              →  113 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -80,6 +80,31 @@ Studied against Ad Manager, Campaign Manager 360, DV360, The Trade Desk, FreeWhe
 - **Archive, not delete.** A creative something has run is archived — out of every list and picker,
   history intact, one click back — and never while a campaign that can still run holds it.
 - **The review queue is a filter**, one button from the library head, counted.
+
+## The upload screen (1 Dec 2026)
+
+The round-2 design with the ad-ops calls applied (ad-ops is the only user; saving approves — decision 2):
+
+- **The advertiser is the title** — "Upload for Freshfizz ▾" — read from the file names when every name
+  that says one says the same one (`freshfizz_diwali_lband.png`), changed in the title, never guessed
+  again once chosen. With none, the title reads "choose advertiser" and Save says so on hover.
+- **One row per file**: picture, name (editable), what it is (`L-band · GIF · 1920 × 1080`), and its own
+  language, website and offer end as quiet text that becomes a field when touched. With two or more
+  files that pass, the **column heads** set a value for every file (Language checklist, the websites
+  already typed, the one calendar). A file already in the library is named, never refused.
+- **The side** plays the chosen file in the player, with its labels and note (and a spot's pixels).
+- **A file that fails** is one red line on its row and **Replace**; the side lists every check it missed
+  with the template and a file that passes for its type. It is left out of the save.
+- **Save N is the approval**: `approve: true` on `POST /v2/creatives` and on a new version — a still
+  is `ready` at once, a spot the moment Slike answers (`encode.js` puts an approved replacement on air
+  itself). The review queue and reject path still exist for anything saved without approval; their
+  removal is the rest of decision 2.
+- **Then the page becomes "Put them on a campaign"**: that advertiser's campaigns that play what was
+  saved and have not ended, one button each — **Attach** (nothing on it yet) or **Add to rotation** —
+  with Undo, and one faint line naming any file not saved.
+
+The same component sits inside the builder and the campaign page (Upload new: advertiser and ad type
+fixed, "Add N" attaches) and inside a creative's sheet (Replace file: one file, "Save as version N").
 
 ## The video spot (30 Nov 2026)
 
@@ -388,7 +413,7 @@ handful of consts read at load time.
 | `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), listing toolbars/filters |
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |
-| `js/uploader.js` | Creative intake: many files at once, each typed and checked; shared details; the page, the builder's inline sheet and Replace in a creative's sheet |
+| `js/uploader.js` | The upload screen: advertiser in the title, one row per file with its own details, column heads for all, the player beside, Save approves, then Put them on a campaign; also the inline sheet (builder, campaign page) and Replace in a creative's sheet |
 | `js/dealform.js` | The New-deal sheet (insertion-order fields) |
 | `js/builder.js` | Campaign builder core: state `B`, entry/steps rail, availability + fit card + clash, book/save |
 | `js/builder-where.js` | Steps 1–2: what they bought, where it runs (accordions, option gating) |

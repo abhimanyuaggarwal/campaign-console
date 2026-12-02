@@ -429,8 +429,9 @@ function repaintRange(ctx) {
   root.querySelector('.plist').innerHTML = rangeCalHtml(ctx);
   const range = c.get() || {};
   const lbl = root.querySelector('.pickbtn .lbl');
-  if (lbl) lbl.textContent = c.single ? (range.ends ? fmtDate(range.ends) : 'No end date')
-    : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`;
+  // a context may keep its own word on the button (a column head's "Offer ends", 1 Dec 2026)
+  if (lbl) lbl.textContent = c.label || (c.single ? (range.ends ? fmtDate(range.ends) : 'No end date')
+    : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`);
 }
 
 function rangeClear(ctx) {
