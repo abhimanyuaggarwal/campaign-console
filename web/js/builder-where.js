@@ -184,7 +184,7 @@ function zoneRows() {
       : 'as they air';
     const dead = !can || (shut && !on);
     return `<div class="vacc ${on ? 'on' : ''} ${dead ? 'dis' : ''}">
-      <button class="vh" ${!can ? `disabled title="A ${esc(fmt().name.toLowerCase())} can’t run here"`
+      <button class="vh" ${!can ? `disabled title="${esc(anA(fmt().name).replace(/^a/, 'A'))} can’t run here"`
         : dead ? `disabled title="${esc(gates[0].why)}"` : `onclick="toggleStream('${st.id}')"`}>
         <i class="vt">${on ? '✓' : ''}</i>
         <span class="vtx"><b>${esc(st.name)}</b></span>

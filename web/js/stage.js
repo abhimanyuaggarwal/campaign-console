@@ -3,6 +3,9 @@
 const SCENE = `<span class="sky"></span><span class="field"></span><span class="figure"></span>
   <span class="score"><i></i><i></i></span>`;
 
+/* The player's own controls — drawn only where the viewer sees them: the spot's placeholder and a
+   pause. An overlay airs while the controls are hidden, so its preview has none (8 Dec 2026, UAT
+   polish: the play bar sat over the L-band's base and covered the advertiser's line). */
 const CHROME = `<span class="chrome"><i class="pl">▶</i><i class="bar"><b></b></i><i class="tm">12:04</i>
   <i class="ic">⛶</i></span>`;
 
@@ -71,7 +74,7 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
     const at = right ? 'right:0;top:0' : 'left:0;top:0';
     stage = `<span class="squeeze" style="${at};width:${cw}%;height:${ch}%">${scene()}</span>
       <span class="guide" style="${at};width:${cw}%;height:${ch}%"></span>
-      ${img(`inset:0;width:100%;height:100%;object-fit:fill;${cut}`)}${CHROME}`;
+      ${img(`inset:0;width:100%;height:100%;object-fit:fill;${cut}`)}`;
     caption = `The programme is resized into ${cw}% × ${ch}% and keeps playing. We cut that window out of your frame — anything you put behind it is never seen.`;
 
   } else if (kind === 'ticker') {
@@ -83,7 +86,7 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
     stage = `${scene()}
       ${top ? '' : `<span class="subs" style="bottom:${geom.bandH + 16}%">the programme's subtitles</span>`}
       <span class="tick" style="height:${geom.bandH}%;opacity:${geom.opacity};${top ? 'top:0;bottom:auto' : ''}">
-        <span class="run ${move}${geom.dir === 'ltr' ? ' ltr' : ''}${opts.still ? ' still' : ''}${file?.text || art ? '' : ' idle'}">${words}</span></span>${CHROME}`;
+        <span class="run ${move}${geom.dir === 'ltr' ? ' ltr' : ''}${opts.still ? ' still' : ''}${file?.text || art ? '' : ' idle'}">${words}</span></span>`;
     caption = `${move === 'flip' ? 'Holds still long enough to be read, then flips away' : 'Travels the width of the picture and repeats'} while it is up. Subtitles move above the strip.`
       + (art && file?.width ? ` One pass takes ${Math.round((file.width / 200) * 10) / 10}s.` : '');
 
@@ -93,7 +96,7 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
       : geom.align === 'right' ? `right:${geom.inset}%`
       : 'left:50%;transform:translateX(-50%)';
     const w = (pw * geom.widthPct) / 100;
-    stage = `${scene()}${img(`${across};${edge};width:${w}%;height:${ph}%;object-fit:fill;opacity:${geom.opacity}`)}${CHROME}`;
+    stage = `${scene()}${img(`${across};${edge};width:${w}%;height:${ph}%;object-fit:fill;opacity:${geom.opacity}`)}`;
     caption = h ? `Covers the bottom ${Math.round(ph)}% of the picture for ten seconds while it plays.`
       : 'Sits over the bottom of the picture while it plays.';
 

@@ -287,7 +287,7 @@ function paintResult() {
       <div class="tw"><table>
         <thead><tr>${d.columns.map(c => `<th class="${c.kind === 'dimension' ? '' : 'num'}">${esc(c.name)}</th>`).join('')}</tr></thead>
         <tbody>${d.rows.length ? d.rows.map(r => `<tr>
-          ${r.keys.map(k => `<td>${esc(k)}</td>`).join('')}
+          ${r.keys.map((k, i) => `<td>${esc(d.columns[i].id === 'day' ? fmtDate(k) : k)}</td>`).join('')}
           ${r.values.map((v, i) => `<td class="num">${fmtv(v, d.columns[r.keys.length + i])}</td>`).join('')}
         </tr>`).join('') : `<tr><td colspan="${d.columns.length}"><div class="empty">No delivery matched these filters.</div></td></tr>`}
         </tbody>

@@ -133,7 +133,7 @@ function problemsOf(u, r) {
   if (r.state !== 'checked' || rowPasses(r)) return null;
   if (u.lockFormat && r.guess && r.guess !== u.lockFormat) {
     const is = upFormat(r.guess).name, wants = upFormat(u.lockFormat).name;
-    return { line: `This is ${/^[AEIOU]/.test(is) ? 'an' : 'a'} ${is} — ${u.mode === 'replace' ? 'this creative is' : 'this campaign plays'} ${wants}s`, lines: [] };
+    return { line: `This is ${anA(is)} — ${u.mode === 'replace' ? `this creative is ${anA(wants)}` : `this campaign plays ${typeWord(wants)}s`}`, lines: [] };
   }
   const bad = (r.checks || []).filter(c => !c.ok);
   const first = bad[0].detail.split('. ')[0];
@@ -151,7 +151,7 @@ function upPaint(u) {
   if (!host) return;
   if (u.mode === 'page' && u.stage === 'done') { host.innerHTML = doneHtml(u); return; }
   const f = u.lockFormat && upFormat(u.lockFormat);
-  const drop = u.mode === 'replace' ? 'Drop the new file' : f ? `Drop ${f.name.toLowerCase()} files` : 'Drop files';
+  const drop = u.mode === 'replace' ? 'Drop the new file' : f ? `Drop ${typeWord(f.name)} files` : 'Drop files';
   host.innerHTML = `<div class="ul m-${u.mode} ${hasCols(u) ? 'cols' : ''}" id="ul-${u.id}">
     <input type="file" id="fi-${u.id}" ${u.mode === 'replace' ? '' : 'multiple'} accept="${esc(upAccept(u))}" hidden>
     ${u.rows.length ? `
@@ -519,7 +519,7 @@ function doneHtml(u) {
     <div class="ul-dh"><h2>Put them on a campaign</h2><span class="smallnote">${esc(adv)} · ${esc(types.join(', '))}</span></div>
     <section class="card ul-camps">${camps === null ? '<div class="smallnote">Loading…</div>'
       : camps.length ? camps.map(row).join('')
-      : `<div class="smallnote">No ${esc(adv)} campaign plays ${esc(types.join(' or ').toLowerCase())}s.</div>`}</section>
+      : `<div class="smallnote">No ${esc(adv)} campaign plays ${esc(types.map(t => `${typeWord(t)}s`).join(' or '))}.</div>`}</section>
     ${left.length ? `<div class="smallnote">Not saved: ${esc(left.map(r => `${r.meta.name} (${problemsOf(u, r)?.line || 'not saved'})`).join(', '))}</div>` : ''}
   </div>`;
 }

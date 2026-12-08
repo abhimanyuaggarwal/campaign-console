@@ -455,7 +455,7 @@ test({
   async run({ api, expect }) {
     const r = await bookBanner(api, [{ creative_id: 'cr_1023' }]);
     expect(r.body.error, 'error').toBe('CREATIVE_WRONG_FORMAT');
-    expect(r.body.hint, 'hint').toContain('Banner creatives only');
+    expect(r.body.hint, 'hint').toContain('banner creatives only');
   },
 });
 
@@ -494,7 +494,7 @@ test({
     await wait(500);
     await ev(DROP, { names: ['spot_tata_punch_15s.mp4', 'banner_image.png'], id: 'inline' });
     await wait(900);
-    expect(await ev(() => document.querySelectorAll('.ul-row')[1].querySelector('.ul-problem')?.textContent || ''), 'named').toContain('This is a Banner');
+    expect(await ev(() => document.querySelectorAll('.ul-row')[1].querySelector('.ul-problem')?.textContent || ''), 'named').toBe('This is a banner — this campaign plays video spots');
     expect(await ev(() => $('upfoot-inline').textContent), 'one offered').toContain('Add 1');
     expect(await ev(() => saveable(UPLOADERS.inline).length), 'only the spot').toBe(1);
     await ev(() => { closeSheet(); B.left = true; });

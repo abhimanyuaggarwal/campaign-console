@@ -23,7 +23,7 @@ import { theBook } from './book.js';
 import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired, countedSpan } from './reporting.js';
 import { isDay, dayRefusal, goalOf, rupeesOf, textOf, LIMITS, lengthRefusal, targetingRefusal, flightRefusal,
-  attachmentRefusal } from './validate.js';
+  attachmentRefusal, shown, dayWords, typeWord, aType } from './validate.js';
 
 const app = express();
 app.use(cors());
@@ -68,6 +68,8 @@ app.use('/samples', express.static(path.join(here, '..', 'samples'), { maxAge: '
 
 // a refusal names the rule, says it in words, and may carry what it found next to what it allows
 const bad = (res, error, hint, extra) => res.status(422).json({ error, hint, ...(extra || {}) });
+// an ad type nobody sells — named next to the ones we do, like every other unknown id
+const formatRefusal = id => ['FORMAT_UNKNOWN', `The ad type is one of ${FORMATS.map(f => f.id).join(', ')} — found ${shown(id)}`, { found: id ?? null }];
 const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
 
 /* A CAMPAIGN SITS INSIDE ITS DEAL (2 Dec 2026). The deal is the paper the client signed; a flight that
@@ -168,7 +170,7 @@ app.get('/v2/formats/:id/template.svg', (req, res) => {
 
 app.get('/v2/formats/:id/reach', (req, res) => {
   const r = reachOf(req.params.id);
-  return r ? res.json(r) : bad(res, 'FORMAT_UNKNOWN');
+  return r ? res.json(r) : bad(res, ...formatRefusal(req.params.id));
 });
 
 /* ---------- creatives ----------
@@ -231,8 +233,8 @@ const sameFile = file => file?.sha256
 
 app.post('/v2/creatives/preview', (req, res) => {
   const { format, file } = req.body || {};
-  if (format && !formatById(format)) return bad(res, 'FORMAT_UNKNOWN');
-  if (!file) return bad(res, 'FILE_REQUIRED');
+  if (format && !formatById(format)) return bad(res, ...formatRefusal(format));
+  if (!file) return bad(res, 'FILE_REQUIRED', 'Send the file to check');
   const dup = sameFile(file);
   const duplicate_of = dup ? { id: dup.id, name: dup.name } : null;
   if (format) return res.json({ checks: check(format, file), fits: guessFormat(file).fits, duplicate_of });
@@ -494,14 +496,14 @@ app.post('/v2/creatives/:id/:act(archive|restore)', (req, res) => {
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
   const by = user(req);
   if (req.params.act === 'archive') {
-    if (c.archived_at) return bad(res, 'ALREADY_ARCHIVED');
+    if (c.archived_at) return bad(res, 'ALREADY_ARCHIVED', `${c.name} is already in the archive — Restore brings it back`);
     const live = usedBy(c).filter(stillRunning);
     if (live.length) return bad(res, 'CREATIVE_IN_USE',
       `${live.map(x => x.name).join(', ')} can still run it — take it off ${live.length > 1 ? 'those campaigns' : 'that campaign'} first`);
     c.archived_at = Date.now(); c.archived_by = by;
     note(c, by, 'Archived');
   } else {
-    if (!c.archived_at) return bad(res, 'NOT_ARCHIVED');
+    if (!c.archived_at) return bad(res, 'NOT_ARCHIVED', `${c.name} is not archived — there is nothing to restore`);
     c.archived_at = null; c.archived_by = null;
     note(c, by, 'Restored from the archive');
   }
@@ -527,7 +529,7 @@ app.post('/v2/advertisers', (req, res) => {
   const long = lengthRefusal(req.body, LIMITS.advertiser);
   if (long) return bad(res, ...long);
   const name = textOf(req.body?.name);
-  if (!name) return bad(res, 'NAME_REQUIRED');
+  if (!name) return bad(res, 'NAME_REQUIRED', 'Name the advertiser');
   const found = db.advertisers.find(a => a.name.toLowerCase() === name.toLowerCase());
   if (found) return res.json(found);
   // the sector is what separates competitors — recorded at intake, where it is known
@@ -593,7 +595,10 @@ app.post('/v2/agreements', (req, res) => {
   const { advertiser_id, name, starts, ends, value, contact } = b;
   if (!advertiser(advertiser_id)) return bad(res, 'ADVERTISER_REQUIRED', 'Pick or add the advertiser');
   if (!textOf(name, 120)) return bad(res, 'NAME_REQUIRED', 'Name the deal');
-  if (!starts || !ends) return bad(res, 'DATES_REQUIRED');
+  if (!starts || !ends) {
+    const missing = [!starts && 'the start', !ends && 'the end'].filter(Boolean);
+    return bad(res, 'DATES_REQUIRED', `A deal needs ${missing.join(' and ')} date${missing.length > 1 ? 's' : ''} — found nothing`);
+  }
   const when = dayRefusal(starts, 'The start') || dayRefusal(ends, 'The end');
   if (when) return bad(res, ...when);
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
@@ -666,7 +671,9 @@ app.patch('/v2/agreements/:id', (req, res) => {
     return bad(res, 'CONTACT_INVALID', 'That does not look like an email address');
   }
   if (b.payment_terms && !PAYMENT_TERMS.includes(b.payment_terms)) return bad(res, 'TERMS_UNKNOWN', `Terms are one of ${PAYMENT_TERMS.join(', ')}`);
-  if (b.rate_type && !RATE_TYPES.some(r => r.id === b.rate_type)) return bad(res, 'RATE_TYPE_UNKNOWN');
+  if (b.rate_type && !RATE_TYPES.some(r => r.id === b.rate_type)) {
+    return bad(res, 'RATE_TYPE_UNKNOWN', `Rate is one of ${RATE_TYPES.map(r => r.id).join(', ')} — found ${shown(b.rate_type)}`);
+  }
   // the POST path refuses backwards dates; the PATCH path must refuse them too
   const starts = b.starts ?? ag.starts, ends = b.ends ?? ag.ends;
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
@@ -762,7 +769,7 @@ function attachRefusal(list, format) {
   for (const a of list) {
     const cr = creative(a.creative_id);
     if (format && cr.format !== format) return ['CREATIVE_WRONG_FORMAT',
-      `${cr.name} cannot play here — this campaign plays ${formatById(format)?.name} creatives only`];
+      `${cr.name} cannot play here — this campaign plays ${typeWord(formatById(format)?.name)} creatives only`];
     if (WHY_NOT[cr.status]) return ['CREATIVE_NOT_CLEARED', `${cr.name} ${WHY_NOT[cr.status]}, so it cannot be booked`];
   }
   return null;
@@ -797,7 +804,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const allowed = placementsFor(b.format);
   const pl = placementById(b.placement) || allowed[0];
   if (!pl || !allowed.some(x => x.id === pl.id)) {
-    return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name} can’t run as ${pl ? pl.name : 'that'}`);
+    return bad(res, 'PLACEMENT_NOT_POSSIBLE', `${aType(fmt.name)} can’t run as ${pl ? pl.name : 'that'}`);
   }
   // the schedule: how long it holds, how often it comes back
   const wrong = checkExposure(b.format, { ...defaultExposure(b.format), ...(b.exposure || {}) });
@@ -812,7 +819,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   // the format decides what is even possible — refuse rather than silently drop
   const badStream = (targeting.streams || []).find(s => !fmt.streams.includes(s));
-  if (badStream) return bad(res, 'STREAM_NOT_POSSIBLE', `A ${fmt.name.toLowerCase()} cannot run on ${badStream}`);
+  if (badStream) return bad(res, 'STREAM_NOT_POSSIBLE', `${aType(fmt.name)} cannot run on ${badStream}`);
   if (!draft && !targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
 
   const flight = { starts: b.flight?.starts || ag.starts, ends: b.flight?.ends || ag.ends };
@@ -896,8 +903,9 @@ function diffExposure(a = {}, b = {}) {
   return out;
 }
 
-/* "19 Nov" — the history reads dates the way every screen does, never as ISO strings */
-const dayOf = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+/* "19 Nov" — the history reads dates the way every screen does, never as ISO strings; a day that
+   is not one reads as what was found, never "Invalid Date" */
+const dayOf = iso => (isDay(iso) ? dayWords(iso) : shown(iso));
 const rotationName = id => ROTATIONS.find(r => r.id === id)?.name || id;
 
 /* What moved among the creatives, by name (30 Nov 2026 — the campaign page swaps, adds and removes in
@@ -981,8 +989,14 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   }
   const wrongTargeting = targetingRefusal(b.targeting);
   if (wrongTargeting) return bad(res, ...wrongTargeting);
-  if (b.flight !== undefined) {
-    const wrongFlight = flightRefusal(b.flight);
+  /* Half a flight moves that half (8 Dec 2026, UAT polish): a day that is sent is checked — an empty
+     one refused by name, "found nothing" — and a day that is not sent keeps the flight's own. */
+  const flight = b.flight === undefined ? undefined
+    : b.flight && typeof b.flight === 'object' && !Array.isArray(b.flight)
+      ? { starts: 'starts' in b.flight ? b.flight.starts : c.flight.starts, ends: 'ends' in b.flight ? b.flight.ends : c.flight.ends }
+      : b.flight;
+  if (flight !== undefined) {
+    const wrongFlight = flightRefusal(flight);
     if (wrongFlight) return bad(res, ...wrongFlight);
   }
   if (b.creatives !== undefined && !Array.isArray(b.creatives)) return bad(res, 'CREATIVES_INVALID', 'creatives is a list of { creative_id }');
@@ -996,14 +1010,14 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (b.name !== undefined) next.name = textOf(b.name, 80);
   if (b.note !== undefined) next.note = textOf(b.note, 600) || null;
   if (b.goal !== undefined) next.goal = c.deal_type === 'exclusivity' || b.goal == null || b.goal === '' ? null : goalOf(b.goal)[0];
-  if (b.flight !== undefined) next.flight = { starts: b.flight.starts, ends: b.flight.ends };
+  if (flight !== undefined) next.flight = { starts: flight.starts, ends: flight.ends };
 
   next.targeting = normaliseTargeting(next.targeting);
   const named = b.targeting !== undefined && namedFeedsIn(b.targeting);
   if (named) return bad(res, 'NAMED_FEEDS_NOT_YET', `Live is bought by property and kind of viewing — ${named} cannot be booked by name`);
   const allowed = placementsFor(c.format);
   const pl = placementById(next.placement) || allowed[0];
-  if (!allowed.some(x => x.id === pl.id)) return bad(res, 'PLACEMENT_NOT_POSSIBLE', `A ${fmt.name} can’t run as ${pl.name}`);
+  if (!allowed.some(x => x.id === pl.id)) return bad(res, 'PLACEMENT_NOT_POSSIBLE', `${aType(fmt.name)} can’t run as ${pl.name}`);
   next.placement = pl.id;
   if (b.exposure !== undefined) {
     const wrong = checkExposure(c.format, { ...defaultExposure(c.format), ...b.exposure });
@@ -1012,7 +1026,9 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   next.exposure = normaliseExposure(next);
 
   if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
-  if (next.flight.ends < next.flight.starts) return bad(res, 'DATES_BACKWARDS');
+  if (next.flight.ends < next.flight.starts) {
+    return bad(res, 'DATES_BACKWARDS', `The flight ends ${dayOf(next.flight.ends)}, before it starts ${dayOf(next.flight.starts)}`);
+  }
   if (outsideDeal(res, next.flight, agreement(c.agreement_id))) return;
   if (c.status !== 'draft' && c.deal_type === 'impressions' && !(Number(next.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
   const moved = next.flight.starts !== c.flight.starts || next.flight.ends !== c.flight.ends;

@@ -10,7 +10,18 @@
 
 import { PROPERTIES, OVERLAY_PLATFORMS, STREAMS, DAYPARTS, countryList } from './inventory.js';
 
-const shown = v => (typeof v === 'string' ? `“${v}”` : JSON.stringify(v));
+/* What a refusal found, in words: a string in quotes, anything else as written — and an absent or
+   empty value as "nothing", never the machine's undefined (8 Dec 2026, UAT polish). */
+export const shown = v => (v == null || v === '' ? 'nothing' : typeof v === 'string' ? `“${v}”` : JSON.stringify(v));
+
+/* An ad type inside a sentence (8 Dec 2026, UAT polish): lower case like any common noun — except
+   the L-band, whose L is its shape — and, opening a sentence, with its article.
+   typeWord('Banner') → banner · typeWord('L-band') → L-band · aType('L-band') → An L-band */
+export const typeWord = name => String(name || '').replace(/^(?!L-)\w/, ch => ch.toLowerCase());
+export const aType = name => `${/^[aeiou]|^l-/i.test(name || '') ? 'An' : 'A'} ${typeWord(name)}`;
+
+/* "19 Dec" — a refusal reads a day the way every screen does; ISO stays on the wire */
+export const dayWords = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 /* A day is YYYY-MM-DD and has to exist: 2026-02-30 and "banana" are not days. */
 export const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
@@ -120,7 +131,7 @@ function specialDaypartRefusal(t) {
 export function flightRefusal(f) {
   if (!f || typeof f !== 'object') return ['DATES_REQUIRED', `A flight is a start and an end date — found ${shown(f)}`];
   return dayRefusal(f.starts, 'The start') || dayRefusal(f.ends, 'The end')
-    || (f.ends < f.starts ? ['DATES_BACKWARDS', `The flight ends ${f.ends}, before it starts ${f.starts}`] : null);
+    || (f.ends < f.starts ? ['DATES_BACKWARDS', `The flight ends ${dayWords(f.ends)}, before it starts ${dayWords(f.starts)}`] : null);
 }
 
 /* A creative's own settings on a campaign — where and when that one file may play. Known platforms

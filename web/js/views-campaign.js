@@ -289,7 +289,7 @@ async function paintDelivery(c) {
   if (!r.ok) { $('delivBox').innerHTML = '<div class="smallnote">No delivery yet.</div>'; return; }
   const { series, delivered, pace } = r.body;
   const ended = campEnded(c);
-  const report = `<button class="link cp-report" onclick="openReport({agreement:'${c.agreement_id}',campaign:'${c.id}'})">Build a report →</button>`;
+  const report = `<button class="link cp-report" onclick="openReport({agreement:'${c.agreement_id}',campaign:'${c.id}'})">New report</button>`;
   const facts = delivFactsHtml(r.body, ended);
   if (!pace) {
     $('delivBox').innerHTML = `

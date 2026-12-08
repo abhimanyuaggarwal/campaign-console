@@ -967,7 +967,9 @@
 .cp-main, .cside { display:flex; flex-direction:column; gap:16px; min-width:0; }
 /* the deal page's history (8 Dec 2026) — the campaign page's card, under the deal's campaigns */
 .card.dl-hist { padding:16px 18px 18px; display:flex; flex-direction:column; gap:12px; }
-.dstage { margin-top:2px; }
+/* half the card (8 Dec 2026, UAT polish): the page leads with its facts — Terms on the first screen —
+   and the player is there to recognise the creative, not to watch it */
+.dstage { margin-top:2px; width:50%; min-width:260px; }
 .dstage .stage { border-radius:7px; box-shadow:0 4px 18px rgba(16,24,40,.18); }
 
 /* the creatives card: a head (count · rotation · Add creative), then one row per creative */

@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-177 cases across 13 journeys. 94 run over HTTP alone (about half a second for the lot); 83 drive the console in headless Chrome.
+186 cases across 14 journeys. 97 run over HTTP alone (about half a second for the lot); 89 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, POL-01, POL-02, POL-03, POL-04, POL-05, POL-06, POL-07, POL-08, POL-09, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing, and how contested turns split by what each is owed. | BK-07, AV-04, AV-06, CAP-01, DEL-02, PIL-02 |
@@ -216,6 +216,20 @@ inherits what the one before it booked.
 | **PL-05** | Big numbers are said the way ad-ops says them, with the exact figure on hover | The demo world | A deal value is read from the list | It is shown in lakh or crore shorthand and carries the exact number in its title | `demo` | Console |
 | **PL-06** | A scenario swap changes the console without a restart | The demo world on screen | The world is reset to the empty scenario and the page reloaded | The console reflects the new world immediately | `demo` | Console |
 
+## Polish — the 8 Dec UAT
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **POL-01** | Every refusal carries a hint — the bare codes the UAT found now say what was found and what to do | A deal sent without dates, an unknown rate, a blank advertiser, an unknown ad type, a check with no file, a creative archived twice and one restored that never was | Each is sent | Each is refused 422 with its code and a hint in plain words — none reads undefined or Invalid Date | `demo` | HTTP |
+| **POL-02** | A flight edited by half moves only that half; an emptied date is named and found nothing | The Christmas week L-band, a draft flying 17–24 Dec on the Freshfizz deal | Only its start is moved, then its end is emptied, its start cleared, its end put before its start, and its end pushed past the deal | The move keeps the end; each refusal names the field and what it found in words (“found nothing”, “ends 15 Dec”) — never undefined or Invalid Date | `demo` | HTTP |
+| **POL-03** | The CSV keeps its dates as ISO — the one place a machine reads them | A report by Date | It is exported | Every day row (after the header, before the Total) starts with a YYYY-MM-DD day | `demo` | HTTP |
+| **POL-04** | An ad type inside a sentence keeps its own spelling — an L-band, banners, video spots | The uploader’s last step for an advertiser with no campaign, a file of the wrong type, and the inline upload sheet | Each is painted for L-bands and banners | They read “L-bands or banners”, “an L-band”, “Upload L-bands”, “Drop L-band files” — never l-band | `demo` | Console |
+| **POL-05** | A report by Date reads its days as 27 Nov, like every other screen | The Arena banner’s report, opened from its campaign page | It is run | The Date column reads “27 Nov”, not 2026-11-27 — the day the server sent, in the words every screen uses | `demo` | Console |
+| **POL-06** | The reports room has one name — Reports in the band, New report from a deal and from a campaign | The Arena deal and the Arena banner | Each page is opened | The deal head and the delivery card both offer New report, and it opens the report builder called New report | `demo` | Console |
+| **POL-07** | A page opens at its top — leaving the editor for the campaign does not keep the editor’s scroll | The Arena banner open in the editor, scrolled to the bottom | The editor is painted again, then hands over to the campaign page, as it does after booking or saving | Painted again, the editor keeps where you were; the campaign page opens at its top | `demo` | Console |
+| **POL-08** | The campaign page leads with its facts — the player is half the column and Terms sits above the fold | The Freshfizz L-band through the cricket | Its page is opened at 1440 × 900 | The player is at most half its card wide and the Terms card’s facts start inside the first screen | `demo` | Console |
+| **POL-09** | An overlay’s preview draws no player controls over it — the band’s base line stays readable | The Freshfizz L-band, the Arena banner, and a ticker | Each is previewed on the stage | No play bar is drawn over the L-band, the banner or the ticker; the spot’s placeholder and a pause still show the player | `demo` | Console |
+
 ## Reports
 
 | ID | Case | Given | When | Then | Starts from | Where |
@@ -276,7 +290,7 @@ inherits what the one before it booked.
 
 ## The smoke set
 
-77 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+81 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — One page: every section open, the act in the head, targeting is properties then viewing
@@ -339,6 +353,10 @@ inherits what the one before it booked.
 - **PL-02** — The console never uses a browser dialog
 - **PL-03** — Every date range in the product goes through the one calendar
 - **PL-04** — Screens speak to the backend only through the API layer
+- **POL-01** — Every refusal carries a hint — the bare codes the UAT found now say what was found and what to do
+- **POL-02** — A flight edited by half moves only that half; an emptied date is named and found nothing
+- **POL-05** — A report by Date reads its days as 27 Nov, like every other screen
+- **POL-08** — The campaign page leads with its facts — the player is half the column and Terms sits above the fold
 - **RP-01** — Saved reports open with delivery already on screen
 - **RP-02** — Distribution partners are reportable; screens and countries are not
 - **SV-01** — A wired live surface gets one creative, with its schedule and how long the answer took

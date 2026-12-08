@@ -305,8 +305,6 @@ function pickCreatives(ctx) {
   paintPick();
 }
 
-const anA = name => `${/^[aeiou]|^l-/i.test(name) ? 'an' : 'a'} ${name.replace(/^(?!L-)\w/, ch => ch.toLowerCase())}`;   // a banner · an L-band
-
 function chooseCreative() {
   const f = fmt();
   pickCreatives({
@@ -340,7 +338,7 @@ function paintPick() {
   const others = all.length - mine.length;
   const state = c => x.attached.includes(c.id) ? 'on this campaign'
     : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
-  const kind = formatName(x.format).replace(/^(?!L-)\w/, ch => ch.toLowerCase());   // banner · ticker · video spot · L-band
+  const kind = typeWord(formatName(x.format));   // banner · ticker · video spot · L-band
 
   grid.innerHTML = mine.length ? mine.map(c => {
     const st = state(c);
@@ -387,7 +385,7 @@ function uploadCreatives({ format, advertiser_id, advertiser, onSaved }) {
     onSaved: list => { closeSheet(); onSaved(list); },
     onCancel: () => closeSheet(),
   });
-  openSheet(`<div class="sh"><h2>Upload ${esc(name.toLowerCase())}s for ${esc(advertiser)}</h2>
+  openSheet(`<div class="sh"><h2>Upload ${esc(typeWord(name))}s for ${esc(advertiser)}</h2>
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb"><div id="up-inline"></div></div>
     <div class="sf upfoot" id="upfoot-inline"></div>`, true);

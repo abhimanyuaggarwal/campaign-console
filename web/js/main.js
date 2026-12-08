@@ -139,6 +139,11 @@ async function refresh() {
 }
 
 function render() {
+  // a new page opens at its top (8 Dec 2026, UAT polish — the campaign page used to open at whatever
+  // depth the editor had been scrolled to); the same page painted again keeps where you were
+  const at = hashNow();
+  if (at !== render.at) window.scrollTo(0, 0);
+  render.at = at;
   // the new screen arrives with a short rise rather than a cut
   const m = $('main');
   if (m) { m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap'); }

@@ -151,6 +151,13 @@ const invName = (kind, id) => (S.inv?.[kind] || []).find(x => x.id === id)?.name
 
 const formatName = id => S.formats.find(f => f.id === id)?.name || id;
 
+/* An ad type inside a sentence (8 Dec 2026, UAT polish — "an l-band"): lower case like any common
+   noun, except the L-band, whose L is its shape; anA gives it its article. The server words its
+   refusals the same way (validate.js typeWord / aType).
+   typeWord('Banner') → banner · typeWord('L-band') → L-band · anA('L-band') → an L-band */
+const typeWord = name => String(name || '').replace(/^(?!L-)\w/, ch => ch.toLowerCase());
+const anA = name => `${/^[aeiou]|^l-/i.test(name || '') ? 'an' : 'a'} ${typeWord(name)}`;
+
 const rateName = id => (S.inv?.rate_types || []).find(r => r.id === id)?.name || id;
 
 const listNames = (kind, ids, all) => !ids?.length ? all : ids.map(i => invName(kind, i)).join(', ');

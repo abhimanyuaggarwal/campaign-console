@@ -91,7 +91,7 @@ async function viewAgreement() {
       </div>
       ${dealPill(a)}
       <span class="eh-gap"></span>
-      <button class="btn ghost" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
+      <button class="btn ghost" onclick="openReport({agreement:'${a.id}'})">New report</button>
       ${dealOpen(a) ? `<button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>` : ''}
       ${dealMoreHtml(a, cs)}
     </div>

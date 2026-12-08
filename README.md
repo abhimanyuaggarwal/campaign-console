@@ -144,7 +144,10 @@ typed. An exclusivity on the last seat no longer collides with one on the first.
 
 Every creative previews the way a viewer meets it, and the geometry comes from the file's own
 dimensions — so an asset authored wrong looks wrong here instead of looking fine. The L-band preview
-squeezes the picture for real, which is how you catch a band that would cover the scorecard.
+squeezes the picture for real, which is how you catch a band that would cover the scorecard. An
+overlay's preview draws no play bar (8 Dec 2026, UAT polish): an overlay airs while the player's
+controls are hidden, and the bar sat over the L-band's base line. The spot's placeholder and a pause
+still show the player.
 
 Where an overlay sits is the **player's layout**, never a dial (1 Nov 2026): the player's display
 slots — `L-band 50` for an L-band, `Player bottom` for a banner or a ticker, `Player top` drawable but
@@ -253,6 +256,8 @@ No screen of someone else's opinions about which five numbers matter.
   that can run — known rows and columns, at least one of each (`REPORT_INVALID`, UAT S16); the list
   leaves out anything it cannot read rather than going blank.
 - **When it was counted** — the foot says "Counted by Slike to 8 Dec, 14:00" (UAT S5).
+- **Dates read as days** — a Date row says 27 Nov like every other screen; ISO (`2026-11-27`) stays in
+  the CSV, where a machine reads it (UAT polish).
 - **The CSV** (UAT S11) carries an id column after every Campaign, Deal and Advertiser column, so two of
   the same name stay apart, and a name that starts with `=` `+` `-` `@` is written with a leading quote so
   a spreadsheet shows it rather than running it.
@@ -333,11 +338,14 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
   dates belong to the place, so they stay) · **Remove** (asks first only when it was the last ready
   creative on a booked campaign — the one removal that takes it off air). **Add creative** opens the
   library sheet, which also offers **Upload new**; with two or more the rotation is a select on the card
-  (Even · Weighted · Sequential). The stage under the list plays the chosen one in the player.
+  (Even · Weighted · Sequential). The stage under the list plays the chosen one in the player, at
+  half the card (8 Dec 2026, UAT polish) — the page leads with its facts, so all of Terms is on the
+  first screen at 1440 × 900.
 - **Terms** — Deal (a link), Goal, Frequency, Streams, Properties, Placed on, Position (strips only —
   an L-band's L is the L-band), Geo, Daypart.
 - **Delivery** — lakh with the exact figure on hover, the Campaigns room's bar with its due-by-today
-  mark, the daily trend, Build a report. Under the bar, each with its micro-label and only where it
+  mark, the daily trend, **New report** (the room's own act — the deal page says the same, 8 Dec 2026,
+  UAT polish: one room, one name). Under the bar, each with its micro-label and only where it
   says something (8 Dec 2026, UAT S1/S3/S4): when **Behind**, **Needs a day** (what is left over the
   days left) next to **Averaging** (over the whole days counted — arithmetic, never a forecast); for a
   spot, **Watched to the end** and its rate; where a creative opens a website, **Taps** and CTR. The
