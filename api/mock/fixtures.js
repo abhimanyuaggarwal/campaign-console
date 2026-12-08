@@ -85,7 +85,8 @@ export function sampleCreatives(advs) {
       file: s.text ? { text: s.text } : s.file, url: s.url || null,
       landing_url: s.landing_url || null, language: s.language || [], labels: s.labels || [],
       encoding: s.format === 'spot' ? encodedNow(s.url) : null,
-      created_at: Date.now() - 4 * 864e5,
+      // the house gallery predates every seeded flight, so what aired existed on the day it aired
+      created_at: Date.now() - 20 * 864e5,
     }));
   }
   return out;

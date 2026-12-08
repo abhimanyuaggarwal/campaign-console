@@ -27,17 +27,15 @@ function paintDeals() {
           <th class="num">Delivered</th><th>Status</th></tr></thead>
         <tbody>${pageOf('deals', rows).map(a => `
           <tr class="click" onclick="go('agreement',{id:'${a.id}'})">
-            <td><b>${esc(a.name)}</b>
+            <td>${rowLink(`#deal/${a.id}`, `<b>${esc(a.name)}</b>`)}
               <div class="smallnote">${a.campaigns ? `${a.campaigns} campaign${a.campaigns > 1 ? 's' : ''} · ${a.formats.map(formatName).join(', ')}` : 'No campaigns yet'}${a.po_number ? ` · PO ${esc(a.po_number)}` : ''}</div></td>
             <td>${esc(a.advertiser)}
               <div class="smallnote">${a.agency ? `via ${esc(a.agency)}` : esc(a.category || 'Direct')}</div></td>
             <td>${fmtDate(a.starts)} – ${fmtDate(a.ends)}</td>
             <td class="num"><span title="${money(a.value)}">₹${lk(a.value)}</span>
               ${a.rate_type ? `<div class="smallnote">${esc(rateName(a.rate_type))}</div>` : ''}</td>
-            <td class="num">${a.goal
-              ? `<span title="${num(a.delivered)} of ${num(a.goal)}">${lk(a.delivered)} <span class="smallnote">of ${lk(a.goal)}</span></span>`
-              : `<span title="${num(a.delivered)}">${lk(a.delivered)}</span>`}</td>
-            <td>${statusPill(a.status)}</td>
+            <td class="num">${dealDeliveredHtml(a)}</td>
+            <td>${dealPill(a)}</td>
           </tr>`).join('')}</tbody>
       </table>`
     : all.length
@@ -89,9 +87,9 @@ async function viewAgreement() {
       <button class="eh-back" onclick="go('agreements')">←</button>
       <div class="eh-title">
         <h1>${esc(a.name)}</h1>
-        <div class="eh-sub">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ₹${lk(a.value)} · ${esc(a.owner)}</div>
+        <div class="eh-sub">${esc(a.advertiser)} · ${fmtDate(a.starts)} – ${fmtDate(a.ends)} · ₹${lk(a.value)} · ${esc(a.owner)} · ${idChip(a.id)}</div>
       </div>
-      ${statusPill(a.status)}
+      ${dealPill(a)}
       <span class="eh-gap"></span>
       <button class="btn ghost" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
       ${dealOpen(a) ? `<button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>` : ''}
@@ -126,7 +124,7 @@ function paintCampaignList() {
           <th class="num">Delivered</th><th>Status</th><th></th></tr></thead>
         <tbody>${pageOf('campaigns', rows).map(c => `
           <tr class="click" onclick="openCampaign('${c.id}')">
-            <td><b>${esc(c.name)}</b>
+            <td>${rowLink(`#campaign/${c.id}`, `<b>${esc(c.name)}</b>`)}
               <div class="smallnote ell">${esc(readbackOf(c.targeting) || 'Everything')}</div></td>
             <td>${esc(formatName(c.format))}<div class="smallnote">${esc(scheduleLine(c))}</div></td>
             <td>${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</td>
@@ -134,7 +132,7 @@ function paintCampaignList() {
               ? `<span title="${num(c.goal)}">${lk(c.goal)} impressions</span>`
               : '<span class="pill teal">Exclusive</span>'}</td>
             <td class="num"><span title="${num(c.delivered)}">${lk(c.delivered)}</span>${c.goal ? `<div class="smallnote">${Math.round((c.delivered / c.goal) * 100)}%</div>` : ''}</td>
-            <td>${statusPill(campStatus(c))}</td>
+            <td>${campPill(c)}</td>
             <td class="num" style="color:var(--faint)">›</td>
           </tr>`).join('')}</tbody>
       </table>`
@@ -183,7 +181,7 @@ async function peekDeal(id) {
         ${thumb(crs[0] || {}, 44)}
         <span class="pk"><b class="ell">${esc(c.name)}</b>
           <span class="ell quiet2">${esc(formatName(c.format))}</span></span>
-        ${statusPill(campStatus(c))}
+        ${campPill(c)}
       </div>
       <div class="cfacts">
         ${f('Sold as', c.deal_type === 'exclusivity' ? 'Exclusivity'
@@ -208,13 +206,13 @@ async function peekDeal(id) {
   openSide(`
     <div class="sh">
       <h2>${esc(d.name)}<div class="sub">${esc(d.advertiser)} · ${fmtDate(d.starts)} – ${fmtDate(d.ends)}</div></h2>
-      ${statusPill(d.status)}
+      ${dealPill(d)}
       <button class="btn ghost small" onclick="closeSheet();go('agreement',{id:'${d.id}'})">Manage</button>
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb">
       <div class="pfacts">
         ${fact('Value', d.value ? `<span title="${num(d.value)}">₹${lk(d.value)}</span>${d.rate_type ? ` <em class="fnote">${esc(rateName(d.rate_type))}</em>` : ''}` : '')}
-        ${fact('Delivered', d.goal ? `<span title="${num(d.delivered)} of ${num(d.goal)}">${lk(d.delivered)} of ${lk(d.goal)}</span>` : d.delivered ? lk(d.delivered) : '')}
+        ${fact('Delivered', d.goal || d.exclusives ? dealDeliveredHtml(d) : '')}
         ${fact('Buying through', esc(d.agency || 'Direct'))}
         ${fact('Sector', esc(d.category || '—'))}
         ${fact('PO / IO', esc(d.po_number || '—'))}

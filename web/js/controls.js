@@ -9,11 +9,6 @@ const UNIT_SETS = {
     { value: '100000', label: 'Lakh', note: '× 1,00,000' },
     { value: '10000000', label: 'Crore', note: '× 1,00,00,000' },
   ],
-  metric: [
-    { value: '1', label: 'Actual', note: 'as typed' },
-    { value: '1000', label: 'Thousand', note: '× 1,000' },
-    { value: '1000000', label: 'Million', note: '× 10,00,000' },
-  ],
 };
 const BIGNUM_UNITS = {};   // which dialect each field speaks
 
@@ -81,7 +76,12 @@ function togglePicker(id) {
   Object.values(PICKERS).forEach(s => { s.open = false; });
   pickerState(id).open = willOpen;
   syncPickers();
-  if (willOpen) setTimeout(() => { positionPicker(id); $(`q-${id}`)?.focus(); }, 0);
+  // opened: the search if it has one, else the chosen option (or the first), so arrows work at once
+  if (willOpen) setTimeout(() => {
+    positionPicker(id);
+    const root = $(id);
+    ($(`q-${id}`) || root?.querySelector('.plist .opt.on:not([disabled])') || root?.querySelector('.plist .opt:not([disabled]), .calgrid button:not([disabled])'))?.focus();
+  }, 0);
 }
 
 /* The panel is fixed to the viewport, not to the page, so nothing can clip it. It flips above the
@@ -119,7 +119,11 @@ window.addEventListener('resize', repositionOpenPickers);
 function closePickers() { Object.values(PICKERS).forEach(s => { s.open = false; }); syncPickers(); }
 
 function syncPickers() {
-  document.querySelectorAll('.picker').forEach(p => p.classList.toggle('open', !!PICKERS[p.id]?.open));
+  document.querySelectorAll('.picker').forEach(p => {
+    const open = !!PICKERS[p.id]?.open;
+    p.classList.toggle('open', open);
+    p.querySelector('.pickbtn')?.setAttribute('aria-expanded', String(open));
+  });
 }
 
 function setCount(root, n) {
@@ -169,7 +173,42 @@ function restorePickers() {
 /* mousedown, not click: by the time a click bubbles to document the option handler has already
    repainted the list, so the clicked node is detached and would read as a click outside. */
 document.addEventListener('mousedown', e => { if (!e.target.closest('.picker')) closePickers(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePickers(); });
+/* THE KEYBOARD (8 Dec 2026, UAT P15). Escape closes a menu and hands focus back to its button. Inside
+   an open menu the arrows walk its options; on a calendar they walk the days (a week up or down).
+   On a closed menu's button, Down opens it. */
+document.addEventListener('keydown', e => {
+  const root = e.target.closest?.('.picker');
+  if (e.key === 'Escape') {
+    const open = document.querySelector('.picker.open');
+    closePickers();
+    if (open) open.querySelector('.pickbtn')?.focus();
+    return;
+  }
+  if (!root || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  if (!PICKERS[root.id]?.open) {
+    if (e.target.classList.contains('pickbtn') && e.key === 'ArrowDown') { e.preventDefault(); togglePicker(root.id); }
+    return;
+  }
+  const days = [...root.querySelectorAll('.calgrid button:not([disabled])')];
+  if (days.includes(e.target)) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...root.querySelectorAll('.calgrid button')];
+    let i = all.indexOf(e.target) + step;
+    while (all[i] && all[i].disabled) i += Math.sign(step);
+    all[i]?.focus();
+    return;
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;   // a search box keeps its caret keys
+  const opts = [...root.querySelectorAll('.plist .opt:not([disabled])')].filter(o => !o.hidden);
+  if (!opts.length) return;
+  e.preventDefault();
+  const i = opts.indexOf(document.activeElement);
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? opts.length - 1
+    : e.key === 'ArrowDown' ? (i + 1) % opts.length : i <= 0 ? opts.length - 1 : i - 1;
+  opts[next].focus();
+});
 
 /* ---------- router ---------- */
 
@@ -220,7 +259,7 @@ function dateFilterHtml(key, kind) {
   </div>`;
   return `<span class="fchip ${cur ? 'on' : ''}" id="chip-${key}-dates">${
     pickerHtml(`d-${key}`, dateLabel(cur), 0, null, rangeCalHtml(ctx), foot)}
-    <button class="fx" onclick="setDatePreset('${key}','')">${I_X}</button>
+    <button class="fx" onclick="setDatePreset('${key}','')" aria-label="Clear the dates">${I_X}</button>
   </span>`;
 }
 
@@ -243,7 +282,7 @@ function inDateFilter(d, row, kind) {
   if (!d) return true;
   const t = today();
   if (kind === 'added') {
-    const day = new Date(row.created_at).toISOString().slice(0, 10);
+    const day = dayAt(row.created_at);
     if (d.mode === 'range') return day >= d.starts && day <= d.ends;
     const back = { d7: 6, d30: 29, d90: 89 }[d.mode];
     return back === undefined ? true : day >= addDays(t, -back);
@@ -267,12 +306,12 @@ function toolbarHtml(key, cfg) {
       ${I_SEARCH}<input id="q-${key}" value="${esc(FL[key].q)}" autocomplete="off"
         placeholder="Search" oninput="setFilter('${key}','q',this.value)">
       <button class="tclear" id="qx-${key}" hidden tabindex="-1"
-        onclick="$('q-${key}').value='';setFilter('${key}','q','');$('q-${key}').focus()">${I_X}</button>
+        onclick="$('q-${key}').value='';setFilter('${key}','q','');$('q-${key}').focus()" aria-label="Clear the search">${I_X}</button>
     </span>
     ${cfg.fields.map(f => `<span class="fchip ${FL[key][f.k] ? 'on' : ''}" id="chip-${key}-${f.k}">${
       selectHtml(`f-${key}-${f.k}`, f.options, { value: FL[key][f.k], name: f.name,
         onPick: v => setFilter(key, f.k, v) })}
-      <button class="fx" onclick="pickOption('f-${key}-${f.k}','',true);setFilter('${key}','${f.k}','')">${I_X}</button>
+      <button class="fx" onclick="pickOption('f-${key}-${f.k}','',true);setFilter('${key}','${f.k}','')" aria-label="Clear ${esc(f.name)}">${I_X}</button>
     </span>`).join('')}
     ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>
@@ -475,7 +514,7 @@ function rangeJump(ctx, id) {
 
 function pickerHtml(id, label, count, placeholder, optionsHtml, footer) {
   return `<div class="picker" id="${id}">
-    <button class="pickbtn" onclick="togglePicker('${id}')">
+    <button class="pickbtn" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false">
       <span class="lbl">${esc(label)}</span>
       ${count ? `<span class="cv">${count}</span>` : ''}
       <span class="ch">\u25be</span></button>
@@ -531,6 +570,7 @@ function pickOption(id, value, silent) {
     : (cur?.label || '');
   if (silent) return;
   togglePicker(id);
+  root.querySelector('.pickbtn')?.focus({ preventScroll: true });   // the choice made, the keyboard is back on its menu
   SELCB[id]?.(value);
 }
 

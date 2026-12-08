@@ -46,7 +46,7 @@ async function paintReportList() {
       <table><thead><tr><th>Report</th><th>Rows</th><th>Columns</th><th>Range</th><th></th></tr></thead>
       <tbody>${RP.saved.map(r => `
         <tr class="click" onclick="openSaved('${r.id}')">
-          <td><b>${esc(r.name)}</b><div class="smallnote">saved ${esc(AGO(r.updated_at))} by ${esc(String(r.by).split('@')[0])}</div></td>
+          <td>${rowLink(`#report/${r.id}`, `<b>${esc(r.name)}</b>`)}<div class="smallnote">saved ${esc(AGO(r.updated_at))} by ${esc(String(r.by).split('@')[0])}</div></td>
           <td>${r.config.dimensions.map(dimName).map(esc).join(' × ')}</td>
           <td class="smallnote">${r.config.metrics.map(metName).map(esc).join(', ')}</td>
           <td>${esc(rangeLabel(r.config.range?.preset || r.config.range?.from ? r.config.range : { preset: String(r.config.range || 14) }))}</td>
@@ -72,6 +72,17 @@ function openSaved(id) {
       dims: [...c.dimensions], mets: [...c.metrics], filters: JSON.parse(JSON.stringify(c.filters || {})) } });
   go('reporting');
   runReport();
+}
+
+// a report's address (#report/rep_…): the saved list may not be loaded yet when it is followed
+async function openSavedById(id) {
+  if (!RP.saved?.some(x => x.id === id)) {
+    const r = await API.reports.list();
+    RP.saved = r.ok ? r.body.reports : [];
+  }
+  if (RP.saved.some(x => x.id === id)) return openSaved(id);
+  RP.page = 'list'; go('reporting');
+  toast('That report isn’t saved any more', true);
 }
 
 async function delReport(id) {
@@ -130,9 +141,9 @@ function paintBuilder() {
               <span class="ord">${i + 1}</span>
               <span class="nm">${esc(dimName(d))}</span>
               <span class="qtools">
-                <button onclick="moveDim(${i},-1)" ${i === 0 ? 'disabled' : ''}>${I_UP}</button>
-                <button onclick="moveDim(${i},1)" ${i === q.dims.length - 1 ? 'disabled' : ''}>${I_DN}</button>
-                <button class="rm" onclick="dropDim('${d}')">${I_X}</button>
+                <button onclick="moveDim(${i},-1)" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(dimName(d))} up">${I_UP}</button>
+                <button onclick="moveDim(${i},1)" ${i === q.dims.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(dimName(d))} down">${I_DN}</button>
+                <button class="rm" onclick="dropDim('${d}')" aria-label="Remove ${esc(dimName(d))}">${I_X}</button>
               </span>
             </div>`).join('') || '<div class="smallnote">Pick at least one.</div>'}</div>
           ${unused.length ? `<span class="qadd">${pickerHtml('pkDim', '＋ Add a row', 0, 'Search',
@@ -151,9 +162,9 @@ function paintBuilder() {
           ${Object.keys(q.filters).length ? Object.entries(q.filters).map(([d, vals]) => `
             <div class="qfilter">
               <div class="fh"><span>${esc(dimName(d))}</span>
-                <button class="rm" onclick="dropFilter('${d}')">${I_X}</button></div>
+                <button class="rm" onclick="dropFilter('${d}')" aria-label="Remove this filter">${I_X}</button></div>
               <div class="fvals">
-                ${vals.map(v => `<button class="fval" onclick="dropFilterValue('${d}','${esc(v)}')">${esc(labelOfValue(d, v))}${I_X}</button>`).join('')}
+                ${vals.map(v => `<button class="fval" onclick="dropFilterValue('${d}','${esc(v)}')">${esc(labelOfValue(d, v))}<span class="sr">, remove</span>${I_X}</button>`).join('')}
                 ${pickerHtml(`pkF_${d}`, vals.length ? '＋' : 'Choose values…', 0, 'Search',
                   (RP.values[d] || []).filter(x => !vals.includes(x.value))
                     .map(x => `<button class="opt" onclick="addFilterValue('${d}','${esc(x.value)}')"><span class="nm">${esc(x.label)}</span></button>`).join('')
@@ -296,7 +307,7 @@ async function saveThisReport() {
   const r = await API.reports.save(body);
   if (!r.ok) return toast('Could not save it', true);
   RP.id = r.body.id; RP.name = r.body.name;
-  paintBuilder(); toast('Report saved');
+  paintBuilder(); writeHash(); toast('Report saved');
 }
 
 const describeReport = () => RP.q.dims.map(d => RP.schema.dimensions.find(x => x.id === d)?.name || d).join(' × ');

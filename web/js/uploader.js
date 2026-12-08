@@ -265,7 +265,7 @@ function upPaintRow(u, r) {
   const still = r.meta.kind === 'video' ? r.meta.poster : r.url;
   const thumb = `<span class="ul-thumb">${still ? `<img src="${still}" alt="">` : ''}</span>`;
   const x = busy || u.mode === 'replace' ? '<span></span>'
-    : `<button class="ul-x" title="Remove this file" onclick="event.stopPropagation();upRemove('${u.id}','${r.key}')">${I_X}</button>`;
+    : `<button class="ul-x" aria-label="Remove this file" onclick="event.stopPropagation();upRemove('${u.id}','${r.key}')">${I_X}</button>`;
   if (r.state === 'reading') {
     host.innerHTML = `${thumb}<div class="ul-name span"><b class="ell">${esc(r.name)}</b>
       <div class="ul-meta"><i class="spin"></i>Reading</div></div>${x}`;
@@ -508,7 +508,7 @@ function doneHtml(u) {
     const on = u.attached[c.id];
     return `<div class="ul-camp">
       <div class="grow"><b>${esc(c.name)}</b>
-        <div class="smallnote">${statusPill(campStatus(c))} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
+        <div class="smallnote">${campPill(c)} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
       ${on ? `<span class="ul-ok">✓ ${on.before.length ? 'In rotation' : 'Attached'}</span>
           <button class="link" onclick="upUndoAttach('${u.id}','${c.id}')">Undo</button>`
         : `<button class="btn ghost small" onclick="upAttach('${u.id}','${c.id}')">${c.creatives ? 'Add to rotation' : 'Attach'}</button>`}
@@ -575,7 +575,7 @@ function labelsHtml(id, list, placeholder = 'e.g. diwali, launch week') {
     <input id="${id}-in" placeholder="${list.length ? '' : esc(placeholder)}" maxlength="24"
       onkeydown="lblKey('${id}', event)" onblur="lblAdd('${id}', this)"></div>`;
 }
-const lblChips = id => LABELS[id].map((l, i) => `<span class="lblchip">${esc(l)}<button onclick="event.stopPropagation();lblDrop('${id}',${i})">${I_X}</button></span>`).join('');
+const lblChips = id => LABELS[id].map((l, i) => `<span class="lblchip">${esc(l)}<button onclick="event.stopPropagation();lblDrop('${id}',${i})" aria-label="Remove label ${esc(l)}">${I_X}</button></span>`).join('');
 function lblKey(id, e) {
   if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); lblAdd(id, e.target); }
   else if (e.key === 'Backspace' && !e.target.value && LABELS[id].length) lblDrop(id, LABELS[id].length - 1);
@@ -613,7 +613,7 @@ function pixelsHtml(key, list) {
       ${selectHtml(`pxe-${key.replace(':', '-')}-${i}`, evs.map(e => ({ value: e.id, label: e.name })),
         { value: t.event, onPick: v => { PIXEL_ROWS[key][i].event = v; } })}
       <input value="${esc(t.url)}" placeholder="https://" oninput="PIXEL_ROWS['${key}'][${i}].url=this.value">
-      <button class="upx" title="Remove" onclick="pxDrop('${key}',${i})">${I_X}</button>
+      <button class="upx" aria-label="Remove this pixel" onclick="pxDrop('${key}',${i})">${I_X}</button>
     </div>`).join('')}
     <button class="link" onclick="pxAdd('${key}')">+ Add a pixel</button></div>`;
 }
@@ -634,7 +634,7 @@ function pxDrop(key, i) { PIXEL_ROWS[key].splice(i, 1); pxRepaint(key); }
 /* the standalone page: Creatives › Upload */
 function uploadCreative() {
   makeUploader({ id: 'page', mode: 'page' });
-  S.view = 'upload'; renderUpload();
+  S.view = 'upload'; render();
 }
 
 function renderUpload() {

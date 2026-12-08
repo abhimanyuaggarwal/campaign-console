@@ -57,7 +57,7 @@ if (!up.ok) {
 }
 
 /* ---------- the browser, only if a ui case asked for one ---------- */
-let browser = null, page = null, consoleErrors = [], nativeDialog = null;
+let browser = null, page = null, consoleErrors = [], nativeDialog = null, lastLeaveAsked = false;
 
 async function browserUp() {
   if (page) return page;
@@ -68,7 +68,13 @@ async function browserUp() {
   await page.setViewport({ width: 1440, height: 900 });
   page.on('pageerror', e => consoleErrors.push('page error: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) consoleErrors.push(m.text().slice(0, 160)); });
-  page.on('dialog', async d => { nativeDialog = d.message(); await d.dismiss(); });
+  /* The browser's own "Leave site?" (beforeunload, UAT P13) is the one native question a page may ask —
+     the harness answers Leave, as a person moving on to the next case would, and does not count it as
+     a native dialog. Any other native dialog is recorded and refused. */
+  page.on('dialog', async d => {
+    if (d.type() === 'beforeunload') { lastLeaveAsked = true; return d.accept(); }
+    nativeDialog = d.message(); await d.dismiss();
+  });
   return page;
 }
 
@@ -98,6 +104,7 @@ for (const c of wanted) {
       const pg = await browserUp();
       consoleErrors = []; nativeDialog = null;
       await pg.goto(BASE + '/', { waitUntil: 'networkidle2' });
+      lastLeaveAsked = false;   // the previous case's leftovers don't count
       // wait for boot() rather than a fixed sleep: S is a script-scoped const, not a window property
       await pg.waitForFunction('typeof S !== "undefined" && S.formats.length > 0 && !!document.querySelector("#main table, #main .empty")', { timeout: 8000 });
       ctx.page = pg;
@@ -105,6 +112,7 @@ for (const c of wanted) {
       ctx.reload = async () => { await pg.goto(BASE + '/', { waitUntil: 'networkidle2' }); await wait(900); };
       ctx.errors = () => consoleErrors;
       ctx.nativeDialog = () => nativeDialog;
+      ctx.leaveAsked = () => { const was = lastLeaveAsked; lastLeaveAsked = false; return was; };
     }
 
     /* A case that hangs must fail, not stall the suite behind it. */

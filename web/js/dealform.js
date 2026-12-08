@@ -48,7 +48,7 @@ function dealSheet(d) {
           ${selectHtml('agAdvCat', (inv.categories || []).map(c => ({ value: c, label: c })))}</div>
       </div>
       <div class="field"><label>Deal name</label>
-        <input id="agName" placeholder="Arena — August push" value="${esc(d?.name || '')}"></div>
+        <input id="agName" placeholder="Arena — year-end push" value="${esc(d?.name || '')}"></div>
       <div class="field"><label>Dates</label>
         ${done ? `<input value="${fmtDate(d.starts)} – ${fmtDate(d.ends)}" disabled title="${d.status === 'cancelled' ? 'Cancelled' : 'Closed'} — its dates stay as they were">`
           : pickerHtml('pkDeal', `${fmtDate(AGD.range.starts)} – ${fmtDate(AGD.range.ends)}`, 0, null,
@@ -63,7 +63,7 @@ function dealSheet(d) {
       <button type="button" class="morelink" onclick="agMore()" id="agMoreBtn">${AGD.more ? '− Billing &amp; contact' : '＋ Billing &amp; contact'}</button>
       <div id="agMoreBox" ${AGD.more ? '' : 'hidden'}>
         <div class="cols">
-          <div class="field"><label>PO / IO number</label><input id="agPO" placeholder="MSIL/AUG/4471" value="${esc(d?.po_number || '')}"></div>
+          <div class="field"><label>PO / IO number</label><input id="agPO" placeholder="MSIL/YE/4471" value="${esc(d?.po_number || '')}"></div>
           <div class="field"><label>Payment terms</label>
             ${selectHtml('agTerms', [{ value: '', label: 'Not set' },
               ...(inv.payment_terms || []).map(t => ({ value: t, label: t,
@@ -78,7 +78,7 @@ function dealSheet(d) {
       <div class="err" id="agErr" style="color:var(--red);font-size:var(--t-xs)"></div>
     </div>
     <div class="sf"><button class="btn ghost" onclick="closeSheet()">Cancel</button>
-      <button class="btn" onclick="saveAgreement()">${d ? 'Save' : 'Create deal'}</button></div>`);
+      <button class="btn" onclick="once(this, saveAgreement)">${d ? 'Save' : 'Create deal'}</button></div>`);
   if (done) AGD.range = null;    // a closed deal's dates are not sent, so they cannot move
 }
 

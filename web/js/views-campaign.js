@@ -53,9 +53,9 @@ async function viewCampaign() {
       <button class="eh-back" onclick="campaignBack()">←</button>
       <div class="eh-title">
         <h1>${esc(c.name)}</h1>
-        <div class="eh-sub">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)} · ${esc(formatName(c.format))}</div>
+        <div class="eh-sub">${esc(ag.advertiser || '')} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)} · ${esc(formatName(c.format))} · ${idChip(c.id)}</div>
       </div>
-      ${statusPill(campStatus(c))}
+      ${campPill(c)}
       <span class="eh-gap"></span>
       ${act.join('')}
     </div>

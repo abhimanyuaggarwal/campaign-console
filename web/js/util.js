@@ -46,7 +46,11 @@ const money = n => '₹' + (Number(n) || 0).toLocaleString('en-IN');
    wonders whether the system read it, and nobody counts zeroes. Pasting a full number still works:
    on blur it is re-expressed in whichever unit says it most plainly. */
 
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+/* ONE CLOCK (8 Dec 2026, UAT P2): the business day is the Indian day, on every screen and on the
+   server alike — never whatever zone this browser happens to sit in. `dayAt` is the Indian day a
+   timestamp fell on. */
+const dayAt = ms => new Date(Number(ms) + 330 * 60000).toISOString().slice(0, 10);
+const today = () => dayAt(Date.now());
 
 const addDays = (iso, d) => new Date(Date.parse(iso + 'T00:00:00Z') + d * 864e5).toISOString().slice(0, 10);
 
@@ -69,18 +73,60 @@ function loadbar(on) {
   else el.classList.remove('on');
 }
 
+/* WHEN THE SERVER CAN'T BE REACHED (8 Dec 2026, UAT P14) every request used to fail silently. Now a
+   request that never got an answer comes back as `{ ok: false, status: 0, body: { error: 'UNREACHABLE' } }`
+   — a refusal like any other, so no screen half-happens — and one line under the band says so and
+   keeps asking. When the server answers again the line goes and `console:back` tells whoever was
+   waiting (the builder re-runs its check). */
 async function api(path, opts) {
   inflight++; loadbar(true);
   try {
-    const r = await fetch(path, {
-      ...opts,
-      headers: { 'content-type': 'application/json', 'x-user': USER, ...(opts?.headers || {}) },
-    });
+    let r;
+    try {
+      r = await fetch(path, {
+        ...opts,
+        headers: { 'content-type': 'application/json', 'x-user': USER, ...(opts?.headers || {}) },
+      });
+    } catch {
+      unreachable(true);
+      return { ok: false, status: 0, body: { error: 'UNREACHABLE', hint: 'Can’t reach the console server' } };
+    }
+    unreachable(false);
     let body = null;
     try { body = await r.json(); } catch { /* empty body is fine */ }
     return { ok: r.ok, status: r.status, body };
   } finally {
     if (--inflight <= 0) { inflight = 0; loadbar(false); }
+  }
+}
+
+/* ONE PRESS, ONE REQUEST (8 Dec 2026, UAT P12). An act that writes is locked from the press until
+   its answer comes back — greyed and marked busy — so a double-click can't make two of anything.
+   (The server is the second guard: an identical request within seconds gets the first answer.) */
+async function once(btn, fn) {
+  if (btn?.getAttribute?.('aria-busy') === 'true') return;
+  btn?.setAttribute?.('aria-busy', 'true');
+  if (btn) btn.disabled = true;
+  try { return await fn(); }
+  finally { if (btn?.isConnected) { btn.removeAttribute('aria-busy'); btn.disabled = false; } }
+}
+
+let offline = false, offlineTimer = null;
+function unreachable(down) {
+  if (down === offline) return;
+  offline = down;
+  let bar = $('offline');
+  if (!bar) {
+    bar = el('<div id="offline" class="offline" role="status" hidden>Can’t reach the console server — retrying</div>');
+    document.querySelector('.topbar')?.after(bar);
+  }
+  bar.hidden = !down;
+  clearInterval(offlineTimer);
+  if (down) {
+    // a cheap question, every few seconds, until someone answers
+    offlineTimer = setInterval(() => { fetch('/v2/inventory').then(r => { if (r.ok || r.status) unreachable(false); }).catch(() => {}); }, 3000);
+  } else {
+    document.dispatchEvent(new CustomEvent('console:back'));
   }
 }
 
@@ -188,10 +234,35 @@ function thumb(c, size = 44) {
 
 /* A campaign's word on screen. Past its last day it has ended, whatever the record still says —
    "Live" on a campaign that stopped last week is wrong where it is read. */
+/* A LIST ROW IS A LINK (8 Dec 2026, UAT P15, falls out of P3): its name is an anchor with the record's
+   address, so Tab reaches it, Enter opens it, and Cmd-click opens it in a new tab. The row itself
+   still opens on a click anywhere. A row that opens a side sheet rather than a page is a button. */
+const rowLink = (href, html) => `<a class="rowlink" href="${href}" onclick="rowLinkClick(event)">${html}</a>`;
+function rowLinkClick(e) { if (e.metaKey || e.ctrlKey || e.shiftKey) e.stopPropagation(); else e.preventDefault(); }
+const rowButton = html => `<a class="rowlink" href="#" role="button" onclick="event.preventDefault()">${html}</a>`;
+
 const campStatus = c => ['live', 'no creative', 'not placed', 'creative processing'].includes(c.status)
   && c.flight?.ends && c.flight.ends < today() ? 'ended' : c.status;
 
-function statusPill(status) {
+/* BOOKED, NOT STARTED (8 Dec 2026, UAT P8). A live campaign — or a live deal — whose first day is still
+   to come reads "Booked · starts 10 Dec", never Live: nothing of it is on air yet. Display only; the
+   record's status is still `live`, which is what the Campaigns room files under Upcoming. */
+const campPill = c => statusPill(campStatus(c), c.flight?.starts);
+const dealPill = a => statusPill(a.status, a.first_starts);
+
+/* A deal's delivery, like with like (UAT P7): its impressions campaigns' delivered against their
+   booked goals, and an exclusive's delivery as its own number beside it — never blended. */
+function dealDeliveredHtml(a) {
+  const parts = [];
+  if (a.goal) parts.push(`<span title="${num(a.delivered)} of ${num(a.goal)}">${lk(a.delivered)} <span class="smallnote">of ${lk(a.goal)}</span></span>`);
+  if (a.exclusives) parts.push(`<span title="${num(a.exclusive_delivered || 0)} on exclusivity">${lk(a.exclusive_delivered || 0)} <span class="smallnote">exclusive</span></span>`);
+  return parts.length ? parts.join('<br>') : '<span class="smallnote">—</span>';
+}
+
+function statusPill(status, starts) {
+  if (status === 'live' && starts && starts > today()) {
+    return `<span class="pill booked"><i class="dot"></i>Booked · starts ${esc(fmtDate(starts))}</span>`;
+  }
   const map = {
     live: ['green', 'Live'], draft: ['', 'Draft'], complete: ['', 'Complete'], paused: ['amber', 'Paused'],
     'no creative': ['amber', 'No creative'], 'not placed': ['amber', 'Not placed'],

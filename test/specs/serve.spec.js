@@ -9,7 +9,7 @@ import { test } from '../harness.js';
 const J = 'Serving a live stream';
 
 // today, at an Indian wall-clock hour — the demo flights roll around today, so any day near it is in
-const at = hour => `${new Date().toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00:00+05:30`;
+const at = hour => `${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00:00+05:30`;
 const ask = (over = {}) => ({ session_id: 'sess-1', property: 'toi', platform: 'web', country: 'India',
   content_type: 'live', ad_playing: false, content_id: 'toi24', at: at(15), ...over });
 
@@ -90,14 +90,18 @@ test({
 
 test({
   id: 'SV-06', journey: J, surface: 'api',
-  title: 'Outside its daypart a campaign is not served',
-  given: 'The same Freshfizz hold, evenings only',
-  when: 'The same viewer asks at 10 am',
-  then: 'The answer is none — nothing is booked for that hour',
+  title: 'Outside its daypart a campaign is not served — and Special Live has none',
+  given: 'The Arena banner on TOI FAST, moved to evenings; the Freshfizz hold on Cricbuzz Special Live',
+  when: 'A TOI viewer asks at 10 am and at 8 pm; a Cricbuzz Special Live viewer asks at 10 am',
+  then: 'The banner answers only in the evening; the Special Live hold answers at any hour, because an event airs when it airs',
   async run({ api, expect }) {
-    const r = await api.post('/v2/serve', ask({ property: 'cb', platform: 'android', content_id: 'indaus', at: at(10) }));
-    expect(r.body.answer, 'answer').toBe('none');
-    expect(r.body.reason, 'reason').toBe('NOTHING_BOOKED');
+    const t = (await api.get('/v2/campaigns/cmp_1007')).body.targeting;
+    const p = await api.patch('/v2/campaigns/cmp_1007', { targeting: { ...t, daypart: 'prime' } });
+    expect(p.status, 'moved to evenings').toBe(200);
+    expect((await api.post('/v2/serve', ask({ at: at(10) }))).body.reason, '10 am').toBe('NOTHING_BOOKED');
+    expect((await api.post('/v2/serve', ask({ at: at(20) }))).body.campaign_id, '8 pm').toBe('cmp_1007');
+    const cb = await api.post('/v2/serve', ask({ property: 'cb', platform: 'android', content_id: 'indaus', at: at(10) }));
+    expect(cb.body.campaign_id, 'Special Live at 10 am').toBe('cmp_1005');
   },
 });
 
@@ -193,7 +197,8 @@ test({
   },
 });
 
-const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+// days on the business clock — Indian time, like the server's today() (UAT P2)
+const day = n => new Date(Date.now() + 330 * 60000 + n * 864e5).toISOString().slice(0, 10);
 
 test({
   id: 'SV-12', journey: J, surface: 'api', tags: ['smoke'],

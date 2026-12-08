@@ -90,7 +90,12 @@ export function paceRatio(c) {
   return expected > 0 ? (c.delivered || 0) / expected : 1;
 }
 
-export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure, deal_type }) {
+/* What a campaign is still owed per day it has left, from `day` — the weight its contested turns are
+   shared by (serve.js, 8 Dec 2026). Arithmetic on its goal and its counted delivery. */
+const daysFrom = (day, ends) => Math.max(1, Math.round((Date.parse(ends + 'T00:00:00Z') - Date.parse(day + 'T00:00:00Z')) / 864e5) + 1);
+export const owedPerDay = (c, day = today()) => (c.goal ? Math.max(0, c.goal - (c.delivered || 0)) / daysFrom(day, c.flight.ends) : 0);
+
+export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure, deal_type, goal }) {
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
     !reservesNothing(c) &&
@@ -108,10 +113,17 @@ export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure,
 
   const combined = mine + others.reduce((t, c) => t + shareOf(c.exposure), 0);
 
-  // the order a contested turn would be settled in, as it stands today
-  const queue = [...others.map(c => ({ who: label(c).advertiser, pace: paceRatio(c), mine: false })),
-    { who: 'This campaign', pace: deal_type === 'exclusivity' ? -1 : 1, mine: true }]
-    .sort((a, b) => a.pace - b.pace);
+  /* How a contested turn would be shared, as it stands on the first day both run: an exclusive takes
+     them all; otherwise each campaign's part is what it is still owed per day left (serve.js). */
+  const from = flight.starts > today() ? flight.starts : today();
+  const mineOwed = deal_type === 'exclusivity' ? 0 : (Number(goal) || 0) / daysFrom(from, flight.ends);
+  const parts = [...others.map(c => ({ who: label(c).advertiser, owed: owedPerDay(c, from),
+    first: c.deal_type === 'exclusivity', mine: false })),
+    { who: 'This campaign', owed: mineOwed, first: deal_type === 'exclusivity', mine: true }];
+  const total = parts.reduce((t, p) => t + p.owed, 0);
+  const queue = parts.map(p => ({ who: p.who, mine: p.mine, first: p.first,
+    pct: p.first ? 100 : total > 0 ? Math.round((p.owed / total) * 100) : null }))
+    .sort((a, b) => (b.first - a.first) || ((b.pct ?? 0) - (a.pct ?? 0)));
 
   return {
     others: list,

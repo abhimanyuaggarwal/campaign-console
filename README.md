@@ -179,7 +179,8 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
 
 - **Campaign** — ad type (the only question until it is answered; then a row, locked on a booked
   campaign or a duplicate), **name** (defaults to `Ad type — Deal`; editing keeps the campaign's own),
-  sold as (Impressions · Exclusive), goal, flight (the one calendar), days.
+  sold as (Impressions · Exclusive), goal (a number and Thousand · Lakh · Crore — the words every
+  other screen reads back in; 8 Dec 2026), flight (the one calendar), days.
 - **Targeting** — properties, then the streams (FAST · Special Live · Live Streams) with their dayparts; anything the platform
   would refuse greys out where it sits, wearing the holder.
 - **Delivery** — first at, on screen, repeats every, the player's layout as a fact, and
@@ -193,7 +194,14 @@ with the ways out, or Fits / Just fits / Doesn't all fit with the levers (Trim t
 someone would write down, Run it N days); then the player, drawing the chosen creative under every
 delivery setting, with who else takes turns on the strip. The act is in the sticky head — **Save as
 draft · Book campaign** (or **Save changes**) — and when Book is held back, the reason sits beside it
-(Set the goal · Already promised · …). No availability answer, no Book.
+(Set the goal · Already promised · …). No availability answer, no Book. From the press until the
+answer both acts are locked and the pressed one reads **Booking…** / **Saving…** — a double-click once
+booked twice (UAT P12, 8 Dec 2026); the server also treats the identical request from the same person
+within five seconds as the same booking.
+
+Leaving with work unsaved asks first — a half-built campaign *and* an edit with changes not yet saved
+(`Leave without saving 2 changes?`), with the safe answer focused so Enter, Enter never discards; reload,
+Back past the console or closing the tab asks the browser's own question (UAT P13).
 
 **Duplicate** (the campaign page's ⋯) opens the editor as a new campaign from an old one: same ad type
 (locked), sold-as, goal, targeting, delivery, rotation and creatives, named `… (copy)`; the flight
@@ -321,6 +329,25 @@ one component shared with the editor's Creatives section (`pickCreatives`, `uplo
 ## Rules the code keeps
 
 - A refusal names the number we found next to the number we needed.
+- **One clock: Indian time** (8 Dec 2026, UAT P2). The server's `today()`, every screen's and serving's
+  are the date in India — flights, offers and dayparts turn over at midnight IST, never at UTC's or at
+  whatever zone a browser sits in.
+- **The edge checks everything a write stores** (`api/validate.js`, UAT P6): dates are `YYYY-MM-DD`
+  and real (`DATE_INVALID`); a goal is a whole number of impressions under 100 crore (`GOAL_INVALID`,
+  `GOAL_TOO_LARGE`); targeting takes only what we sell (`STREAM_REQUIRED` for no streams,
+  `STREAM_UNKNOWN` for on-demand, `PROPERTY_UNKNOWN`, `COUNTRY_UNKNOWN`, `DAY_UNKNOWN`,
+  `DAYPART_UNKNOWN`) and never a daypart on Special Live (`DAYPART_NOT_ON_SPECIAL`); an offer date in
+  the wrong shape is refused, never cleared; a deal's value is rupees, 0 or more; Slike's copies are
+  `https:` or our own path. A body that isn't JSON, a wrong-typed field, a route that doesn't exist —
+  each answers `{ error, hint }` in JSON, never an HTML stack trace.
+- **An edit can't quietly break a campaign** (UAT P5): an exclusive takes no goal
+  (`GOAL_NOT_FOR_EXCLUSIVE`); a flight can't move off a day with counted delivery
+  (`FLIGHT_CUTS_DELIVERY`, naming the first or last counted day); a creative's own restrictions must
+  be ones that can match — known platforms and properties, inside the campaign's properties, a window
+  that runs forwards and meets the flight (`ATTACHMENT_INVALID`); a flight that has already ended can't
+  be booked or activated (`FLIGHT_OVER`). Only a creative an edit *adds* must be bookable — one already
+  on the campaign whose offer has since ended stays as history and never blocks the edit that adds its
+  replacement (UAT P1).
 - Nothing airs until it has passed. A campaign with an uncleared creative waits.
 - The format decides what is possible. Impossible combinations are refused, never silently dropped.
 - Reported numbers are measured. The availability figure is a forecast and says so.
@@ -351,7 +378,10 @@ property, platform, country, content type, whether an ad is playing (optionally 
 `live_kind`: live is bought by property and kind, so a campaign bought on fewer than all three kinds is
 skipped `NEEDS_LIVE_KIND` when the request cannot say which kind this is, never guessed) — and
 gets **one overlay or none**: the live campaign whose zone holds this moment, the contested turn settled
-the way availability settles it (exclusivity, then furthest behind, then longest waiting), one creative
+by exclusivity first, then **shared** — each campaign's part of the turns in proportion to what it is
+still owed per day it has left, drawn per session from a stable hash so the split holds steady between
+count refreshes (8 Dec 2026, UAT P4: the furthest-behind campaign used to take every turn until the
+counts moved — 200 sessions to none), one creative
 chosen stably per session, the schedule (`first_at_s` · `hold_s` · `gap_s`), the player's `layout`, and
 `exclusive_session` when the campaign was sold exclusive — the player then runs no other ad in that
 session. The answer carries `answered_in_ms`; the player's own setup says how long it waits. Nothing is
@@ -373,7 +403,9 @@ The pre-roll break of a live surface carries its own Special line, pointing at
 `GET /v2/serve/preroll` with the same facts as the overlay request (no `ad_playing` — nothing is on
 screen yet). The answer is VAST 4.2: one inline linear ad with every copy Slike made, the website as
 the click-through, the agency's pixels on their events, and the campaign and creative ids that Slike's
-counting attributes starts and completes to — or an empty VAST, so the player falls through to the
+counting attributes starts and completes to. Every answer carries its own `<AdServingId>` and our own
+`<Impression>` first (`GET /v2/serve/seen`, which answers 204 and counts nothing — Slike counts), so a
+strict player SDK never refuses it for want of one (UAT P10, 8 Dec 2026) — or an empty VAST, so the player falls through to the
 next line of its setup. The reason for a "none" rides a header, never the body. The asks are in
 `docs/ASK-PLAYER-TEAM.md` (wire the line) and `docs/ASK-SLIKE-ANALYTICS.md` (encode on hand-off; count
 by ad id).
@@ -434,6 +466,15 @@ Notes for engineering:
   clash check** (`POST /v2/campaigns/:id/activate` can 409 with `ZONE_ALREADY_PROMISED`).
 - `complete` is recomputed from counted delivery, not stored as a decision.
 - An exclusivity campaign has no goal, so it never becomes `complete`; it simply ends with its flight.
+  A goal sent for one is refused (`GOAL_NOT_FOR_EXCLUSIVE`, 8 Dec 2026) — it once marked an exclusive
+  complete while it still held the zone.
+- **Booked, not started (8 Dec 2026, UAT P8).** A `live` campaign whose first day is still to come
+  reads **Booked · starts 10 Dec** on screen, never Live; so does a `live` deal whose booked campaigns
+  have all yet to start (`first_starts`). Display only — the status on the wire stays `live`, and the
+  Campaigns room files it under Upcoming.
+- **A deal's totals compare like with like (UAT P7).** Its `goal` is the sum of its *booked*
+  impressions campaigns' goals (a draft has promised nothing) and `delivered` is what those delivered;
+  an exclusive's delivery is `exclusive_delivered`, shown on its own, never blended in.
 - **Ended, never removed (8 Dec 2026).** A campaign with counted delivery cannot be deleted
   (`CAMPAIGN_HAS_DELIVERY`): its delivery, its deal's total and its history point at it. It is ended
   instead. Remove is for what never delivered — a draft, a booking made in error. `ended` and
@@ -520,11 +561,13 @@ handful of consts read at load time.
 | `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |
 | `js/views-creatives.js` | Creatives listing + the creative sheet (versions, details, Replace, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
-| `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |
+| `js/main.js` | Router (`go`) and **addresses** — every screen has one (`#campaign/cmp_1007`, `#deal/ag_1006`, `#report/rep_1001`, `#edit/…`, `#build/…`), written after each paint and followed on boot, Back and a pasted link (UAT P3); the leave guard and `beforeunload`; `refresh`, `render`, `boot` |
+| `js/a11y.js` | Kept true after every paint: labels tied to their fields, pressed states on toggles, focus put back when a repaint throws the focused control away (UAT P15) |
 
 Server side, one concern per file too: `server.js` (routes), `store.js` (shape + normalising),
 `inventory.js` / `formats.js` (what we sell), `availability.js` (the selling brain),
-`reporting.js` (facts + the report engine), `book.js` (the Campaigns room's phase and attention), `describe.js` (records into sentences), `serve.js` (the
+`reporting.js` (facts + the report engine), `validate.js` (what a write may store, checked once at
+the edge), `book.js` (the Campaigns room's phase and attention), `describe.js` (records into sentences), `serve.js` (the
 overlay answer and the pre-roll VAST), `encode.js` (the hand-off to Slike and its callback) — and
 `mock/` holding every invented record, which is what gets deleted when a real backend arrives.
 `test/` is the suite; `TEST-CASES.md` is generated from it.

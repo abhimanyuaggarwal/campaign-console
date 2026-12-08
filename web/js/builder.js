@@ -169,8 +169,8 @@ function renderBuild() {
       ${B.editing ? statusPill(B.status) : ''}
       <span class="eh-gap"></span>
       <span class="eh-why" id="gateCtx"></span>
-      ${f && (!B.editing || B.wasDraft) ? '<button class="btn ghost" onclick="saveDraft()">Save as draft</button>' : ''}
-      <button class="btn" id="bookBtn" onclick="${B.editing ? 'saveCampaign()' : 'bookCampaign()'}">${B.editing ? 'Save changes' : 'Book campaign'}</button>
+      ${f && (!B.editing || B.wasDraft) ? '<button class="btn ghost" id="draftBtn" onclick="act(\'draft\')">Save as draft</button>' : ''}
+      <button class="btn" id="bookBtn" onclick="act('${B.editing ? 'save' : 'book'}')">${B.editing ? 'Save changes' : 'Book campaign'}</button>
     </div>
     <div class="builder">
       <div class="bsecs">
@@ -208,10 +208,25 @@ function gateReason() {
   return '';
 }
 
+/* ONE PRESS, ONE BOOKING (8 Dec 2026, UAT P12): from the press until the answer, both acts are locked
+   and the pressed one says what it is doing — a double-click used to book twice. */
+async function act(kind) {
+  if (B.acting) return;
+  B.acting = kind; syncBook();
+  try { await ({ book: bookCampaign, save: saveCampaign, draft: saveDraft })[kind](); }
+  finally { B.acting = null; if (S.view === 'build') syncBook(); }
+}
+
 function syncBook() {
   const why = gateReason();
-  const b = $('bookBtn');
-  if (b) { b.disabled = !!why; b.title = why; }
+  const b = $('bookBtn'), d = $('draftBtn');
+  const busy = B.acting === 'book' || B.acting === 'save';
+  if (b) {
+    b.disabled = !!why || !!B.acting; b.title = why;
+    b.toggleAttribute('aria-busy', busy);
+    b.textContent = B.acting === 'book' ? 'Booking…' : B.acting === 'save' ? 'Saving…' : B.editing ? 'Save changes' : 'Book campaign';
+  }
+  if (d) { d.disabled = !!B.acting; d.toggleAttribute('aria-busy', B.acting === 'draft'); d.textContent = B.acting === 'draft' ? 'Saving…' : 'Save as draft'; }
   const c = $('gateCtx');
   if (c) c.textContent = B.checking ? '' : why;
   paintDaysHint();
@@ -357,13 +372,19 @@ function runAvailability() {
   clearTimeout(availTimer);
   B.checking = true; syncBook();
   availTimer = setTimeout(async () => {
-    const r = await API.availability.check({ targeting: B.t, flight: B.flight, deal_type: B.deal_type,
-      goal: Number(B.goal) || null, placement: B.placement, format: B.format,
-      exposure: B.exposure, exclude_campaign: B.editing || undefined,
-      agreement_id: B.agreement?.id });
-    B.avail = r.ok ? r.body : null;
-    B.checking = false;
-    paintRailAvail(); syncBook();
+    let r = null;
+    try {
+      r = await API.availability.check({ targeting: B.t, flight: B.flight, deal_type: B.deal_type,
+        goal: Number(B.goal) || null, placement: B.placement, format: B.format,
+        exposure: B.exposure, exclude_campaign: B.editing || undefined,
+        agreement_id: B.agreement?.id });
+    } finally {
+      // no answer is never a stale answer: the rail says it couldn't check, and Book waits (UAT P14)
+      B.avail = r?.ok ? r.body : null;
+      B.checking = false;
+      if (S.view === 'build') { paintRailAvail(); syncBook(); }
+    }
+    if (!r?.ok) return;
     // which options are even worth offering — held or fully-promised ones grey out where they are;
     // repaint only when the gating actually changed, so a search box never loses its focus to it
     API.availability.options({ flight: B.flight, goal: Number(B.goal) || null, placement: B.placement, format: B.format,
@@ -450,3 +471,6 @@ async function bookCampaign() {
   openCampaign(r.body.campaign.id, B.from);
   toast('Campaign booked');
 }
+
+// the server answered again after a silence: the zone check that went unanswered runs now (UAT P14)
+document.addEventListener('console:back', () => { if (S.view === 'build' && B.format) runAvailability(); });

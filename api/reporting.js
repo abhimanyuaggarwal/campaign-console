@@ -8,7 +8,7 @@
    you watch every morning belongs on the thing being watched; the thing you build once and
    re-run belongs here. */
 
-import { db, campaign, agreement, advertiser, creative, addDays, today, nextId, normaliseTargeting,
+import { db, campaign, agreement, advertiser, creative, addDays, today, dayAt, nextId, normaliseTargeting,
   reservesNothing } from './store.js';
 import { PROPERTIES, PARTNERS, FEEDS, feedsOf, DAYPARTS, countryList } from './inventory.js';
 import { byId as formatById, slotOf } from './formats.js';
@@ -168,7 +168,8 @@ function airsOn(a, d) {
   const cr = creative(a.creative_id);
   if (!cr || NEVER_AIRED.includes(cr.status)) return false;
   if (cr.ends_on && d > cr.ends_on) return false;
-  if (cr.archived_at && d >= new Date(cr.archived_at).toISOString().slice(0, 10)) return false;
+  if (cr.created_at && d < dayAt(cr.created_at)) return false;          // nothing airs before it existed
+  if (cr.archived_at && d >= dayAt(cr.archived_at)) return false;
   if ((a.starts && d < a.starts) || (a.ends && d > a.ends)) return false;
   return true;
 }
@@ -181,6 +182,17 @@ function whichAired(c, day, salt) {
   return could.length ? could[hash(`${c.id}|${day}|${salt}`) % could.length].creative_id : null;
 }
 export const hasAired = creativeId => facts.some(f => f.creative === creativeId);
+/* The first and last day a campaign has counted delivery on, or null — a flight may never be moved
+   off a day that was counted (UAT P5), or the page adds up days the flight no longer has. */
+export function countedSpan(campaignId) {
+  let first = null, last = null;
+  for (const f of facts) {
+    if (f.campaign !== campaignId || !f.imps) continue;
+    if (!first || f.day < first) first = f.day;
+    if (!last || f.day > last) last = f.day;
+  }
+  return first ? { first, last } : null;
+}
 
 export function seedDelivery() {
   facts.length = 0;

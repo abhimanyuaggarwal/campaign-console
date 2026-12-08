@@ -82,7 +82,7 @@ function paintBook() {
       <thead><tr><th>Campaign</th><th>Flight</th><th>Delivery</th><th>${tab.id === 'ended' ? 'Outcome' : 'Attention'}</th></tr></thead>
       <tbody>${pageOf('book', rows).map(c => `
         <tr class="click" onclick="openCampaign('${c.id}','book')">
-          <td><b>${esc(c.name)}</b><div class="smallnote ell">${esc(c.advertiser)} · ${esc(formatName(c.format))}</div></td>
+          <td>${rowLink(`#campaign/${c.id}`, `<b>${esc(c.name)}</b>`)}<div class="smallnote ell">${esc(c.advertiser)} · ${esc(formatName(c.format))}</div></td>
           <td>${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}<div class="smallnote">${esc(whenLine(c))}</div></td>
           <td>${deliveryCell(c)}</td>
           <td>${attentionCell(c)}</td>

@@ -21,17 +21,17 @@ test({
   id: 'BK-01', journey: J, tags: ['smoke'],
   title: 'A goal is a number and a unit, never a typed shorthand',
   given: 'A new campaign on a draft deal',
-  when: 'The goal is set to 5 Million',
-  then: 'The stored goal is 5,000,000 and the units offered are Actual, Thousand and Million',
+  when: 'The goal is set to 50 Lakh',
+  then: 'The stored goal is 50,00,000 and the units offered are Actual, Thousand, Lakh and Crore — the words every other screen reads back in',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
     await wait(400);
     expect(await ev(() => !!document.querySelector('#u-bGoal')), 'unit picker').toBeTruthy();
-    await ev(() => { const el = document.getElementById('bGoal'); el.value = '5'; pickOption('u-bGoal', '1000000', true); numEcho('bGoal'); });
+    await ev(() => { const el = document.getElementById('bGoal'); el.value = '50'; pickOption('u-bGoal', '100000', true); numEcho('bGoal'); });
     await wait(300);
     expect(await ev(() => B.goal), 'goal').toBe(5000000);
-    expect(await ev(() => UNIT_SETS.metric.map(u => u.label)), 'units').toEqual(['Actual', 'Thousand', 'Million']);
+    expect(await ev(() => [...document.querySelectorAll('#u-bGoal .opt .nm')].map(o => o.textContent)), 'units').toEqual(['Actual', 'Thousand', 'Lakh', 'Crore']);
   },
 });
 
@@ -102,7 +102,7 @@ test({
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await setGoal(ev, '5', '1000000');
+    await setGoal(ev, '50', '100000');
     await wait(2400);
     expect(await bookOff(ev), 'book blocked').toBeTruthy();
     expect(await ev(() => $('gateCtx').textContent), 'said beside it').toBe('Already promised');
@@ -118,7 +118,7 @@ test({
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
-    await setGoal(ev, '5', '1000000');
+    await setGoal(ev, '50', '100000');
     await clearZone(ev, wait);
     expect(await ev(() => B.avail?.verdict), 'verdict').toBe('clear');
     expect(await bookOff(ev), 'book enabled').toBeFalsy();
@@ -157,7 +157,7 @@ test({
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait, 'ag_1004');
     await ev(() => setFormat('band'));
-    await setGoal(ev, '5', '1000000');
+    await setGoal(ev, '50', '100000');
     await ev(() => { B.t.streams = ['fast']; B.t.properties = ['toi', 'et']; B.propMode = 'pick'; afterTargeting(); });
     await wait(2600);
     expect(await ev(() => B.avail?.capacity?.fit), 'fit').toBe('short');
@@ -287,7 +287,7 @@ test({
     expect(await ev(() => !!document.querySelector('#secCampaign .link')), 'ad type locked').toBeFalsy();
     expect(await ev(() => B.creatives.map(a => a.creative_id)), 'creative carried').toEqual(['cr_1011']);
     expect(await ev(() => B.flight.starts === today()), 'from today').toBeTruthy();
-    await setGoal(ev, '1', '1000000');
+    await setGoal(ev, '10', '100000');
     await clearZone(ev, wait);
     await ev(() => document.querySelector('#bookBtn').click());
     await wait(1500);
@@ -309,7 +309,7 @@ test({
     await ev(() => editCampaign('cmp_1007'));
     await wait(1800);
     expect(await ev(() => $('bName').value), 'its name').toBe('Arena banner — news and business');
-    await setGoal(ev, '2.5', '1000000');
+    await setGoal(ev, '25', '100000');
     await ev(() => setDays('weekdays'));
     await wait(600);
     const listed = await ev(() => document.querySelector('#railDiff').innerText);
@@ -324,7 +324,7 @@ test({
   },
 });
 
-const dayN = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const dayN = n => new Date(Date.now() + 330 * 60000 + n * 864e5).toISOString().slice(0, 10);
 
 test({
   id: 'BK-15', journey: J,

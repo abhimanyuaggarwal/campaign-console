@@ -22,7 +22,12 @@ export const nextId = prefix => `${prefix}_${++n}`;
    always gets the same id, so tests can address it and seeded delivery never shifts. */
 export const resetIds = () => { n = 1000; };
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/* ONE CLOCK (8 Dec 2026, UAT P2): the business runs on Indian time. Flights, offers, dayparts and
+   serving all turn over at midnight IST — the server's own zone and the browser's never decide what
+   day it is. `dayAt` is the Indian day a timestamp fell on. */
+export const IST_OFFSET_MS = 330 * 60000;
+export const dayAt = ms => new Date(Number(ms) + IST_OFFSET_MS).toISOString().slice(0, 10);
+export const today = () => dayAt(Date.now());
 export const addDays = (iso, d) => new Date(Date.parse(iso + 'T00:00:00Z') + d * 864e5).toISOString().slice(0, 10);
 
 export const advertiser = id => db.advertisers.find(a => a.id === id);
@@ -122,8 +127,16 @@ export function normaliseExposure(c = {}) {
    a campaign holding only creatives that cannot play YET is `creative processing`; one whose creatives
    can never play (needs a fix, offer ended, archived) has nothing to run — `no creative`, the same as
    an empty one. */
+/* An attachment whose own restriction can never be met — its window outside the flight, or limited
+   to properties the campaign doesn't run on — holds nothing that can air (UAT P5). */
+const canMatch = (a, c) => {
+  const f = c.flight;
+  if (f && ((a.starts && a.starts > f.ends) || (a.ends && a.ends < f.starts) || (a.starts && a.ends && a.ends < a.starts))) return false;
+  const props = c.targeting?.properties || [];
+  return !(a.properties?.length && props.length && !a.properties.some(p => props.includes(p)));
+};
 export const deriveStatus = c => {
-  const held = (c.creatives || []).map(a => creative(a.creative_id)).filter(Boolean);
+  const held = (c.creatives || []).filter(a => canMatch(a, c)).map(a => creative(a.creative_id)).filter(Boolean);
   if (!held.length) return 'no creative';
   if (!held.some(x => x.status === 'ready')) {
     return held.some(x => WAITING.includes(x.status)) ? 'creative processing' : 'no creative';

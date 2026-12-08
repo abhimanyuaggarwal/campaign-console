@@ -21,11 +21,37 @@ import { describeCampaign, everyWords } from './describe.js';
 import { answerFor, vastFor } from './serve.js';
 import { theBook } from './book.js';
 import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
-  zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired } from './reporting.js';
+  zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired, countedSpan } from './reporting.js';
+import { isDay, dayRefusal, goalOf, rupeesOf, textOf, targetingRefusal, flightRefusal,
+  attachmentRefusal } from './validate.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+
+/* THE SAME ASK TWICE IS ONE BOOKING (8 Dec 2026, UAT P12). A double-click on Book, Save as draft or
+   Create deal sent two requests and made two records. The screens lock the button while a request is
+   out; the server is the second guard: the identical request from the same person within a few
+   seconds gets the first answer again (marked `x-replayed`), and nothing new is made. Forgotten on
+   a world reset, so tests never meet an answer from the world before. */
+const REPLAY_MS = 5000;
+const replays = new Map();
+const CREATES = /^\/v2\/(agreements|agreements\/[^/]+\/campaigns|creatives|advertisers)$/;
+app.use((req, res, next) => {
+  if (req.method !== 'POST' || !CREATES.test(req.path)) return next();
+  const key = `${req.get('x-user') || ''}|${req.path}|${JSON.stringify(req.body ?? null)}`;
+  const now = Date.now();
+  for (const [k, v] of replays) if (now - v.at > REPLAY_MS) replays.delete(k);
+  const seen = replays.get(key);
+  if (seen) return res.status(seen.status).set('x-replayed', '1').json(seen.body);
+  const json = res.json.bind(res);
+  res.json = body => {
+    if (res.statusCode < 300) replays.set(key, { at: now, status: res.statusCode, body });
+    return json(body);
+  };
+  next();
+});
+app.use('/v2/mock/reset', (_req, _res, next) => { replays.clear(); next(); });
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 app.use(express.static(path.join(here, '..', 'web')));
@@ -38,7 +64,8 @@ app.use('/uploads', express.static(UPLOADS, { maxAge: '1h' }));
 // the packaged demo creatives (one of every format × media kind), served so the seed can point at them
 app.use('/samples', express.static(path.join(here, '..', 'samples'), { maxAge: '1h' }));
 
-const bad = (res, error, hint) => res.status(422).json({ error, hint });
+// a refusal names the rule, says it in words, and may carry what it found next to what it allows
+const bad = (res, error, hint, extra) => res.status(422).json({ error, hint, ...(extra || {}) });
 const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
 
 /* A CAMPAIGN SITS INSIDE ITS DEAL (2 Dec 2026). The deal is the paper the client signed; a flight that
@@ -212,6 +239,8 @@ app.post('/v2/creatives/preview', (req, res) => {
 });
 
 const httpsUrl = u => /^https:\/\/[^\s]+$/i.test(String(u || '').trim());
+// an offer date in the wrong shape is refused, never quietly cleared — cleared, the creative airs forever
+const offerRefusal = b => (b.ends_on == null || b.ends_on === '' ? null : dayRefusal(b.ends_on, 'The offer end'));
 
 /* Everything a version carries besides the file: the website a viewer may open, and the agency's
    pixels. Validated here so the UI cannot be the only guard. */
@@ -296,6 +325,8 @@ app.post('/v2/creatives', (req, res) => {
     'Say whose ad this is — a creative can only run on that advertiser’s deals');
   const { errs, meta } = creativeMeta({ trackers: b.trackers || [], landing_url: b.landing_url ?? null }, b.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
+  const offer = offerRefusal(b);
+  if (offer) return bad(res, ...offer);
 
   const at = Date.now(), by = user(req);
   const cr = {
@@ -344,6 +375,7 @@ app.post('/v2/creatives/:id/encoded', (req, res) => {
     VERSION_UNKNOWN: 'No such version of this creative',
     NOT_ENCODING: 'That version is not waiting for Slike',
     RENDITIONS_REQUIRED: 'Say which copies were made — width, height, bitrate and where each one is',
+    RENDITION_URL_INVALID: 'Each copy must be at an https:// address',
   }[err]);
   rederive();
   res.json(withPending(creative(req.params.id)));
@@ -388,6 +420,8 @@ app.patch('/v2/creatives/:id', (req, res) => {
   const by = user(req);
   const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
+  const offer = offerRefusal(b);
+  if (offer) return bad(res, ...offer);
   /* Moving a creative to another advertiser is the fix for the commonest intake mistake — the wrong
      name picked at upload. Only while nothing is booked on it, because a campaign already running it
      was checked against the advertiser it had at the time. */
@@ -495,16 +529,28 @@ app.post('/v2/advertisers', (req, res) => {
 });
 
 /* ---------- agreements ---------- */
+/* A deal's totals compare like with like (8 Dec 2026, UAT P7): `goal` is what its booked impressions
+   campaigns promised — a draft has promised nothing — and `delivered` is what those same campaigns
+   delivered. An exclusive has no goal, so what it delivered is its own number, never blended in.
+   `first_starts` is the earliest booked flight, so a deal whose campaigns have not started yet can
+   read "Booked · starts …" rather than Live (UAT P8). */
 const hydrate = ag => {
   const cs = campaignsOf(ag.id);
   const adv = advertiser(ag.advertiser_id);
+  const booked = cs.filter(c => c.status !== 'draft');
+  const sold = booked.filter(c => c.deal_type === 'impressions');
+  const owned = booked.filter(c => c.deal_type === 'exclusivity');
+  const sum = (list, k) => list.reduce((a, c) => a + (Number(c[k]) || 0), 0);
   return {
     ...ag,
     advertiser: adv?.name || '',
     category: adv?.category || null,
     campaigns: cs.length,
-    delivered: cs.reduce((a, c) => a + (c.delivered || 0), 0),
-    goal: cs.reduce((a, c) => a + (c.goal || 0), 0),
+    delivered: sum(sold, 'delivered'),
+    goal: sum(sold, 'goal'),
+    exclusive_delivered: sum(owned, 'delivered'),
+    exclusives: owned.length,
+    first_starts: booked.map(c => c.flight.starts).sort()[0] || null,
     formats: [...new Set(cs.map(c => c.format))],
   };
 };
@@ -522,11 +568,11 @@ app.get('/v2/agreements/:id', (req, res) => {
    The commercial shape (what was paid, how it was priced) sits with the deal; the paperwork
    (order number, terms, who to invoice) travels with it because reconciliation asks for it later. */
 const dealFields = b => ({
-  agency: (b.agency || '').trim() || null,
-  po_number: (b.po_number || '').trim() || null,
+  agency: textOf(b.agency, 80) || null,
+  po_number: textOf(b.po_number, 80) || null,
   payment_terms: PAYMENT_TERMS.includes(b.payment_terms) ? b.payment_terms : null,
   rate_type: RATE_TYPES.some(r => r.id === b.rate_type) ? b.rate_type : null,
-  contact_name: (b.contact_name || '').trim() || null,
+  contact_name: textOf(b.contact_name, 80) || null,
 });
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -535,15 +581,19 @@ app.post('/v2/agreements', (req, res) => {
   const b = req.body || {};
   const { advertiser_id, name, starts, ends, value, contact } = b;
   if (!advertiser(advertiser_id)) return bad(res, 'ADVERTISER_REQUIRED', 'Pick or add the advertiser');
-  if (!(name || '').trim()) return bad(res, 'NAME_REQUIRED', 'Name the deal');
+  if (!textOf(name, 120)) return bad(res, 'NAME_REQUIRED', 'Name the deal');
   if (!starts || !ends) return bad(res, 'DATES_REQUIRED');
+  const when = dayRefusal(starts, 'The start') || dayRefusal(ends, 'The end');
+  if (when) return bad(res, ...when);
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
-  if (contact && !EMAIL.test(String(contact).trim())) {
+  const [rupees, wrongValue] = value == null || value === '' ? [0, null] : rupeesOf(value);
+  if (wrongValue) return bad(res, ...wrongValue);
+  if (contact && !EMAIL.test(textOf(contact))) {
     return bad(res, 'CONTACT_INVALID', 'That does not look like an email address');
   }
   const ag = {
-    id: nextId('ag'), advertiser_id, name: name.trim(), starts, ends,
-    value: Number(value) || 0, owner: user(req), contact: (contact || '').trim(),
+    id: nextId('ag'), advertiser_id, name: textOf(name, 120), starts, ends,
+    value: rupees, owner: user(req), contact: textOf(contact),
     ...dealFields(b),
     status: 'draft', created_at: Date.now(),
     history: [{ at: Date.now(), by: user(req), changes: ['Deal created'] }],
@@ -594,11 +644,12 @@ app.patch('/v2/agreements/:id', (req, res) => {
   if (DEAL_DONE.includes(ag.status) && (moves('starts') || moves('ends'))) {
     return bad(res, 'DEAL_CLOSED', `${closedWords(ag)} — its dates stay as they were`);
   }
-  if (b.name !== undefined && !String(b.name).trim()) return bad(res, 'NAME_REQUIRED', 'Name the deal');
-  if (b.value !== undefined && !(Number.isFinite(Number(b.value)) && Number(b.value) >= 0)) {
-    return bad(res, 'VALUE_INVALID', 'The value is an amount in rupees, 0 or more');
-  }
-  if (b.contact && !EMAIL.test(String(b.contact).trim())) {
+  if (b.name !== undefined && !textOf(b.name, 120)) return bad(res, 'NAME_REQUIRED', 'Name the deal');
+  const when = (b.starts !== undefined && dayRefusal(b.starts, 'The start')) || (b.ends !== undefined && dayRefusal(b.ends, 'The end'));
+  if (when) return bad(res, ...when);
+  const [rupees, wrongValue] = b.value === undefined ? [ag.value, null] : rupeesOf(b.value);
+  if (wrongValue) return bad(res, ...wrongValue);
+  if (b.contact && !EMAIL.test(textOf(b.contact))) {
     return bad(res, 'CONTACT_INVALID', 'That does not look like an email address');
   }
   if (b.payment_terms && !PAYMENT_TERMS.includes(b.payment_terms)) return bad(res, 'TERMS_UNKNOWN', `Terms are one of ${PAYMENT_TERMS.join(', ')}`);
@@ -614,12 +665,12 @@ app.patch('/v2/agreements/:id', (req, res) => {
       campaigns: cut.map(c => ({ id: c.id, name: c.name, flight: c.flight })) });
   }
   const before = { ...ag };
-  const text = v => String(v ?? '').trim() || null;
-  if (b.name !== undefined) ag.name = String(b.name).trim();
+  const text = v => textOf(v, 80) || null;
+  if (b.name !== undefined) ag.name = textOf(b.name, 120);
   if (b.starts !== undefined) ag.starts = b.starts;
   if (b.ends !== undefined) ag.ends = b.ends;
-  if (b.value !== undefined) ag.value = Number(b.value);
-  if (b.contact !== undefined) ag.contact = String(b.contact || '').trim();
+  ag.value = rupees;
+  if (b.contact !== undefined) ag.contact = textOf(b.contact);
   for (const k of ['agency', 'po_number', 'payment_terms', 'rate_type', 'contact_name']) {
     if (b[k] !== undefined) ag[k] = text(b[k]);
   }
@@ -672,6 +723,28 @@ function advertiserRefusal(list, ag) {
   return x ? ['CREATIVE_WRONG_ADVERTISER', `${x.name} belongs to ${advertiser(x.advertiser_id)?.name || 'another advertiser'}, not ${advertiser(ag?.advertiser_id)?.name || 'this advertiser'}`] : null;
 }
 
+/* A goal is a promise of impressions; exclusivity promises the zone, not a number — a goal on one
+   once marked it complete and stopped it serving while it still held the zone (UAT P5). */
+const exclusiveGoalRefusal = goal => (goal != null && goal !== '' && goal !== 0
+  ? ['GOAL_NOT_FOR_EXCLUSIVE', 'An exclusive owns the zone for its flight — it has no impressions goal'] : null);
+
+/* A flight that has already ended can't be booked or activated — it would go straight to Live and
+   then read ended short (UAT P5). */
+const flightOverRefusal = flight => (flight.ends < today()
+  ? ['FLIGHT_OVER', `This flight ended ${dayOf(flight.ends)} — move it to today or later`, { flight, today: today() }] : null);
+
+/* Counted days belong to the flight that counted them: an edit may not move the flight off a day
+   that has delivery, or the page would add up days the flight no longer has (UAT P5). */
+function flightCutsDelivery(c, flight) {
+  const span = countedSpan(c.id);
+  if (!span) return null;
+  if (flight.starts > span.first) return ['FLIGHT_CUTS_DELIVERY',
+    `It has delivery from ${dayOf(span.first)} — the flight has to start on or before that day`, { first_counted: span.first, flight }];
+  if (flight.ends < span.last) return ['FLIGHT_CUTS_DELIVERY',
+    `It has delivery up to ${dayOf(span.last)} — the flight has to run to that day at least; end it instead`, { last_counted: span.last, flight }];
+  return null;
+}
+
 function attachRefusal(list, format) {
   for (const a of list) {
     const cr = creative(a.creative_id);
@@ -691,7 +764,19 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const fmt = formatById(b.format);
   if (!fmt) return bad(res, 'FORMAT_REQUIRED', 'Choose the ad type');
   if (!['impressions', 'exclusivity'].includes(b.deal_type)) return bad(res, 'DEAL_TYPE_REQUIRED', 'Choose Impressions or Exclusive');
-  if (!draft && b.deal_type === 'impressions' && !(Number(b.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
+  if (!draft && b.deal_type === 'impressions' && (b.goal == null || b.goal === '')) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
+  let goal = null;
+  if (b.deal_type === 'exclusivity') {
+    const g = exclusiveGoalRefusal(b.goal);
+    if (g) return bad(res, ...g);
+  } else if (b.goal != null && b.goal !== '') {
+    const [n, wrong] = goalOf(b.goal);
+    if (wrong) return bad(res, ...wrong);
+    goal = n;
+  }
+  const wrongTargeting = targetingRefusal(b.targeting);
+  if (wrongTargeting) return bad(res, ...wrongTargeting);
+  if (b.creatives !== undefined && !Array.isArray(b.creatives)) return bad(res, 'CREATIVES_INVALID', 'creatives is a list of { creative_id }');
 
   // where and when it shows — a property of the campaign, never of the file
   const allowed = placementsFor(b.format);
@@ -716,16 +801,19 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   if (!draft && !targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
 
   const flight = { starts: b.flight?.starts || ag.starts, ends: b.flight?.ends || ag.ends };
-  if (flight.ends < flight.starts) return bad(res, 'DATES_BACKWARDS');
+  const wrongFlight = flightRefusal(flight);
+  if (wrongFlight) return bad(res, ...wrongFlight);
   if (outsideDeal(res, flight, ag)) return;
+  const over = !draft && flightOverRefusal(flight);
+  if (over) return bad(res, ...over);
 
   const avail = checkAvailability({ targeting, flight, deal_type: b.deal_type,
-    goal: Number(b.goal) || null, placement: pl.id, advertiser_id: ag.advertiser_id });
+    goal, placement: pl.id, advertiser_id: ag.advertiser_id });
   // a draft reserves nothing, so it is never blocked — the check happens when it is activated
   if (!draft && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
 
   const creatives = normaliseCreatives(b).filter(a => creative(a.creative_id));
-  const refusal = attachRefusal(creatives, b.format);
+  const refusal = attachRefusal(creatives, b.format) || attachmentRefusal(creatives, { targeting, flight });
   if (refusal) return bad(res, ...refusal);
   const wrongAdv = advertiserRefusal(creatives, ag);
   if (wrongAdv) return bad(res, ...wrongAdv);
@@ -733,14 +821,14 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
 
   const c = {
     id: nextId('cmp'), agreement_id: ag.id,
-    name: (b.name || `${fmt.name} — ${ag.name}`).slice(0, 80),
+    name: textOf(b.name, 80) || `${fmt.name} — ${ag.name}`.slice(0, 80),
     format: b.format, deal_type: b.deal_type,
-    goal: b.deal_type === 'impressions' ? Number(b.goal) : null,
-    note: (b.note || '').trim() || null,
+    goal,
+    note: textOf(b.note, 600) || null,
     placement: pl.id, exposure,
     targeting, flight, creatives, rotation,
     delivered: 0,
-    status: draft ? 'draft' : deriveStatus({ format: b.format, creatives, goal: b.goal, delivered: 0, targeting }),
+    status: draft ? 'draft' : deriveStatus({ format: b.format, creatives, goal, delivered: 0, targeting, flight }),
     created_at: Date.now(), booked_on: draft ? null : today(),
     history: [{ at: Date.now(), by: user(req), changes: [draft ? 'Saved as a draft' : 'Campaign booked'] }],
   };
@@ -865,9 +953,33 @@ app.patch('/v2/campaigns/:id', (req, res) => {
     return bad(res, 'DEAL_TYPE_LOCKED', 'Sold-as is locked once booked — duplicate the campaign instead');
 
   const fmt = formatById(c.format);
+  /* Everything an edit can send is checked before anything is copied (UAT P5, P6). */
+  if (b.name !== undefined && !textOf(b.name, 80)) return bad(res, 'NAME_REQUIRED', 'Name the campaign');
+  if (c.deal_type === 'exclusivity') {
+    const g = exclusiveGoalRefusal(b.goal);
+    if (g) return bad(res, ...g);
+  } else if (b.goal != null && b.goal !== '') {
+    const [, wrong] = goalOf(b.goal);
+    if (wrong) return bad(res, ...wrong);
+  }
+  const wrongTargeting = targetingRefusal(b.targeting);
+  if (wrongTargeting) return bad(res, ...wrongTargeting);
+  if (b.flight !== undefined) {
+    const wrongFlight = flightRefusal(b.flight);
+    if (wrongFlight) return bad(res, ...wrongFlight);
+  }
+  if (b.creatives !== undefined && !Array.isArray(b.creatives)) return bad(res, 'CREATIVES_INVALID', 'creatives is a list of { creative_id }');
+  if (b.rotation !== undefined && !ROTATIONS.some(r => r.id === b.rotation)) {
+    return bad(res, 'ROTATION_UNKNOWN', `Rotation is one of ${ROTATIONS.map(r => r.id).join(', ')} — found ${JSON.stringify(b.rotation)}`);
+  }
+
   const before = JSON.parse(JSON.stringify(c));
   const next = { ...c };
   for (const k of EDITABLE) if (b[k] !== undefined) next[k] = b[k];
+  if (b.name !== undefined) next.name = textOf(b.name, 80);
+  if (b.note !== undefined) next.note = textOf(b.note, 600) || null;
+  if (b.goal !== undefined) next.goal = c.deal_type === 'exclusivity' || b.goal == null || b.goal === '' ? null : goalOf(b.goal)[0];
+  if (b.flight !== undefined) next.flight = { starts: b.flight.starts, ends: b.flight.ends };
 
   next.targeting = normaliseTargeting(next.targeting);
   const named = b.targeting !== undefined && namedFeedsIn(b.targeting);
@@ -886,6 +998,9 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (next.flight.ends < next.flight.starts) return bad(res, 'DATES_BACKWARDS');
   if (outsideDeal(res, next.flight, agreement(c.agreement_id))) return;
   if (c.status !== 'draft' && c.deal_type === 'impressions' && !(Number(next.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
+  const moved = next.flight.starts !== c.flight.starts || next.flight.ends !== c.flight.ends;
+  const flightWrong = moved && (flightCutsDelivery(c, next.flight) || (c.status !== 'draft' && flightOverRefusal(next.flight)));
+  if (flightWrong) return bad(res, ...flightWrong);
 
   // the same clash rule as booking — an edit cannot take what someone else already owns
   const avail = checkAvailability({ targeting: next.targeting, flight: next.flight, deal_type: c.deal_type,
@@ -894,7 +1009,14 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (c.status !== 'draft' && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
   if (b.creatives !== undefined || b.creative_ids !== undefined) next.creatives = normaliseCreatives(b);
   next.creatives = (next.creatives || []).filter(a => creative(a.creative_id));
-  const refusal = attachRefusal(next.creatives, c.format) || advertiserRefusal(next.creatives, agreement(c.agreement_id));
+  /* Only what this edit ADDS is held to "can it be booked" (UAT P1): a creative already on the campaign
+     whose offer has since ended stays there as history and simply doesn't air — it must never block
+     the very edit that adds its replacement. Whose it is, and where it may play, are checked for all. */
+  const had = new Set((c.creatives || []).map(a => a.creative_id));
+  const added = next.creatives.filter(a => !had.has(a.creative_id));
+  const refusal = attachRefusal(added, c.format)
+    || attachmentRefusal(next.creatives, { targeting: next.targeting, flight: next.flight })
+    || advertiserRefusal(next.creatives, agreement(c.agreement_id));
   if (refusal) return bad(res, ...refusal);
   Object.assign(c, next);
   c.owns = describeCampaign(c);
@@ -916,6 +1038,8 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
   if (c.deal_type === 'impressions' && !(Number(c.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal first');
   if (!c.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams first');
   if (!(c.creatives || []).length) return bad(res, 'CREATIVE_REQUIRED', 'Attach a creative first');
+  const over = flightOverRefusal(c.flight);
+  if (over) return bad(res, ...over);
 
   const avail = checkAvailability({ targeting: c.targeting, flight: c.flight, deal_type: c.deal_type,
     goal: Number(c.goal) || null, placement: c.placement, exclude_campaign: c.id,
@@ -1014,10 +1138,14 @@ app.get('/v2/serve', (req, res) => { const { status, body } = answerFor(req.quer
 app.get('/v2/serve/preroll', (req, res) => {
   const { body } = answerFor(req.query || {}, 'preroll');
   res.set('x-console-answer', body.answer === 'spot'
-    ? `spot; campaign=${body.campaign_id}; creative=${body.creative.id}` : `none; reason=${body.reason}`);
+    ? `spot; campaign=${body.campaign_id}; creative=${body.creative.id}; serving=${body.serving_id}` : `none; reason=${body.reason}`);
   res.set('x-answered-in-ms', String(body.answered_in_ms));
   res.type('application/xml').send(vastFor(body, `${req.protocol}://${req.get('host')}`));
 });
+
+/* Our own VAST Impression (UAT P10). It acknowledges the showing and counts nothing: Slike counts
+   (user call, 1 Nov 2026). It exists because a strict player SDK refuses an InLine ad without one. */
+app.get('/v2/serve/seen', (_req, res) => res.status(204).end());
 
 /* ---------- availability ---------- */
 app.post('/v2/availability', (req, res) => {
@@ -1044,7 +1172,7 @@ app.post('/v2/availability', (req, res) => {
      strip's queue means nothing to a spot. Exclusivity above stays zone-wide, every format. */
   const slot = b.format ? slotOf(b.format) : askedPl?.accepts?.includes('spot') ? 'preroll' : 'outstream';
   // the SAME defaulted flight as the block check — two answers about two windows would disagree
-  out.sharing = slot === 'outstream' ? sharingTheStrip({ targeting, flight, deal_type: b.deal_type,
+  out.sharing = slot === 'outstream' ? sharingTheStrip({ targeting, flight, deal_type: b.deal_type, goal: Number(b.goal) || null,
     exclude_campaign: b.exclude_campaign, exposure: b.exposure }) : null;
   if (out.verdict === 'clear') {
     out.capacity = zoneCapacity({ targeting, flight, goal: Number(b.goal) || null,
@@ -1106,6 +1234,16 @@ app.post('/v2/availability/options', (req, res) => {
    demoing a particular corner) can swap the whole world in one call to /v2/mock/reset. */
 mockRoutes(app, { uploads: UPLOADS });
 loadScenario(process.env.SCENARIO || 'demo', { uploads: UPLOADS });
+
+/* Nothing answers in HTML (UAT P6): a body that isn't JSON, or a value of a type no route expected,
+   comes back as `{ error, hint }` like every other refusal — never a stack trace. */
+app.use('/v2', (_req, res) => res.status(404).json({ error: 'NOT_FOUND', hint: 'No such route' }));
+app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'BODY_NOT_JSON', hint: 'The body must be JSON' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'BODY_TOO_LARGE', hint: 'That request is too large' });
+  console.error(err);
+  res.status(500).json({ error: 'SERVER_ERROR', hint: 'Something went wrong on our side — nothing was saved' });
+});
 
 const PORT = process.env.PORT || 4100;
 app.listen(PORT, () => console.log(`Campaign Console → http://localhost:${PORT}`));

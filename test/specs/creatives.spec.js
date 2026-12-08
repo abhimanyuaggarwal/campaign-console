@@ -311,7 +311,7 @@ test({
   then: 'The player is handed version 2 at once; version 1 is in the history, replaced by version 2',
   async run({ api, expect }) {
     const ask = { session_id: 's', property: 'toi', platform: 'web', country: 'India', content_type: 'live',
-      ad_playing: false, content_id: 'toi24', at: `${new Date().toISOString().slice(0, 10)}T15:00:00+05:30` };
+      ad_playing: false, content_id: 'toi24', at: `${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)}T15:00:00+05:30` };
     const v = await api.post('/v2/creatives/cr_1011/versions', { file: BANNER({ name: 'arena_banner_fixed.png', width: 1280, height: 214 }) });
     expect(v.status, 'taken').toBe(201);
     expect(v.body.version, 'version 2 is the one').toBe(2);
@@ -354,12 +354,12 @@ test({
   when: 'Its offer-ends date is set to yesterday',
   then: 'It reads ended, its campaign has nothing to run, the player gets nothing from it, and it cannot be booked',
   async run({ api, expect }) {
-    const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    const y = new Date(Date.now() + 330 * 60000 - 864e5).toISOString().slice(0, 10);
     const r = await api.patch('/v2/creatives/cr_1011', { ends_on: y });
     expect(r.body.status, 'ended').toBe('ended');
     expect((await api.get('/v2/campaigns/cmp_1007')).body.status, 'campaign').toBe('no creative');
     const ask = { session_id: 's', property: 'toi', platform: 'web', country: 'India', content_type: 'live',
-      ad_playing: false, content_id: 'toi24', at: `${new Date().toISOString().slice(0, 10)}T15:00:00+05:30` };
+      ad_playing: false, content_id: 'toi24', at: `${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)}T15:00:00+05:30` };
     expect((await api.post('/v2/serve', ask)).body.answer, 'not served').toBe('none');
     const b = await bookBanner(api, [{ creative_id: 'cr_1011' }]);
     expect(b.body.hint, 'refused by name').toContain('offer that has ended');

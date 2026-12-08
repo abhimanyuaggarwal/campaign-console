@@ -77,7 +77,7 @@ function paintCampaignSec() {
         ? `<b class="bval">${B.deal_type === 'impressions' ? 'Impressions' : 'Exclusive'}</b>`
         : `<div class="seg small">${[['impressions', 'Impressions'], ['exclusivity', 'Exclusive']].map(([v, l]) => `
             <button class="${B.deal_type === v ? 'on' : ''}" onclick="setDeal('${v}')">${l}</button>`).join('')}</div>`)}
-      ${B.deal_type === 'impressions' ? ruleRow('Goal', bigNumHtml('bGoal', { value: B.goal, units: 'metric', quiet: true, defaultUnit: '1000000', placeholder: '0' })) : ''}
+      ${B.deal_type === 'impressions' ? ruleRow('Goal', bigNumHtml('bGoal', { value: B.goal, units: 'indian', quiet: true, defaultUnit: '100000', placeholder: '0' })) : ''}
       ${ruleRow('Flight', pickerHtml('pkFlight', `${fmtDate(B.flight.starts)} – ${fmtDate(B.flight.ends)}`, 0, null, flightCalHtml(), momentRow()))}
       <div id="daysRow"></div>
     </div>`;
@@ -89,7 +89,7 @@ function paintDays() {
   const el = $('daysRow');
   if (!el) return;
   el.innerHTML = ruleRow('Days', `<div class="dows">${DOW.map(([id, letter, name]) => `
-      <button class="dow ${activeDays().includes(id) ? 'on' : ''}" title="${name}" onclick="toggleDayOfWeek('${id}')">${letter}</button>`).join('')}</div>
+      <button class="dow ${activeDays().includes(id) ? 'on' : ''}" aria-label="${name}" aria-pressed="${activeDays().includes(id)}" onclick="toggleDayOfWeek('${id}')">${letter}</button>`).join('')}</div>
     <div class="daypresets">${[['', 'Every day'], ['weekdays', 'Weekdays'], ['weekends', 'Weekends']].map(([v, l]) => `
       <button class="dpreset ${dayPresetOf() === v ? 'on' : ''}" onclick="setDays('${v}')">${l}</button>`).join('')}</div>
     <span class="dhint" id="daysHint"></span>`);

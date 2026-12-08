@@ -21,7 +21,7 @@
 
 import { db, agreement, advertiser, creative, normaliseTargeting, wiredAt } from './store.js';
 import { PROPERTIES, PLATFORMS, FEEDS, STREAMS } from './inventory.js';
-import { paceRatio } from './availability.js';
+import { paceRatio, owedPerDay } from './availability.js';
 import { layoutPayload, slotOf } from './formats.js';
 
 export const REQUEST_FIELDS = ['session_id', 'property', 'platform', 'country', 'content_type', 'ad_playing'];
@@ -56,6 +56,26 @@ const hash = s => {
   return h;
 };
 
+/* THE CONTESTED TURN (8 Dec 2026, UAT P4). Exclusivity first, because that is what the word means.
+   Otherwise the turns are SHARED, each campaign's share in proportion to what it is still owed per day
+   it has left — so the split follows the goals and a campaign that falls behind gets more. It is drawn
+   per session from a stable hash, so the split holds steady between count refreshes; before this, the
+   furthest-behind campaign took every turn until the counts moved, and between refreshes that was
+   200 sessions to none. Not a knob. */
+function takeTheTurn(ranked, session, day) {
+  const owner = ranked.find(x => x.c.deal_type === 'exclusivity');
+  if (owner) return owner;
+  const weights = ranked.map(x => owedPerDay(x.c, day));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return ranked.slice().sort((a, b) => paceRatio(a.c) - paceRatio(b.c))[0];
+  let r = (hash(`${session}|${day}|turn`) % 1e6) / 1e6 * total;
+  for (let i = 0; i < ranked.length; i++) { r -= weights[i]; if (r < 0) return ranked[i]; }
+  return ranked[ranked.length - 1];
+}
+
+let served = 0;
+const servingId = () => `cc-${Date.now().toString(36)}-${(++served).toString(36)}`;
+
 /* Which of a campaign's creatives this session gets. Random but stable: the session id seeds the
    draw, so one viewer meets the same file every time it asks and many viewers split the way the
    rotation says. "One after another" needs a sequence we only hold where we hold a session, and a
@@ -77,7 +97,10 @@ function chooseCreative(c, files, session) {
 export function answerFor(q = {}, slotAsked) {
   const t0 = performance.now();
   const slot = slotAsked || q.slot || 'outstream';
-  const done = out => ({ ...out, slot, answered_in_ms: Math.round((performance.now() - t0) * 100) / 100 });
+  /* Every answer that names an ad carries its own serving id (VAST 4.2's AdServingId, UAT P10), so a
+     player's log, Slike's count and this console's header can be matched to the one answer. */
+  const done = out => ({ ...out, ...(out.answer !== 'none' ? { serving_id: servingId() } : {}), slot,
+    answered_in_ms: Math.round((performance.now() - t0) * 100) / 100 });
   const none = (reason, extra = {}) => ({ status: 200, body: done({ answer: 'none', reason, ...extra }) });
   if (!FIELDS_FOR[slot]) return { status: 422, body: done({ answer: 'none', reason: 'SLOT_UNKNOWN', found: slot, allowed: Object.keys(FIELDS_FOR) }) };
 
@@ -154,13 +177,11 @@ export function answerFor(q = {}, slotAsked) {
     return true;
   });
 
-  /* The contested turn is settled the way availability says it is: exclusivity first, then whoever
-     is furthest behind what they were promised, then whoever has waited longest. Not a knob. */
   const ranked = eligible.map(c => ({ c, files: playable(c) })).filter(x => x.files.length)
-    .sort((a, b) => (paceRatio(a.c) - paceRatio(b.c)) || (a.c.created_at - b.c.created_at));
+    .sort((a, b) => (a.c.created_at - b.c.created_at) || (a.c.id < b.c.id ? -1 : 1));
   if (!ranked.length) return none('NOTHING_BOOKED', { property: property.id, platform, skipped });
 
-  const { c, files } = ranked[0];
+  const { c, files } = takeTheTurn(ranked, q.session_id, clock.day);
   const f = creative(chooseCreative(c, files, q.session_id).creative_id);
   const ag = agreement(c.agreement_id);
   if (slot === 'preroll') return { status: 200, body: done(spotAnswer(c, f, ag, { property, platform, surface, skipped })) };
@@ -233,6 +254,9 @@ export function vastFor(body, origin = '') {
     cr.click_url ? `            <ClickThrough id="website">${cdata(cr.click_url)}</ClickThrough>` : '',
     ...px('click').map(t => `            <ClickTracking>${cdata(t.url)}</ClickTracking>`),
   ].filter(Boolean).join('\n');
+  /* VAST 4.2 requires an Impression on every InLine ad (UAT P10). Ours is always first: a pixel that
+     acknowledges the showing and counts nothing — Slike counts — followed by the agency's own. */
+  const seen = `${origin}/v2/serve/seen?sid=${encodeURIComponent(body.serving_id || '')}&c=${encodeURIComponent(body.campaign_id)}&cr=${encodeURIComponent(cr.id)}`;
   const media = cr.media.map(m => `            <MediaFile delivery="progressive" type="${xml(m.type || 'video/mp4')}" width="${m.width || 0}" height="${m.height || 0}"${m.kbps ? ` bitrate="${m.kbps}"` : ''} scalable="true" maintainAspectRatio="true">${cdata(abs(m.url))}</MediaFile>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <VAST version="4.2">
@@ -240,7 +264,9 @@ export function vastFor(body, origin = '') {
     <InLine>
       <AdSystem version="1">Campaign Console</AdSystem>
       <AdTitle>${xml(cr.name)}</AdTitle>
+      <AdServingId>${xml(body.serving_id || '')}</AdServingId>
       ${body.advertiser ? `<Advertiser>${xml(body.advertiser)}</Advertiser>` : ''}
+      <Impression id="console">${cdata(seen)}</Impression>
 ${px('impression').map(t => `      <Impression>${cdata(t.url)}</Impression>`).join('\n')}
       <Creatives>
         <Creative id="${xml(cr.id)}-v${cr.version}" adId="${xml(body.campaign_id)}">

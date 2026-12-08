@@ -1466,3 +1466,21 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 @media (max-width:1120px) { .builder .rail { position:static; max-height:none; } .bsec .seq { margin-left:0; } }
 .bsecs > .card { margin:0; }
 .builder .herobox .hero { padding:10px; }
+
+/* ---------- 8 Dec 2026, UAT before-pilot ---------- */
+/* the server can't be reached: one line under the band, until it answers (P14) */
+.offline { position:sticky; top:0; z-index:40; background:var(--pending-soft); color:var(--pending-ink);
+  border-bottom:1px solid var(--pending-line); text-align:center; font-size:12.5px; font-weight:600; padding:7px 12px; }
+.offline[hidden] { display:none; }
+/* a record's id, copyable — every support conversation starts with one (P3) */
+.idchip { display:inline-flex; align-items:center; gap:5px; font:500 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color:var(--ink-soft); background:none; border:0; padding:0; cursor:pointer; }
+.idchip:hover, .idchip:focus-visible { color:var(--accent); }
+.idchip .cp { font-family:inherit; font-size:11px; opacity:.75; }
+/* a row is a link: its name is the anchor, the whole row still clicks (P15) */
+a.rowlink { color:inherit; text-decoration:none; }
+a.rowlink:hover b, a.rowlink:focus-visible b { text-decoration:underline; }
+a.rowlink:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:3px; }
+/* a button working on a request: still where it was, visibly busy, not pressable twice (P12) */
+.btn[aria-busy="true"] { opacity:.7; cursor:progress; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

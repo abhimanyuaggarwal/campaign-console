@@ -11,7 +11,7 @@ const J = 'Contract — what the platform promises';
 // The scenarios anchor every hold to a rolling window around today (RUN() in
 // api/mock/scenarios.js: −11 to +16 days), so a booked flight has to roll with it —
 // a fixed date drifts out of the hold as the calendar moves and the clash goes quiet.
-const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const day = n => new Date(Date.now() + 330 * 60000 + n * 864e5).toISOString().slice(0, 10);
 const FLIGHT = () => ({ starts: day(1), ends: day(12) });
 
 /* ---------- what we have to sell ---------- */
@@ -311,10 +311,10 @@ test({
 
 test({
   id: 'AV-06', journey: J, surface: 'api', scenario: 'contended',
-  title: 'Non-exclusive campaigns share, and the furthest behind goes first',
+  title: 'Non-exclusive campaigns share, each by what it is still owed',
   given: 'Two campaigns already share FAST on TOI and ET',
   when: 'A third asks for the same zone',
-  then: 'The answer is clear, lists both incumbents, and orders the queue by how far behind each one is',
+  then: 'The answer is clear, lists both incumbents, and gives each campaign — this one too — its share of a contested turn, adding up to 100%',
   async run({ api, expect }) {
     const r = await api.post('/v2/availability', {
       targeting: { properties: ['toi', 'et'], streams: ['fast'] },
@@ -322,8 +322,12 @@ test({
     });
     expect(r.body.verdict, 'verdict').toBe('clear');
     expect(r.body.sharing.others.length, 'incumbents listed').toBe(2);
-    const paces = r.body.sharing.queue.map(q => q.pace);
-    expect(JSON.stringify(paces) === JSON.stringify([...paces].sort((a, b) => a - b)), 'queue runs furthest-behind first').toBeTruthy();
+    const q = r.body.sharing.queue;
+    expect(q.length, 'three share').toBe(3);
+    expect(q.every(x => x.pct > 0), `everyone gets turns (${q.map(x => x.pct).join(' · ')})`).toBeTruthy();
+    const sum = q.reduce((t, x) => t + x.pct, 0);
+    expect(sum >= 99 && sum <= 101, `shares add up (${sum})`).toBeTruthy();
+    expect(q.find(x => x.mine).pct < 50, 'a 1 lakh ask is the smaller part').toBeTruthy();
   },
 });
 

@@ -1,14 +1,28 @@
 /* ═════ main.js — Router, refresh, render, boot. ═════ */
 
+/* WORK IN THE BUILDER THAT WOULD BE LOST: a half-built campaign, or an edit to a booked one with
+   changes not yet saved (8 Dec 2026, UAT P13 — edits used to be thrown away without a word). Booking,
+   drafting and saving set B.left before they navigate; they are not leaving, they are finishing. */
+function unsavedBuild() {
+  if (S.view !== 'build' || typeof B === 'undefined' || B.left) return null;
+  if (B.editing) return changeList().length ? 'edit' : null;
+  return B.format ? 'new' : null;
+}
+
 function go(view, params = {}) {
-  /* A half-built campaign dies silently if any navigation repaints over it — so leaving mid-build
-     asks once. Booking, drafting and editing set B.left before they navigate; they are not leaving,
-     they are finishing. */
-  if (S.view === 'build' && typeof B !== 'undefined' && B.format && !B.left && !B.editing) {
-    // the question is asked in our own words, and answering it resumes the navigation
-    ask({ title: 'Leave this campaign half-built?', confirm: 'Leave it', cancel: 'Stay here',
-      body: 'Nothing is saved. A draft holds no inventory.' })
-      .then(yes => { if (yes) { B.left = true; go(view, params); } });
+  const unsaved = unsavedBuild();
+  if (unsaved) {
+    // asked in our own words; the safe answer has the focus, and leaving resumes the navigation
+    const n = unsaved === 'edit' ? changeList().length : 0;
+    ask(unsaved === 'edit'
+      ? { title: `Leave without saving ${n} change${n > 1 ? 's' : ''}?`, confirm: 'Discard changes', cancel: 'Keep editing',
+          danger: true, body: 'The campaign stays as it was booked.' }
+      : { title: 'Leave this campaign half-built?', confirm: 'Leave it', cancel: 'Stay here', danger: true,
+          body: 'Nothing is saved. A draft holds no inventory.' })
+      .then(yes => {
+        if (yes) { B.left = true; go(view, params); }
+        else writeHash(true);    // Back already moved the address; put it back where the work is
+      });
     return;
   }
   S.view = view; S.params = params;
@@ -19,10 +33,72 @@ function go(view, params = {}) {
   render();
 }
 document.querySelectorAll('#nav a').forEach(a => a.onclick = e => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;   // a new tab opens the room by its address
   e.preventDefault();
   if (a.dataset.view === 'reporting') RP.page = 'list';   // the room means the list, not wherever you were
   go(a.dataset.view);
 });
+
+/* ================= addresses =================
+   Every screen has an address (8 Dec 2026, UAT P3): Back works, reload lands where you were, and a
+   campaign, deal or report can be pasted into a ticket. The address is written after every paint
+   and read on boot and whenever it changes under us (Back, Forward, a pasted link).
+
+     #campaigns · #deals · #creatives · #creatives/upload · #reports · #reports/new
+     #campaign/cmp_1007 · #deal/ag_1006 · #report/rep_1001
+     #build/ag_1006 (new campaign on a deal) · #edit/cmp_1007 · #copy/cmp_1007                     */
+function hashNow() {
+  const v = S.view;
+  if (v === 'agreements') return '#deals';
+  if (v === 'agreement') return `#deal/${S.params.id}`;
+  if (v === 'campaign') return `#campaign/${S.params.id}`;
+  if (v === 'upload') return '#creatives/upload';
+  if (v === 'reporting') return RP.page === 'list' ? '#reports' : RP.id ? `#report/${RP.id}` : '#reports/new';
+  if (v === 'build') return B.editing ? `#edit/${B.editing}` : B.dupOf ? `#copy/${B.dupOf}` : `#build/${B.agreement?.id}`;
+  return `#${v || 'campaigns'}`;
+}
+let routing = false;
+function writeHash(again = false) {
+  const h = hashNow();
+  if (!again && location.hash === h) return;
+  // a screen reached by following an address replaces it; one reached by a click is a new step for Back
+  if (routing || location.hash === h) history.replaceState(null, '', h); else history.pushState(null, '', h);
+}
+
+async function followHash(h = location.hash) {
+  if (!h || h === '#' || h === hashNow()) return;
+  const [room, id] = h.replace(/^#\/?/, '').split('/');
+  routing = true;
+  try {
+    if (room === 'deals') go('agreements');
+    else if (room === 'deal' && id) go('agreement', { id });
+    else if (room === 'campaign' && id) go('campaign', { id });
+    else if (room === 'creatives') id === 'upload' ? uploadCreative() : go('creatives');
+    else if (room === 'reports') { if (id === 'new') newReport(); else { RP.page = 'list'; go('reporting'); } }
+    else if (room === 'report' && id) await openSavedById(id);
+    else if (room === 'build' && id) await buildCampaign(id);
+    else if (room === 'edit' && id) await editCampaign(id);
+    else if (room === 'copy' && id) await duplicateCampaign(id);
+    else go('campaigns');
+  } finally { routing = false; }
+}
+window.addEventListener('popstate', () => followHash());
+window.addEventListener('hashchange', () => followHash());
+
+/* Reload, Back past the console or closing the tab with work unsaved asks first — the browser's own
+   question, the only one a page may ask at that moment (UAT P13). */
+window.addEventListener('beforeunload', e => {
+  if (!unsavedBuild() && !sheetDirty()) return;
+  e.preventDefault(); e.returnValue = '';
+});
+
+/* A record's id, with a copy button — Slike counts by it and every support conversation starts
+   with one (UAT P3). */
+const idChip = id => `<button type="button" class="idchip" onclick="copyId('${esc(id)}')" aria-label="Copy id ${esc(id)}">${esc(id)}<span class="cp" aria-hidden="true">⧉</span></button>`;
+async function copyId(id) {
+  try { await navigator.clipboard.writeText(id); toast(`Copied ${id}`); }
+  catch { toast(id); }
+}
 // the profile menu is pure DOM state; any click outside it closes it
 document.addEventListener('click', e => { if (!e.target.closest('#me')) $('me')?.classList.remove('open'); });
 
@@ -69,6 +145,7 @@ function render() {
   const views = { campaigns: viewCampaigns, agreements: viewAgreements, agreement: viewAgreement, campaign: viewCampaign,
     creatives: viewCreatives, build: viewBuild, upload: renderUpload, reporting: viewReporting };
   (views[S.view] || viewCampaigns)();
+  writeHash();
 }
 
 /* ================= finding things =================
@@ -88,5 +165,10 @@ async function boot() {
   S.languages = fmts.body.languages || [];
   renderMe();
   await refresh();
+  // an address that names a screen opens on it; anything else opens on Campaigns
+  const asked = location.hash;
+  routing = true;
   render();
+  routing = false;
+  if (asked && asked !== '#campaigns') await followHash(asked);
 }

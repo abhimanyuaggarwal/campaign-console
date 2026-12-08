@@ -7,7 +7,7 @@
 :root {
   /* the palette, as the Player Console names it */
   --bg:#f5f6f8; --panel:#ffffff; --panel-2:#fafbfc;
-  --ink:#1a2233; --ink-soft:#5b6474; --ink-faint:#8a92a3;
+  --ink:#1a2233; --ink-soft:#5b6474; --ink-faint:#6b7280;
   --line:#e6e9f0; --line-strong:#d4d9e3; --line-soft:#eef0f5;
   --accent:#2456e6; --accent-ink:#1c4fd6; --accent-soft:#eaf0ff; --accent-line:#c4d4ff;
   --ring:rgba(36,86,230,.14);
@@ -202,7 +202,7 @@ a { color:var(--accent); }
 /* ---------- tables — a flat console grid ---------- */
 table { width:100%; border-collapse:collapse; font-size:13px; }
 /* the head is a tracked micro-label, as the Player Console's lists wear it */
-th { text-align:left; font-size:10px; font-weight:700; letter-spacing:.7px; text-transform:uppercase;
+th { text-align:left; font-size:11px; font-weight:700; letter-spacing:.7px; text-transform:uppercase;
   color:var(--ink-faint); padding:10px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
 td { padding:10px 14px; border-bottom:1px solid var(--line-soft); font-size:13px; vertical-align:middle; }
 tbody tr:last-child td { border-bottom:0; }
@@ -226,6 +226,8 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
 .pill.amber .dot { display:none; }
 .pill.teal { color:var(--accent); background:var(--accent-soft); border-radius:6px; padding:2px 8px; font-size:11.5px; }
 .pill.teal .dot { display:none; }
+/* booked, first day still to come (UAT P8): the norm's ink, not live's green */
+.pill.booked { color:var(--ink-soft); font-weight:550; }
 .dot { width:6px; height:6px; border-radius:50%; background:currentColor; flex:0 0 auto; }
 
 /* ---------- empty ---------- */

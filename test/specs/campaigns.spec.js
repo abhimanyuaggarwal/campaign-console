@@ -23,7 +23,7 @@ test({
     const list = await book(api);
     expect(list.length, 'campaigns').toBe(8);
     const lband = list.find(c => c.id === 'cmp_1005');
-    expect(lband.deal, 'deal named').toBe('Freshfizz — cricket evenings');
+    expect(lband.deal, 'deal named').toBe('Freshfizz — live cricket');
     expect(lband.advertiser, 'advertiser named').toBe('Freshfizz');
     const phases = list.map(c => c.phase);
     for (const p of phases) expect(['live', 'upcoming', 'paused', 'draft', 'ended'].includes(p), `known phase ${p}`).toBeTruthy();
@@ -127,7 +127,7 @@ test({
     const due = await ev(() => BOOK.rows.filter(BOOK_TABS[0].has).length);
     expect(due, 'at least the four').toBeAtLeast(4);
     expect(await ev(() => document.querySelectorAll('#list-book tbody tr').length), 'rows').toBe(due);
-    const names = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent).join(' | '));
+    const names = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > .rowlink > b')].map(b => b.textContent).join(' | '));
     for (const n of ['Arena banner — Times Now weekend', 'Arena spot — Maharashtra Times', 'Arena banner — NBT Live', 'L-band through the cricket']) {
       expect(names, n).toContain(n);
     }
@@ -151,7 +151,7 @@ test({
     await page.type('#q-book', 'arena');
     await wait(400);
     expect(await ev(() => document.activeElement.id), 'focus stays').toBe('q-book');
-    const shown = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent));
+    const shown = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > .rowlink > b')].map(b => b.textContent));
     const [liveArena, dueArena] = await ev(() => [BOOK.rows.filter(c => BOOK_TABS[1].has(c) && /arena/i.test(c.name)).length,
       BOOK.rows.filter(c => BOOK_TABS[0].has(c) && /arena/i.test(c.name)).length]);
     expect(shown.length, 'the live Arena campaigns').toBe(liveArena);
@@ -280,7 +280,7 @@ test({
   title: '“Add creative” in the room opens the campaign with the library, and one pick puts it on air',
   given: 'The weekend banner, booked with nothing attached, flagged first in Needs attention',
   when: 'Its Add creative is pressed and Maruti’s spare banner is picked',
-  then: 'The campaign page shows it attached and live, and back in the room the flag is gone',
+  then: 'The campaign page shows it attached and booked to start on its first day (not Live — nothing is on air yet), and back in the room the flag is gone',
   async run({ ev, expect, wait }) {
     await wait(500);
     await ev(() => document.querySelector('#list-book tbody tr .attact').click());
@@ -291,10 +291,11 @@ test({
     await ev(() => document.querySelector('#pickFoot .btn:not(.ghost)').click());
     await wait(1400);
     expect(await rowsOf(ev), 'attached').toEqual(['Arena banner (animated)']);
-    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'status').toBe('Live');
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'status')
+      .toBe(await ev(() => `Booked · starts ${fmtDate(CAMP.flight.starts)}`));
     await ev(() => document.querySelector('.ehead .eh-back').click());
     await wait(1000);
-    const flagged = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > b')].map(b => b.textContent));
+    const flagged = await ev(() => [...document.querySelectorAll('#list-book tbody tr td:first-child > .rowlink > b')].map(b => b.textContent));
     expect(flagged.some(n => /weekend/.test(n)), 'no longer needs attention').toBeFalsy();
   },
 });
@@ -379,7 +380,7 @@ test({
 test({
   id: 'CP-20', journey: JP, tags: ['smoke'],
   title: 'A campaign that has delivered is ended from ⋯, never removed; one that never delivered is removed',
-  given: 'The live Arena banner (delivering), the Times Now banner that ended last week, and the Diwali draft',
+  given: 'The live Arena banner (delivering), the Times Now banner that ended last week, and the Christmas-week draft',
   when: 'Each page’s ⋯ is opened, then the live banner is ended through our dialog',
   then: 'Live offers End campaign and no Remove; the ended one offers neither; the draft offers Remove. Once ended, the pill reads Ended, Edit and Pause are gone and the history says so',
   async run({ ev, expect, wait, nativeDialog }) {

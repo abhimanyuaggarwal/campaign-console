@@ -66,12 +66,12 @@ function paintCreatives() {
           <th>Used by</th><th>Status</th></tr></thead>
         <tbody>${pageOf('creatives', rows).map(c => `
           <tr class="click" data-peek="${c.id}" onclick="peekCreative('${c.id}')">
-            <td><div class="rowsplit">${thumb(c)}<div class="grow"><b>${esc(c.name)}</b>
+            <td><div class="rowsplit">${thumb(c)}<div class="grow">${rowButton(`<b>${esc(c.name)}</b>`)}
               <div class="smallnote ell">${(c.labels || []).length ? `${c.labels.map(l => `<span class="lbltag">${esc(l)}</span>`).join('')} ` : ''}${esc(c.file?.name || c.file?.text || '')}</div></div></div></td>
             <td>${esc(advName(c.advertiser_id))}</td>
             <td>${esc(formatName(c.format))}<div class="smallnote">${kindOf(c)}${len(c)}</div></td>
             <td>${c.language?.length ? esc(langNames(c.language)) : '<span class="smallnote">—</span>'}</td>
-            <td title="${new Date(c.created_at).toLocaleString('en-IN')}">${fmtDate(new Date(c.created_at).toISOString().slice(0, 10))}</td>
+            <td title="${new Date(c.created_at).toLocaleString('en-IN')}">${fmtDate(dayAt(c.created_at))}</td>
             <td>${c.used_by ? `${c.used_by} campaign${c.used_by > 1 ? 's' : ''}` : '<span class="smallnote">not used</span>'}</td>
             <td>${stateCell(c)}</td>
           </tr>`).join('')}</tbody>
@@ -143,7 +143,7 @@ function paintCreative() {
       <b class="ell">${esc(x.name)}</b>
       <span class="cmeta ell">${esc(x.agreement)} · ${fmtDate(x.flight.starts)} – ${fmtDate(x.flight.ends)}</span>
       <span class="cfoot">
-        ${statusPill(campStatus(x))}
+        ${campPill(x)}
         <span class="cnum">${x.deal_type === 'impressions' && x.goal
           ? `<span title="${num(x.delivered)} of ${num(x.goal)}">${lk(x.delivered)} of ${lk(x.goal)}</span>`
           : 'Exclusivity'}</span>
@@ -192,7 +192,7 @@ function paintCreative() {
             ${fact('Offer ends', c.ends_on ? fmtDate(c.ends_on) : '<span class="q">None</span>')}
             ${c.labels?.length ? fact('Labels', c.labels.map(l => `<span class="lbltag">${esc(l)}</span>`).join(' ')) : ''}
             ${c.notes ? fact('Note', esc(c.notes)) : ''}
-            ${fact('Added', fmtDate(new Date(c.created_at).toISOString().slice(0, 10)), c.uploaded_by)}
+            ${fact('Added', fmtDate(dayAt(c.created_at)), c.uploaded_by)}
           </div>
           <button class="link editdet" onclick="CM.mode='edit';paintCreative()">Edit details</button>
 

@@ -147,13 +147,14 @@ const secLabel = v => v % 60 === 0 && v >= 60
   ? `${v / 60} min`
   : v > 60 ? `${Math.floor(v / 60)} min ${v % 60} s` : `${v} seconds`;
 
-/* Only one overlay is on screen, so campaigns in the same zone take turns. This is who else is in
-   the queue — known before the cadence is promised, not after. */
+/* Only one overlay is on screen, so campaigns in the same zone take turns. This is who else wants
+   them, and each one's share of a contested turn — known before the cadence is promised, not after. */
 function sharingHtml() {
   const sh = B.avail?.sharing;
   if (!sh || !sh.others.length) return '';
   const open = B.shareOpen;
-  const queue = (sh.queue || []).map((q, i) => `<span class="q ${q.mine ? 'me' : ''}"><i>${i + 1}</i>${esc(q.who)}</span>`).join('');
+  // contested turns are shared by what each is still owed per day left — the share, not a place in line
+  const queue = (sh.queue || []).map(q => `<span class="q ${q.mine ? 'me' : ''}"><i>${q.first ? 'first' : q.pct == null ? '—' : `${q.pct}%`}</i>${esc(q.who)}</span>`).join('');
   const rows = sh.others.slice(0, 4).map(o => `<div class="shrow">
     <b class="ell">${esc(o.advertiser)}</b><span class="n">${o.hold_s}s / ${secLabel(o.gap_s)}</span>
     <span class="pc">${o.share}%</span></div>`).join('');

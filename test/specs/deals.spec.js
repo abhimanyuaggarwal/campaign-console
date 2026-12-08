@@ -202,7 +202,7 @@ test({
 
     await pick(/Edit deal/);
     await wait(700);
-    expect(await ev(() => document.getElementById('agName')?.value), 'filled in').toBe('Arena — August push');
+    expect(await ev(() => document.getElementById('agName')?.value), 'filled in').toBe('Arena — year-end push');
     await ev(() => { document.getElementById('agPO').value = 'MSIL/DEC/9001'; });
     await ev(() => saveAgreement());
     await wait(1200);

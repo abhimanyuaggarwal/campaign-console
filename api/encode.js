@@ -14,6 +14,7 @@
    ingest API on the day it is wired. With no submitter, a job simply waits for its callback.         */
 
 import { creative, promotePending } from './store.js';
+import { safeMediaUrl } from './validate.js';
 
 let submitter = null;
 export const useEncoder = fn => { submitter = fn; };
@@ -42,6 +43,8 @@ export function finishEncoding(id, version, answer = {}) {
       kbps: Number(r.kbps) || 0, url: String(r.url || ''), type: r.type || 'video/mp4' }))
     .filter(r => r.width && r.height && r.url);
   if (!renditions.length) return 'RENDITIONS_REQUIRED';
+  // a player is handed these URLs as they are: our own path or https, never anything else (UAT P6)
+  if (renditions.some(r => !safeMediaUrl(r.url))) return 'RENDITION_URL_INVALID';
   v.encoding = { state: 'done', at, renditions,
     loudness_out: answer.loudness_out != null ? Number(answer.loudness_out) : null,
     stand_in: !!answer.stand_in };

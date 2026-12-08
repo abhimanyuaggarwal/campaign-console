@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-134 cases across 9 journeys. 68 run over HTTP alone (about half a second for the lot); 66 drive the console in headless Chrome.
+156 cases across 11 journeys. 82 run over HTTP alone (about half a second for the lot); 74 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,10 +24,10 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
-| `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order. | BK-07, AV-04, AV-06, CAP-01, DEL-02 |
+| `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing, and how contested turns split by what each is owed. | BK-07, AV-04, AV-06, CAP-01, DEL-02, PIL-02 |
 | `overbooked` | The same zone with goals far past capacity, so both run visibly behind. | BK-08, AV-07 |
 | `no-creative` | A live campaign with nothing attached — the “no creative” status and its gate. | DEL-04, CV-11 |
 | `not-placed` | A live campaign on a property whose live players do not carry the Campaign Console line — the “not placed” status. | DL-10 |
@@ -36,7 +36,7 @@ inherits what the one before it booked.
 
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
-| **BK-01** | A goal is a number and a unit, never a typed shorthand | A new campaign on a draft deal | The goal is set to 5 Million | The stored goal is 5,000,000 and the units offered are Actual, Thousand and Million | `demo` | Console |
+| **BK-01** | A goal is a number and a unit, never a typed shorthand | A new campaign on a draft deal | The goal is set to 50 Lakh | The stored goal is 50,00,000 and the units offered are Actual, Thousand, Lakh and Crore — the words every other screen reads back in | `demo` | Console |
 | **BK-02** | One page: every section open, the act in the head, targeting is properties then viewing | A new campaign on a deal | An ad type is chosen | Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams | `demo` | Console |
 | **BK-03** | The availability answer sits in view, not below the fold | A campaign targeting a zone somebody else holds | The check comes back blocked | The verdict card is on screen without scrolling | `demo` | Console |
 | **BK-04** | A kind of viewing the platform would refuse greys out where it sits, with the reason | A campaign narrowed to Cricbuzz, where Freshfizz holds Special Live | The viewing cards are read | Special Live is disabled in place wearing who holds it — never offered and then refused | `demo` | Console |
@@ -77,12 +77,12 @@ inherits what the one before it booked.
 | **CP-12** | Swapping a creative names both in the history, and a creative that runs to the end clears the flag | The cricket L-band, whose only creative ends three days in, and Freshfizz’s other L-band, open-ended | The campaign’s creative is swapped for the other one | It stays live, the history says which went out and which came in, and the room stops flagging it | `demo` | HTTP |
 | **CP-13** | Removing the only creative of a live campaign takes it off air, and both the history and the room say so | A live banner with one creative | That creative is removed | The campaign reads no creative, the history names the creative removed, and the room flags it | `demo` | HTTP |
 | **CP-14** | A campaign page lists what airs, each with Open · Swap · Remove, and keeps End campaign behind ⋯ | A live banner with one creative, delivering | Its page is opened | The creative is listed by name with its three acts; the head carries Edit and Pause, and End campaign sits in the ⋯ menu | `demo` | Console |
-| **CP-15** | “Add creative” in the room opens the campaign with the library, and one pick puts it on air | The weekend banner, booked with nothing attached, flagged first in Needs attention | Its Add creative is pressed and Maruti’s spare banner is picked | The campaign page shows it attached and live, and back in the room the flag is gone | `demo` | Console |
+| **CP-15** | “Add creative” in the room opens the campaign with the library, and one pick puts it on air | The weekend banner, booked with nothing attached, flagged first in Needs attention | Its Add creative is pressed and Maruti’s spare banner is picked | The campaign page shows it attached and booked to start on its first day (not Live — nothing is on air yet), and back in the room the flag is gone | `demo` | Console |
 | **CP-16** | Swap puts another creative in the same place without opening the editor | The cricket L-band, whose only creative ends before its flight | Swap is pressed on that creative and Freshfizz’s other L-band chosen | The page stays put, lists the new creative in its place, and the history names the swap | `demo` | Console |
 | **CP-17** | Removing the last ready creative asks first; the campaign then reads No creative, with Add creative where it was | A live banner with one creative | Remove is pressed on that creative, and confirmed | A danger dialog asks first; after it, the status is No creative and the empty card offers Add creative | `demo` | Console |
 | **CP-18** | Delivery reads in lakh with the exact figure on hover, marked where it should be by today | A live banner with counted delivery | Its page is opened | The delivered figure is lakh shorthand with the exact count in its title, the bar carries the due-by-today mark, and the trend’s dates read as days, not ISO strings | `demo` | Console |
 | **CP-19** | An edit cannot put another advertiser’s creative on a campaign | Arena’s NBT banner, and Freshfizz’s banner in the library | The campaign is edited to carry Freshfizz’s banner | It is refused CREATIVE_WRONG_ADVERTISER naming both advertisers; the campaign keeps its own creative and serve still answers with it | `demo` | HTTP |
-| **CP-20** | A campaign that has delivered is ended from ⋯, never removed; one that never delivered is removed | The live Arena banner (delivering), the Times Now banner that ended last week, and the Diwali draft | Each page’s ⋯ is opened, then the live banner is ended through our dialog | Live offers End campaign and no Remove; the ended one offers neither; the draft offers Remove. Once ended, the pill reads Ended, Edit and Pause are gone and the history says so | `demo` | Console |
+| **CP-20** | A campaign that has delivered is ended from ⋯, never removed; one that never delivered is removed | The live Arena banner (delivering), the Times Now banner that ended last week, and the Christmas-week draft | Each page’s ⋯ is opened, then the live banner is ended through our dialog | Live offers End campaign and no Remove; the ended one offers neither; the draft offers Remove. Once ended, the pill reads Ended, Edit and Pause are gone and the history says so | `demo` | Console |
 
 ## Contract — what the platform promises
 
@@ -102,7 +102,7 @@ inherits what the one before it booked.
 | **AV-03** | Exclusivity blocks every format, not only its own | The holder owns the zone with an L-band | A banner — a different format entirely — is booked into it | It is still refused: a holder owns the zone, not a slot in it | `exclusive-hold` | HTTP |
 | **AV-04** | Exclusivity cannot be promised over inventory already sold | Two non-exclusive campaigns already run on FAST across TOI and ET | A third campaign asks for exclusivity on the same zone | It is refused — the rule runs in both directions | `contended` | HTTP |
 | **AV-05** | A holder is not blocked by itself | Freshfizz holds the zone | Freshfizz books a second campaign into it from the same deal | It goes through — exclusivity is against other advertisers, not against yourself | `exclusive-hold` | HTTP |
-| **AV-06** | Non-exclusive campaigns share, and the furthest behind goes first | Two campaigns already share FAST on TOI and ET | A third asks for the same zone | The answer is clear, lists both incumbents, and orders the queue by how far behind each one is | `contended` | HTTP |
+| **AV-06** | Non-exclusive campaigns share, each by what it is still owed | Two campaigns already share FAST on TOI and ET | A third asks for the same zone | The answer is clear, lists both incumbents, and gives each campaign — this one too — its share of a contested turn, adding up to 100% | `contended` | HTTP |
 | **AV-07** | A capacity shortfall warns — it never blocks the booking | The zone is already promised more than it can deliver | One more campaign is booked into it | The booking succeeds and the availability answer says plainly that it does not all fit | `overbooked` | HTTP |
 | **AV-08** | A draft reserves nothing, so activation re-runs the clash check | A draft saved into a zone somebody else holds | The draft is activated | Activation is refused — a draft never held the zone in the first place | `exclusive-hold` | HTTP |
 | **AV-09** | Nothing is bought by name — a request naming an event is refused, never trimmed | Live is bought by property and kind: events enter the catalogue minutes before they air | A campaign is booked on one named event | It is refused 422 NAMED_FEEDS_NOT_YET, naming what cannot be bought by name | `demo` | HTTP |
@@ -173,6 +173,38 @@ inherits what the one before it booked.
 | **DL-10** | A campaign nothing in the Player Console asks for reads “Not placed”, and says where it is missing | A live banner on MensXP, whose live players carry no Campaign Console line | Its page is opened | The status is Not placed, the record says so over HTTP, and the page names the gap | `not-placed` | Console |
 | **DL-11** | A deal is edited, closed or cancelled from its page — Close greys out while anything on it can still run | Arena’s live deal, with campaigns still running | Its ⋯ is opened; Edit deal adds a PO; then Cancel deal is confirmed | Edit opens the deal sheet filled in and the PO lands in the history; Close is greyed with how many can still run; after Cancel the pill reads Cancelled, Add campaign is gone and nothing on it reads Live | `demo` | Console |
 
+## Before pilot — on screen
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **PUI-01** | Every screen has an address: Back works, reload stays, and the head shows the id | The Deals room | A deal row is opened, the page is reloaded, then Back is pressed | The address is #deal/ag_1006 and the head carries its id; reload lands on the same deal; Back returns to #deals | `demo` | Console |
+| **PUI-02** | A pasted address opens the thing it names | A fresh tab | Addresses for a campaign, its editor, a new campaign on a deal, the Reports room and the Deals room are opened | Each opens on its own screen — never Campaigns by default | `demo` | Console |
+| **PUI-03** | Unsaved edits to a booked campaign are never thrown away without asking | The Arena banner open in the editor with its name changed | Deals is clicked; the question is answered with Enter; then the page is reloaded | It asks “Leave without saving 1 change?” with Keep editing focused — Enter keeps the edit — and reload asks the browser’s own question | `demo` | Console |
+| **PUI-04** | The New deal dialog survives a menu’s Escape, a stray drag and a backdrop click | The New deal dialog with a name typed | The Advertiser menu is opened and Escape pressed; a drag from the name field ends on the backdrop; the backdrop is clicked | Escape closes only the menu; the drag closes nothing; the click asks “Discard what you typed?” and Keep editing keeps it | `demo` | Console |
+| **PUI-05** | A double press books once | A banner ready to book on Arena’s deal, and the New deal dialog filled in | Book campaign and Create deal are each pressed twice in a row | One campaign and one deal exist; the pressed button read Booking… while it worked | `demo` | Console |
+| **PUI-06** | When the server can’t be reached, the console says so — and picks up when it answers | A banner in the editor whose zone check has answered | The server stops answering and the goal is changed; then it answers again | One line under the band says it can’t reach the server, the rail says it couldn’t check (never the old answer) and Book waits; then the line goes and the check runs by itself | `demo` | Console |
+| **PUI-07** | The keyboard reaches everything: rows, menus, days; and names say what they are | The Campaigns room, then the editor and a report | A campaign row is opened with Enter; a menu is walked with the arrows and closed with Escape; the days and report tools are read | Enter opens the campaign; Down opens the menu and moves through it, Escape hands focus back; days and icon buttons have names and pressed states; heads are legible | `demo` | Console |
+| **PUI-08** | Booked but not started reads Booked, and a deal’s delivery compares like with like | A banner booked today on Tata’s draft deal, starting in two days; Freshfizz’s deal with a live exclusive and a draft | The campaign, Tata’s deal and the Deals room are opened | Campaign and deal read “Booked · starts …”, not Live; Freshfizz’s row shows the exclusive’s delivery on its own, never “of 4L” | `demo` | Console |
+
+## Before pilot — the 8 Dec UAT
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **PIL-01** | A creative that has ended never blocks the edit that replaces it | The Freshfizz L-band’s only creative, whose offer ended yesterday | Its replacement is added, then — with both ended — the campaign is renamed; then an ended creative is added | Adding the replacement and renaming both save; only adding an ended creative is refused | `demo` | HTTP |
+| **PIL-02** | Contested turns are shared in proportion to what each campaign is still owed | Two campaigns sharing FAST on TOI and ET | 400 different sessions ask on the same day | Both campaigns get turns, each close to its share of what is owed per day left, and one session always meets the same one | `contended` | HTTP |
+| **PIL-03** | An exclusive takes no goal | The Freshfizz exclusive, live | An edit sets a goal of 1,000 on it, and a new exclusive is booked with a goal | Both are refused with GOAL_NOT_FOR_EXCLUSIVE, and the exclusive stays live | `demo` | HTTP |
+| **PIL-04** | A flight can’t be moved off a day that has counted delivery | The Arena banner on news and business, delivering since its first day | Its start is moved three days before today, and then its end to before yesterday | Both are refused with FLIGHT_CUTS_DELIVERY, naming the first or last counted day; moving the end later is fine | `demo` | HTTP |
+| **PIL-05** | A creative’s own restrictions are checked — none can be one that never matches | The Arena banner on TOI and ET | Its creative is limited to a platform called fridge, a property called mars, Cricbuzz, dates that run backwards, or dates outside the flight | Each is refused with ATTACHMENT_INVALID, naming what it found | `demo` | HTTP |
+| **PIL-06** | A flight that has already ended can’t be booked or activated | The Arena deal, which started eleven days ago | A banner is booked for last week; then saved as a draft and activated | Booking and activation are refused with FLIGHT_OVER; the draft saves | `demo` | HTTP |
+| **PIL-07** | A date that isn’t a real day is refused at the door — and one bad write can’t take a room down | The demo world | A banner is booked to start 2026-12-01x; deals are made with banana, 30 Feb and a number as dates | Each is refused with DATE_INVALID naming what it found, and the Campaigns room still answers | `demo` | HTTP |
+| **PIL-08** | A goal is a whole number of impressions under 100 crore | The Arena deal | Banners are booked with goals of 1.5, true, "lots", 1e400 and 2,000 crore | Each is refused — GOAL_INVALID or GOAL_TOO_LARGE — and nothing is stored as Infinity | `demo` | HTTP |
+| **PIL-09** | Targeting only takes what we sell — never quietly widened | The Arena deal | Banners are booked on no streams, on-demand, a property called mars, a country called Atlantis, a day called funday, a brunch daypart, and Special Live in the evening | Each is refused by name — STREAM_REQUIRED, STREAM_UNKNOWN, PROPERTY_UNKNOWN, COUNTRY_UNKNOWN, DAY_UNKNOWN, DAYPART_UNKNOWN, DAYPART_NOT_ON_SPECIAL | `demo` | HTTP |
+| **PIL-10** | Everything else at the edge: offer dates, deal values, Slike’s URLs, and nothing answers in HTML | The demo world | An offer date is sent as 24/12/2026; a deal is valued "lots"; Slike answers with a javascript: copy; a body is not JSON; a route does not exist | Each is refused in JSON with its rule, and the offer date is left as it was | `demo` | HTTP |
+| **PIL-11** | A deal’s totals compare like with like | Freshfizz: a live exclusive and a 4 lakh draft. Arena: booked impressions campaigns | The deals are fetched | Freshfizz has no impressions goal and its exclusive’s delivery stands on its own; Arena’s goal is the sum of its booked goals | `demo` | HTTP |
+| **PIL-12** | The VAST answer carries an Impression and an AdServingId, always | The Arena 20s spot on TOI pre-roll, whose creative carries no agency impression pixel | The pre-roll line asks twice | Each answer has our own Impression (which answers 204 and counts nothing) and its own AdServingId | `demo` | HTTP |
+| **PIL-13** | The same booking sent twice within seconds is one booking | The demo world | A deal is created twice with the same body, and a banner is booked twice the same way | The second of each gets the first answer back (marked replayed); one deal and one campaign exist | `demo` | HTTP |
+| **PIL-14** | One clock: the console’s day is the Indian day | Any moment | The Campaigns room is asked what day it is | It answers the date in India — the same day serving uses | `demo` | HTTP |
+
 ## Across the console
 
 | ID | Case | Given | When | Then | Starts from | Where |
@@ -203,7 +235,7 @@ inherits what the one before it booked.
 | **SV-03** | On-demand viewing is answered none by name, not matched to a live campaign | The same viewer | The content type is vod | The answer is none with CONTENT_TYPE_NOT_SOLD | `demo` | HTTP |
 | **SV-04** | A surface nobody wired in the Player Console gets nothing | MensXP has no live player carrying the console’s line | A MensXP viewer asks | The answer is none with SURFACE_NOT_WIRED, naming the surface | `demo` | HTTP |
 | **SV-05** | An exclusivity campaign answers first and asks the player to hold the session | Freshfizz holds Special Live evenings on Cricbuzz | A Cricbuzz Android viewer on that series asks at 8 pm | The L-band is served with exclusive_session set | `demo` | HTTP |
-| **SV-06** | Outside its daypart a campaign is not served | The same Freshfizz hold, evenings only | The same viewer asks at 10 am | The answer is none — nothing is booked for that hour | `demo` | HTTP |
+| **SV-06** | Outside its daypart a campaign is not served — and Special Live has none | The Arena banner on TOI FAST, moved to evenings; the Freshfizz hold on Cricbuzz Special Live | A TOI viewer asks at 10 am and at 8 pm; a Cricbuzz Special Live viewer asks at 10 am | The banner answers only in the evening; the Special Live hold answers at any hour, because an event airs when it airs | `demo` | HTTP |
 | **SV-07** | Without the kind of live, a campaign bought on one kind is skipped and said so — never guessed | Freshfizz bought Special Live only, on Cricbuzz evenings | The player asks without a content id or a live kind, then again saying the kind | First: none, with the campaign and the missing fact in the skipped list. Then: the L-band | `demo` | HTTP |
 | **SV-08** | A request missing a fact is refused with the fields named | Nothing | An empty request is sent | 422 REQUEST_INCOMPLETE lists all six facts the player has to send | `demo` | HTTP |
 | **SV-09** | The pre-roll break gets the video spot in the player’s own language, with every copy Slike made | The demo world — the Arena 20s spot runs before FAST and loop lives on TOI, ET and NBT | A TOI web viewer starts the headlines channel and the pre-roll line asks | A VAST 4.2 inline linear ad: 20 s, four progressive MP4s, the website as click-through; the overlay line still gets an overlay | `demo` | HTTP |
@@ -213,7 +245,7 @@ inherits what the one before it booked.
 
 ## The smoke set
 
-52 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+66 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — One page: every section open, the act in the head, targeting is properties then viewing
@@ -258,6 +290,20 @@ inherits what the one before it booked.
 - **DL-01** — The list shows every deal with its dates and its state
 - **DL-05** — New deal uses our own controls throughout
 - **DL-11** — A deal is edited, closed or cancelled from its page — Close greys out while anything on it can still run
+- **PUI-01** — Every screen has an address: Back works, reload stays, and the head shows the id
+- **PUI-03** — Unsaved edits to a booked campaign are never thrown away without asking
+- **PUI-05** — A double press books once
+- **PUI-06** — When the server can’t be reached, the console says so — and picks up when it answers
+- **PUI-07** — The keyboard reaches everything: rows, menus, days; and names say what they are
+- **PUI-08** — Booked but not started reads Booked, and a deal’s delivery compares like with like
+- **PIL-01** — A creative that has ended never blocks the edit that replaces it
+- **PIL-02** — Contested turns are shared in proportion to what each campaign is still owed
+- **PIL-04** — A flight can’t be moved off a day that has counted delivery
+- **PIL-07** — A date that isn’t a real day is refused at the door — and one bad write can’t take a room down
+- **PIL-09** — Targeting only takes what we sell — never quietly widened
+- **PIL-11** — A deal’s totals compare like with like
+- **PIL-12** — The VAST answer carries an Impression and an AdServingId, always
+- **PIL-13** — The same booking sent twice within seconds is one booking
 - **PL-01** — Every screen paints without a console error
 - **PL-02** — The console never uses a browser dialog
 - **PL-03** — Every date range in the product goes through the one calendar
