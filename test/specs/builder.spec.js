@@ -304,3 +304,50 @@ test({
     expect(c.history.map(h => h.changes.join(' · ')).pop(), 'history').toContain('Goal');
   },
 });
+
+const dayN = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+test({
+  id: 'BK-15', journey: J,
+  title: 'The flight calendar stops at the deal’s last day',
+  given: 'Arena’s deal (ag_1006), which ends 16 days from today',
+  when: 'A new campaign is started on it and the flight calendar is open at the deal’s last month',
+  then: 'The deal’s last day can be picked; the day after it is greyed',
+  async run({ ev, expect, wait }) {
+    await ev(() => buildCampaign('ag_1006'));
+    await wait(900);
+    await ev(() => setFormat('band'));
+    await wait(500);
+    const ends = await ev(() => B.agreement.ends);
+    await ev(e => { B.cal = { month: e.slice(0, 7), pick: null }; repaintRange('flight'); }, ends);
+    const state = await ev(e => {
+      const cells = [...document.querySelectorAll('#pkFlight .calgrid button')];
+      const day = d => cells.find(b => b.getAttribute('onclick')?.includes(`'${d}'`));
+      const next = new Date(Date.parse(e + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+      return { last: day(e)?.disabled, after: day(next) ? day(next).disabled : 'next month' };
+    }, ends);
+    expect(state.last, 'the deal’s last day').toBe(false);
+    expect(state.after === true || state.after === 'next month', `the day after (${state.after})`).toBeTruthy();
+    expect(await ev(() => RANGE_CTX.flight.max()), 'bounded by the deal').toBe(ends);
+  },
+});
+
+test({
+  id: 'BK-16', journey: J,
+  title: 'Duplicate keeps the flight’s length but never runs past the deal',
+  given: 'A deal ending in 5 days, and a 9-day campaign on it that ended yesterday',
+  when: 'The campaign is duplicated',
+  then: 'The copy starts today and ends on the deal’s last day, not 9 days on',
+  async run({ api, ev, expect, wait }) {
+    const ag = (await api.post('/v2/agreements', { advertiser_id: 'adv_1001', name: 'QA — short deal',
+      starts: dayN(-10), ends: dayN(5), value: 500000 })).body;
+    const c = (await api.post(`/v2/agreements/${ag.id}/campaigns`, { draft: true, name: 'QA — last week',
+      format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
+      targeting: { properties: ['toi'], streams: ['fast'] }, flight: { starts: dayN(-9), ends: dayN(-1) } })).body.campaign;
+    await ev(() => refresh());
+    await ev(id => duplicateCampaign(id), c.id);
+    await wait(1200);
+    expect(await ev(() => B.flight.starts), 'starts today').toBe(dayN(0));
+    expect(await ev(() => B.flight.ends), 'ends with the deal').toBe(dayN(5));
+  },
+});

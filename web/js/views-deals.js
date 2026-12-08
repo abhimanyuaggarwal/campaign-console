@@ -1,4 +1,4 @@
-/* ═════ views-deals.js — Deals listing + deal page + deal peek (a sheet). The campaign page is views-campaign.js (30 Nov 2026). ═════ */
+/* ═════ views-deals.js — Deals listing + deal page + deal peek (the side sheet). The campaign page is views-campaign.js (30 Nov 2026). ═════ */
 
 function viewAgreements() {
   $('main').innerHTML = `
@@ -163,9 +163,9 @@ async function peekDeal(id) {
       </div>` : ''}
     </div>`;
   };
-  /* A deal glanced at from elsewhere is a sheet (the 620): the facts, then its campaigns;
-     Manage is the door to its page. */
-  openSheet(`
+  /* A deal glanced at from elsewhere is the side sheet (2 Dec 2026): the facts, then its campaigns,
+     with the page you came from still beneath; Manage is the door to its page. */
+  openSide(`
     <div class="sh">
       <h2>${esc(d.name)}<div class="sub">${esc(d.advertiser)} · ${fmtDate(d.starts)} – ${fmtDate(d.ends)}</div></h2>
       ${statusPill(d.status)}

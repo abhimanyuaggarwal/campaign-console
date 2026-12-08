@@ -172,7 +172,7 @@ test({
     await wait(1400);
     expect(await ev(() => S.view), 'the campaign page').toBe('campaign');
     expect(await ev(() => S.params.id), 'that campaign').toBe('cmp_1029');
-    expect(await ev(() => !$('modal').hidden && !!document.querySelector('#pickGrid .pcard')), 'the library is open').toBeTruthy();
+    expect(await ev(() => !$('side').hidden && !!document.querySelector('#side #pickGrid .pcard')), 'the library is open').toBeTruthy();
     expect(await ev(() => !!document.querySelector('#pickGrid .pcard:not(.off)')), 'something it can take').toBeTruthy();
   },
 });
@@ -312,7 +312,7 @@ test({
     expect(await ev(() => document.querySelector('#campCreatives .cp-row .cp-warn')?.textContent || ''), 'the early end is named on the row').toContain(`Ends ${ends}`);
     await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].find(b => b.textContent.trim() === 'Swap').click());
     await wait(500);
-    expect(await ev(() => document.querySelector('#sheet h2')?.textContent || ''), 'sheet').toContain('Swap');
+    expect(await ev(() => document.querySelector('#sideSheet h2')?.textContent || ''), 'sheet').toContain('Swap');
     await ev(() => togglePick('cr_1014'));
     await ev(() => document.querySelector('#pickFoot .btn:not(.ghost)').click());
     await wait(1400);

@@ -88,6 +88,48 @@ test({
   },
 });
 
+test({
+  id: 'DEAL-03', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'A flight stays inside its deal — booking past the deal’s end is refused with both dates',
+  given: 'The demo world: Arena’s deal ends 16 days from today',
+  when: 'A campaign is booked to run 20 days, then a live campaign is edited to end past the deal',
+  then: 'Both are refused FLIGHT_OUTSIDE_DEAL, naming the deal’s dates next to the flight’s',
+  async run({ api, expect }) {
+    const ag = (await api.get('/v2/agreements/ag_1006')).body;
+    const r = await api.post('/v2/agreements/ag_1006/campaigns', {
+      name: 'QA — past the deal', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
+      targeting: { properties: ['toi'], streams: ['fast'] },
+      flight: { starts: day(1), ends: day(20) },
+    });
+    expect(r.status, 'status').toBe(422);
+    expect(r.body.error, 'error').toBe('FLIGHT_OUTSIDE_DEAL');
+    expect(r.body.deal.ends, 'the deal’s end is named').toBe(ag.ends);
+    expect(r.body.flight.ends, 'the flight’s end is named').toBe(day(20));
+    expect(r.body.hint.startsWith('The deal runs '), `hint (${r.body.hint})`).toBeTruthy();
+    const e = await api.patch('/v2/campaigns/cmp_1007', { flight: { starts: ag.starts, ends: day(20) } });
+    expect(e.status, 'an edit is refused the same way').toBe(422);
+    expect(e.body.error, 'edit error').toBe('FLIGHT_OUTSIDE_DEAL');
+  },
+});
+
+test({
+  id: 'DEAL-04', journey: J, surface: 'api',
+  title: 'A deal’s dates cannot be cut under a campaign already on it',
+  given: 'The demo world: Arena’s campaigns run to the deal’s last day',
+  when: 'The deal is edited to end a week sooner',
+  then: 'It is refused DEAL_DATES_CUT_CAMPAIGNS, naming the campaign and its dates; the deal is unchanged',
+  async run({ api, expect }) {
+    const before = (await api.get('/v2/agreements/ag_1006')).body;
+    const r = await api.patch('/v2/agreements/ag_1006', { ends: day(9) });
+    expect(r.status, 'status').toBe(422);
+    expect(r.body.error, 'error').toBe('DEAL_DATES_CUT_CAMPAIGNS');
+    expect(r.body.campaigns.length >= 1, 'the campaigns in the way are listed').toBeTruthy();
+    expect(r.body.hint.includes(r.body.campaigns[0].name), `hint names it (${r.body.hint})`).toBeTruthy();
+    const after = (await api.get('/v2/agreements/ag_1006')).body;
+    expect(after.ends, 'deal unchanged').toBe(before.ends);
+  },
+});
+
 /* ---------- availability ---------- */
 
 test({
@@ -311,6 +353,40 @@ test({
 });
 
 /* ---------- creatives ---------- */
+
+test({
+  id: 'DEL-03', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Something booked today has delivered nothing — and booking never rewrites anyone’s past',
+  given: 'The demo world, with Arena’s campaign counted on Times of India and ET',
+  when: 'A second campaign is booked into the same zone from today, with a ready creative',
+  then: 'It reads 0 delivered and `not started` (never `behind`), and the first campaign’s counted figure is unchanged',
+  async run({ api, expect }) {
+    const before = (await api.get('/v2/campaigns/cmp_1007')).body.delivered;
+    const r = await api.post('/v2/agreements/ag_1006/campaigns', {
+      name: 'QA — booked today', format: 'band', placement: 'over', deal_type: 'impressions', goal: 100000,
+      targeting: { properties: ['toi', 'et'], streams: ['fast'] },
+      flight: { starts: day(0), ends: day(10) }, creatives: [{ creative_id: 'cr_1011' }],
+    });
+    expect(r.status, 'booked').toBe(201);
+    const d = (await api.get(`/v2/campaigns/${r.body.campaign.id}/delivery`)).body;
+    expect(d.delivered, 'nothing delivered').toBe(0);
+    expect(d.pace.state, 'pace').toBe('not started');
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.delivered, 'the other campaign’s past').toBe(before);
+  },
+});
+
+test({
+  id: 'DEL-04', journey: J, surface: 'api', scenario: 'no-creative',
+  title: 'A campaign with nothing that could air has delivered nothing, whatever its flight',
+  given: 'A live campaign, days into its flight, with nothing attached',
+  when: 'Its delivery is read',
+  then: '0 delivered and every day in the series is 0',
+  async run({ api, expect }) {
+    const d = (await api.get('/v2/campaigns/cmp_1005/delivery')).body;
+    expect(d.delivered, 'delivered').toBe(0);
+    expect(d.series.every(x => x.imps === 0), 'every day empty').toBeTruthy();
+  },
+});
 
 test({
   id: 'CR-01', journey: J, surface: 'api', tags: ['smoke'],

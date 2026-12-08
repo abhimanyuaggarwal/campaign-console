@@ -68,6 +68,9 @@
 .opt { display:flex; align-items:center; gap:12px; width:100%; border:0; background:none; cursor:pointer;
   padding:8px 10px; border-radius:7px; text-align:left; font-size:13px; font-weight:500; color:var(--ink); }
 .opt:hover { background:var(--accent-soft); }
+.opt:disabled, .way:disabled, .mchip:disabled { cursor:default; color:var(--ink-faint); }
+.opt:disabled:hover, .way:disabled:hover { background:none; }
+.mchip:disabled:hover { border-color:var(--line); color:var(--ink-faint); }
 .opt.on { font-weight:700; color:var(--accent); }
 /* the box belongs to a checklist only — a picker where several may be ticked (properties, streams) */
 .opt .bx { width:15px; height:15px; border-radius:4px; border:1.5px solid var(--line); flex:0 0 auto;
@@ -722,6 +725,7 @@
    One label anatomy everywhere; hairlines, never dashes; the value ink does the talking. */
 .pfacts { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px 18px;
   background:var(--panel-2); border-radius:12px; padding:14px 16px; margin:6px 0 2px; }
+.side .pfacts { grid-template-columns:1fr 1fr; margin-top:0; }
 .pfact { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .pfact > span { font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
 .pfact b { font-size:var(--t-sm); font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -874,9 +878,9 @@
 
 /* ---------- step 4: the order, readable at arm's length ---------- */
 
-/* ---------- the creative modal: a dark room around the player ---------- */
-/* THE CREATIVE SHEET — sixty / forty. The player is the hero on the left and never scrolls; the
-   right column carries everything you might DO, scrolls on its own, and keeps its action pinned. */
+/* ---------- THE CREATIVE SHEET — in the side sheet since 2 Dec 2026 ----------
+   The player first, on its quiet ground; the record under it, in the same scroll; the one act it
+   exists for pinned at the foot. (Sixty / forty in an 860 modal until then.) */
 
 .cmodal { display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
 .cmhead { display:flex; align-items:flex-start; gap:12px; padding:14px 18px 13px;
@@ -888,16 +892,15 @@
 .cmok { color:var(--green); font-size:var(--t-xs); font-weight:650; white-space:nowrap; padding-top:3px; }
 .cmbad { color:var(--red); font-size:var(--t-xs); font-weight:650; white-space:nowrap; padding-top:3px; }
 
-.cmsplit { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1.5fr 1fr; }
-/* the media side: a quiet ground so the player reads as the subject, vertically centred */
-.cmmedia { display:flex; flex-direction:column; justify-content:center; gap:12px;
-  padding:20px; background:var(--panel-2); border-right:1px solid var(--line); min-width:0; }
+.cmsplit { flex:1 1 auto; min-height:0; overflow-y:auto; display:flex; flex-direction:column; }
+/* the media: a quiet ground so the player reads as the subject */
+.cmmedia { display:flex; flex-direction:column; gap:10px; flex:0 0 auto;
+  padding:16px 18px; background:var(--panel-2); border-bottom:1px solid var(--line); min-width:0; }
 .cmstage { width:100%; }
 .cmstage .stage { border-radius:10px; box-shadow:0 8px 26px rgba(16,24,40,.18); }
 
-.cmside { display:flex; flex-direction:column; min-height:0; min-width:0; }
-.cmscroll { flex:1 1 auto; min-height:0; overflow-y:auto; padding:16px 18px;
-  display:flex; flex-direction:column; gap:16px; }
+.cmside { display:flex; flex-direction:column; min-width:0; flex:0 0 auto; }
+.cmscroll { padding:16px 18px 22px; display:flex; flex-direction:column; gap:16px; }
 .cmsec { display:flex; flex-direction:column; gap:8px; }
 .cmsec h4 { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.07em;
   color:var(--muted); display:flex; align-items:center; gap:7px; }
@@ -908,7 +911,7 @@
   background:var(--panel-2); color:var(--muted); white-space:nowrap; }
 .chk.ok { color:var(--green); } .chk.no { color:var(--red); background:var(--red-soft); }
 
-/* a campaign, told as a small stack — it has to read in 340px */
+/* a campaign, told as a small stack */
 .crow { border:1px solid var(--line); border-radius:10px; padding:10px 12px;
   display:flex; flex-direction:column; gap:3px; background:var(--panel); }
 .crow > b { font-size:var(--t-sm); font-weight:650; }
@@ -917,7 +920,7 @@
 .crow .cnum { flex:1; min-width:0; font-size:var(--t-xs); color:var(--muted);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
-/* the pinned action foot of the right column */
+/* the pinned action foot */
 .cmfoot { flex:0 0 auto; padding:13px 18px; border-top:1px solid var(--line);
   background:var(--panel-2); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .cmfoot.col { flex-direction:column; align-items:stretch; gap:9px; }
@@ -936,11 +939,6 @@
 .cmfact > em { grid-column:2; font-style:normal; font-size:var(--t-xs); color:var(--muted);
   margin-top:-3px; }
 
-@media (max-width:860px) {
-  .cmsplit { grid-template-columns:1fr; }
-  .cmmedia { border-right:0; border-bottom:1px solid var(--line); }
-  .cmside { min-height:0; }
-}
 
 
 /* ---------- the uploader: three moments, not four sections ---------- */
@@ -960,8 +958,8 @@
 
 /* ---------- THE CAMPAIGN PAGE (js/views-campaign.js) — what airs and its terms on the left, how it is
    going on the right ----------
-   A drawer until 31 Oct 2026; the Player Console has no drawer anywhere — a thing with acts and a
-   history is a page under the sticky head. Since 30 Nov 2026 the creatives are a list managed in place
+   A drawer until 31 Oct 2026 — a thing with acts and a history is a page under the sticky head (the
+   side sheet that came back on 2 Dec 2026 is for looking things up, never a thing's home). Since 30 Nov 2026 the creatives are a list managed in place
    (Open · Swap · Remove on each, Add creative on the card), the stage plays the chosen one under the
    list, and Remove campaign is behind ⋯. */
 .cpage { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,4fr); gap:16px; align-items:start; }

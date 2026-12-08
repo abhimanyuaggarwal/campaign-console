@@ -20,7 +20,7 @@ import { mockRoutes, loadScenario } from './mock/index.js';
 import { describeCampaign, everyWords } from './describe.js';
 import { answerFor, vastFor } from './serve.js';
 import { theBook } from './book.js';
-import { runReport, reportCsv, seedDelivery, campaignDelivery, saveReport, coverage,
+import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues } from './reporting.js';
 
 const app = express();
@@ -40,6 +40,18 @@ app.use('/samples', express.static(path.join(here, '..', 'samples'), { maxAge: '
 
 const bad = (res, error, hint) => res.status(422).json({ error, hint });
 const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
+
+/* A CAMPAIGN SITS INSIDE ITS DEAL (2 Dec 2026). The deal is the paper the client signed; a flight that
+   starts before it or runs past it is delivery nobody has bought. Refused both ways: a flight may not
+   leave its deal, and a deal's dates may not be cut under a campaign already on it. Each refusal names
+   the dates found next to the dates required. */
+function outsideDeal(res, flight, ag) {
+  if (flight.starts >= ag.starts && flight.ends <= ag.ends) return false;
+  const found = flight.ends > ag.ends ? `this flight ends ${dayOf(flight.ends)}` : `this flight starts ${dayOf(flight.starts)}`;
+  res.status(422).json({ error: 'FLIGHT_OUTSIDE_DEAL', hint: `The deal runs ${dayOf(ag.starts)} – ${dayOf(ag.ends)} — ${found}`,
+    deal: { starts: ag.starts, ends: ag.ends }, flight });
+  return true;
+}
 
 /* Statuses follow the records and the calendar, so they are re-derived before any answer goes out
    (store.js rederive) — an offer that ended at midnight reads ended on the first request after it. */
@@ -537,6 +549,13 @@ app.patch('/v2/agreements/:id', (req, res) => {
   // the POST path refuses backwards dates; the PATCH path must refuse them too
   const starts = b.starts ?? ag.starts, ends = b.ends ?? ag.ends;
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
+  const cut = db.campaigns.filter(c => c.agreement_id === ag.id && (c.flight.starts < starts || c.flight.ends > ends));
+  if (cut.length) {
+    const x = cut[0];
+    return res.status(422).json({ error: 'DEAL_DATES_CUT_CAMPAIGNS',
+      hint: `${x.name} runs ${dayOf(x.flight.starts)} – ${dayOf(x.flight.ends)}${cut.length > 1 ? ` (+${cut.length - 1} more)` : ''} — the deal has to cover it`,
+      campaigns: cut.map(c => ({ id: c.id, name: c.name, flight: c.flight })) });
+  }
   if (b.status !== undefined && !['draft', 'live', 'complete', 'cancelled'].includes(b.status)) {
     return bad(res, 'STATUS_UNKNOWN');
   }
@@ -600,6 +619,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
 
   const flight = { starts: b.flight?.starts || ag.starts, ends: b.flight?.ends || ag.ends };
   if (flight.ends < flight.starts) return bad(res, 'DATES_BACKWARDS');
+  if (outsideDeal(res, flight, ag)) return;
 
   const avail = checkAvailability({ targeting, flight, deal_type: b.deal_type,
     goal: Number(b.goal) || null, placement: pl.id, advertiser_id: ag.advertiser_id });
@@ -625,12 +645,12 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
     targeting, flight, creatives, rotation,
     delivered: 0,
     status: draft ? 'draft' : deriveStatus({ format: b.format, creatives, goal: b.goal, delivered: 0, targeting }),
-    created_at: Date.now(),
+    created_at: Date.now(), booked_on: draft ? null : today(),
     history: [{ at: Date.now(), by: user(req), changes: [draft ? 'Saved as a draft' : 'Campaign booked'] }],
   };
   c.owns = describeCampaign(c);
   db.campaigns.push(c);
-  if (!draft) seedDelivery();
+  // nothing is re-seeded: what was counted stays counted, and this one counts from tomorrow (reporting.js)
   if (!draft && ag.status === 'draft') ag.status = 'live';
   res.status(201).json({ campaign: c, availability: avail });
 });
@@ -743,6 +763,7 @@ app.patch('/v2/campaigns/:id', (req, res) => {
 
   if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
   if (next.flight.ends < next.flight.starts) return bad(res, 'DATES_BACKWARDS');
+  if (outsideDeal(res, next.flight, agreement(c.agreement_id))) return;
   if (c.status !== 'draft' && c.deal_type === 'impressions' && !(Number(next.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal');
 
   // the same clash rule as booking — an edit cannot take what someone else already owns
@@ -779,7 +800,7 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
 
   c.status = 'live';
   c.status = deriveStatus(c);
-  seedDelivery();
+  c.booked_on = today();       // counts from tomorrow; the past is never re-seeded (reporting.js)
   (c.history ||= []).push({ at: Date.now(), by: user(req), changes: ['Activated'] });
   const ag = agreement(c.agreement_id);
   if (ag && ag.status === 'draft') ag.status = 'live';

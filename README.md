@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  116 automated cases (npm run test:api for the fast lane)
+    npm test              →  122 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -197,8 +197,14 @@ draft · Book campaign** (or **Save changes**) — and when Book is held back, t
 
 **Duplicate** (the campaign page's ⋯) opens the editor as a new campaign from an old one: same ad type
 (locked), sold-as, goal, targeting, delivery, rotation and creatives, named `… (copy)`; the flight
-starts today at the earliest and keeps its length; a creative that can no longer air is left out, by
-name. A new flight, or a near-copy, in one click.
+starts today at the earliest and keeps its length, never past the deal's last day; a creative that can
+no longer air is left out, by name. Once the deal has ended, Duplicate is greyed in the ⋯ with the date.
+A new flight, or a near-copy, in one click.
+
+**A flight sits inside its deal** (2 Dec 2026). The flight calendar greys the days outside the deal, a
+tentpole the deal doesn't cover is greyed with the deal's dates, and a "free from" date past the deal's
+end is said, not offered. The server refuses the rest both ways — `FLIGHT_OUTSIDE_DEAL` on a booking or
+an edit, `DEAL_DATES_CUT_CAMPAIGNS` when a deal's dates would be cut under a campaign already on it.
 
 ## Draft, active, and the history
 
@@ -341,7 +347,11 @@ chosen stably per session, the schedule (`first_at_s` · `hold_s` · `gap_s`), t
 `exclusive_session` when the campaign was sold exclusive — the player then runs no other ad in that
 session. The answer carries `answered_in_ms`; the player's own setup says how long it waits. Nothing is
 counted here: **showings are counted by Slike analytics** when the player reports them (user call), and
-the console reads those counts — the seeded facts stand in for that feed in the mock world.
+the console reads those counts — the seeded facts stand in for that feed in the mock world. They are
+seeded once, when the world is built, and only for days something could air: an attached creative that
+reached `ready`, inside its offer and its window, from the day after the campaign was booked. Booking or
+editing never rewrites a counted day, so a campaign booked in the console reads nothing delivered — the
+truth, in a world whose clock never reaches tomorrow (2 Dec 2026).
 
 Exposure gained its anchor the same day: `first_at_s` ("First at", default 30 s, a dial ad-ops
 sets) leads the schedule, and the gap counts from it. The ticker takes **strips only** — a typed line is
@@ -376,7 +386,12 @@ Since 28 Sep 2026 the console wears the Player Console's design system (the "Pla
 Claude Design): one dark band carrying the rooms (Campaigns · Deals · Creatives · Reports since 30 Nov 2026 — Campaigns first, and the room the console opens on) and who is signed in, page heads that own the
 room's primary act, a sticky editor header on detail pages, three inks on white, one accent for every act
 and selection, state as a dot and a word, the search pill and filter pills above the table card, and a
-three-frame dialog ladder (440 confirm · 620 sheet · 860 wide). The stylesheet is split the way the
+three-frame dialog ladder (440 confirm · 620 sheet · 860 wide) — and, since 2 Dec 2026, **one side
+sheet** (560, full height, in from the right over a light scrim): looking something up without leaving
+where you are — a creative's record, a deal glanced at from elsewhere, the library when choosing
+creatives for a campaign. A question or a short task with its own ending stays a centred dialog; a
+thing's home (a campaign, a deal) stays a page. The row the side sheet is about stays marked in the list
+beneath; a click beside it or Escape puts it away. The stylesheet is split the way the
 panel's is — `web/css/01-base.css` is the house, `02-screens.css` the screens; later rules win, so keep
 the order. The control layer was brought to the panel's on 31 Oct 2026 (`docs/DESIGN-SYSTEM-AUDIT.md` §4): the
 same select (no boxes outside a checklist, ring while open, menu the trigger's width), one segmented
@@ -459,7 +474,7 @@ handful of consts read at load time.
 |---|---|
 | `js/util.js` | Shared state `S`, dom/format helpers, numbers-in-words, the `api` transport, `toast`, naming lookups |
 | `js/api.js` | **The whole backend, named** — every endpoint as an operation (`API.deals.get`), one swappable transport. No screen writes a URL |
-| `js/sheet.js` | The modal sheet + our own `ask`/`askName` dialogs (no native dialogs anywhere) |
+| `js/sheet.js` | The side sheet (`openSide`) and the centred modal sheet — one `closeSheet` for both — plus our own `ask`/`askName` dialogs (no native dialogs anywhere) |
 | `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), listing toolbars/filters |
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |

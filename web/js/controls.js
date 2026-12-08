@@ -346,6 +346,9 @@ const ATD = { range: null, cal: null };   // a per-creative window inside its ca
 const RANGE_CTX = {
   flight: {
     id: 'pkFlight',
+    // a flight sits inside its deal (2 Dec 2026): days outside the deal are greyed where they sit
+    min: () => (B.agreement?.starts > today() ? B.agreement.starts : today()),
+    max: () => B.agreement?.ends || '9999-12-31',
     get: () => B.flight, set: v => { B.flight = v; },
     cal: () => B.cal, setCal: v => { B.cal = v; },
     // a day the pattern skips is crossed out right on the calendar — the answer where the question is
@@ -420,8 +423,12 @@ const flightCalHtml = () => rangeCalHtml('flight');
 function momentRow(ctx = 'flight') {
   const up = (S.inv.moments || []).filter(mo => mo.ends >= today()).slice(0, 6);
   if (!up.length) return '';
-  return `<div class="moments"><span class="ml">Jump to</span>${up.map(mo =>
-    `<button class="mchip" onclick="rangeJump('${ctx}','${mo.id}')">${mo.emoji} ${esc(mo.name)}</button>`).join('')}</div>`;
+  // a tentpole the deal doesn't cover is greyed where it sits, with the deal's dates as the reason
+  const ag = ctx === 'flight' ? B.agreement : null;
+  const outside = mo => ag && (mo.starts < ag.starts || mo.ends > ag.ends);
+  return `<div class="moments"><span class="ml">Jump to</span>${up.map(mo => outside(mo)
+    ? `<button class="mchip" disabled title="Outside the deal — it runs ${fmtDate(ag.starts)} – ${fmtDate(ag.ends)}">${mo.emoji} ${esc(mo.name)}</button>`
+    : `<button class="mchip" onclick="rangeJump('${ctx}','${mo.id}')">${mo.emoji} ${esc(mo.name)}</button>`).join('')}</div>`;
 }
 
 function repaintRange(ctx) {

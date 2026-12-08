@@ -60,20 +60,20 @@ Booking: a creative that is `ready` or `processing` may be attached (the campaig
 | `GET /v2/agreements` | Hydrated list (advertiser, campaign count, delivered/goal, formats) |
 | `GET /v2/agreements/:id` | + full `campaign_list` |
 | `POST /v2/agreements` | Insertion-order fields: name, dates, `value`, `agency`, `rate_type` (cpm/fixed/sponsorship), `po_number`, `payment_terms`, contact name/email. Validates dates and email |
-| `PATCH /v2/agreements/:id` | Same fields; refuses backwards dates and unknown statuses |
+| `PATCH /v2/agreements/:id` | Same fields; refuses backwards dates and unknown statuses. Dates may not be cut under a campaign already on the deal: `422 DEAL_DATES_CUT_CAMPAIGNS` with the hint naming the first one and its dates, and `campaigns: [{ id, name, flight }]` (2 Dec 2026) |
 
 ## Campaigns
 
 | Route | What |
 |---|---|
-| `POST /v2/agreements/:id/campaigns` | Book (or `draft: true`). One format, one deal type (`impressions` goal or `exclusivity`). Re-checks availability and creative clearance. Targeting is properties × kinds of viewing × time — a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` (1 Nov 2026: nothing is bought by name) |
+| `POST /v2/agreements/:id/campaigns` | Book (or `draft: true`). One format, one deal type (`impressions` goal or `exclusivity`). Re-checks availability and creative clearance. Targeting is properties × kinds of viewing × time — a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` (1 Nov 2026: nothing is bought by name). The flight sits inside the deal, drafts included: otherwise `422 FLIGHT_OUTSIDE_DEAL` with `deal { starts, ends }`, `flight`, and a hint naming both (2 Dec 2026). A booking stamps `booked_on` (today) |
 | `GET /v2/campaigns` | **The book** (30 Nov 2026) — every campaign on every deal, for the Campaigns room: `{ campaigns: [row], today }`. See below |
 | `GET /v2/campaigns/:id` | Record with creatives hydrated, `coverage`, `layout` (the player's display slot it is drawn in), and `surfaces` `{ on, off }` — the property × platform live surfaces whose Player Console setup carries this console's line, and the ones that do not |
-| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check and the by-name refusal; appends to `history`; re-derives status. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
-| `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing) |
+| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check, the by-name refusal and `FLIGHT_OUTSIDE_DEAL`; appends to `history`; re-derives status. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
+| `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing); stamps `booked_on` |
 | `POST /v2/campaigns/:id/pause` · `/resume` | The only human-set status |
 | `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |
-| `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast) |
+| `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast). What is due runs from the first day it could count — its flight's first day, or the day after `booked_on` — so a campaign booked today reads `not started`, never `behind` |
 
 **A book row** (`api/book.js`) carries `id, name, agreement_id, deal, advertiser_id, advertiser, format,
 deal_type, goal, delivered, expected, pace, flight, flight_pct, days_left, starts_in, status, phase,
@@ -145,7 +145,11 @@ promise); capacity shortfall warns but never blocks; every number is counted or 
 | `GET/POST /v2/reports` · `DELETE /v2/reports/:id` | Saved report configs |
 
 Delivery facts are seeded deterministically (RNG seeded from the campaign id) so counted history
-never shifts when an unrelated campaign books — or when the world is reset.
+never shifts when the world is reset. Since 2 Dec 2026 they are seeded **once, when the world is built**:
+booking, activating or editing never rewrites a counted day, for that campaign or any other. A day counts
+only when an attached creative could play it — one that reached `ready` (never one still with Slike or
+one Slike could not encode), before its offer ended or it was archived, inside its own window — and only
+from the day after `booked_on`. So a campaign booked in the console reads 0 delivered.
 
 ## The mock world
 

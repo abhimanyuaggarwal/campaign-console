@@ -294,12 +294,13 @@ let PICK = { chosen: [], ctx: null };
 
 function pickCreatives(ctx) {
   PICK = { chosen: [], ctx };
-  openSheet(`<div class="sh"><h2>${esc(ctx.title)}</h2>
+  // the side sheet (2 Dec 2026): the campaign you are choosing for stays in view beside the library
+  openSide(`<div class="sh"><h2>${esc(ctx.title)}</h2>
       ${ctx.onUpload ? '<button class="btn ghost small" onclick="closeSheet();PICK.ctx.onUpload()">Upload new</button>' : ''}
       <button class="x" onclick="closeSheet()">✕</button></div>
     <div class="sb"><div class="pickgrid" id="pickGrid"></div>
       <div class="smallnote" id="pickNote"></div></div>
-    <div class="sf" id="pickFoot"></div>`, true);
+    <div class="sf" id="pickFoot"></div>`);
   paintPick();
 }
 

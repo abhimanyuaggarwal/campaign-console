@@ -1,4 +1,12 @@
-/* ═════ sheet.js — The modal sheet and our own confirm/name dialogs (ask / askName). No native dialogs anywhere. ═════ */
+/* ═════ sheet.js — The side sheet, the modal sheet and our own confirm/name dialogs (ask / askName). No native dialogs anywhere. ═════
+
+   WHERE A THING OPENS (2 Dec 2026):
+     side sheet    looking something up without leaving where you are — a creative's record, a deal
+                   glanced at from elsewhere, the library when choosing creatives for a campaign. It comes
+                   in from the right, the page stays put beneath it, and closing it leaves you exactly there.
+     centred       a question or a short task with its own ending — confirm, name, a new deal, an upload,
+                   a creative's restrictions on one campaign (the 440 / 620 / 860 ladder).
+     page          a thing's home — a campaign, a deal. */
 
 function openSheet(html, wide) {
   $('sheet').classList.toggle('wide', !!wide);
@@ -9,10 +17,35 @@ function openSheet(html, wide) {
   if (first) first.focus();
 }
 
+// one way out of either: the side sheet and the centred one are never both open
 function closeSheet() {
   $('modal').hidden = true; $('sheet').innerHTML = '';
-  $('sheet').classList.remove('wide', 'dark', 'cwide');
+  $('sheet').classList.remove('wide', 'dark');
+  $('side').hidden = true; $('sideSheet').innerHTML = '';
+  markPeeked(null);
 }
+
+// the row the side sheet is about stays marked in the list beneath, so you know where you were
+function markPeeked(key) {
+  document.querySelectorAll('[data-peek]').forEach(el => el.classList.toggle('peeked', el.dataset.peek === key));
+}
+
+function openSide(html, key = null) {
+  markPeeked(key);
+  $('modal').hidden = true; $('sheet').innerHTML = '';
+  $('sideSheet').innerHTML = html;
+  $('side').hidden = false;
+  $('sideSheet').scrollTop = 0;
+  $('sideSheet').focus({ preventScroll: true });   // the sheet, not a control: nothing lights up on open
+}
+
+// a click on the page beside it puts the sheet away; Escape too, unless a menu inside it is open
+document.addEventListener('mousedown', e => { if (e.target === $('side')) closeSheet(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('side').hidden || askResolve) return;
+  if (document.querySelector('#side .picker.open')) return;   // that Escape closes the menu (controls.js)
+  closeSheet();
+});
 
 /* OUR OWN CONFIRM.
    A browser's dialog says the hostname and gives you OK — it cannot say what will be kept, what will

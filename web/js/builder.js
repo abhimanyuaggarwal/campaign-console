@@ -81,7 +81,11 @@ async function duplicateCampaign(id, from = null) {
   const { c, ag } = got;
   const len = Math.round((Date.parse(c.flight.ends + 'T00:00:00Z') - Date.parse(c.flight.starts + 'T00:00:00Z')) / 864e5);
   const starts = c.flight.starts > today() ? c.flight.starts : today();
-  const ends = c.flight.ends >= starts ? c.flight.ends : addDays(starts, len);
+  // same length again, but never past the deal — the deal is the outer wall (the ⋯ menu greys
+  // Duplicate once the deal has ended, so there is always a day left to start on)
+  const long = c.flight.ends >= starts ? c.flight.ends : addDays(starts, len);
+  const ends = long > ag.ends ? ag.ends : long;
+  if (starts > ends) return toast(`The deal ended ${fmtDate(ag.ends)}`, true);
   const can = a => ATTACHABLE.includes(S.creatives.find(x => x.id === a.creative_id)?.status);
   const left = (c.creatives || []).filter(a => !can(a));
   Object.assign(B, BLANK(), fromCampaign(c), {
@@ -193,6 +197,8 @@ function renderBuild() {
 
 function gateReason() {
   if (!B.format) return 'Choose the ad type';
+  if (B.flight.starts < B.agreement.starts || B.flight.ends > B.agreement.ends)
+    return `The deal runs ${fmtDate(B.agreement.starts)} – ${fmtDate(B.agreement.ends)}`;
   if (B.deal_type === 'impressions' && !(Number(B.goal) > 0)) return 'Set the goal';
   if (!runningDays().run) return 'No day in the flight plays';
   if (!B.placement || !B.t.streams.length) return 'Choose the streams';
@@ -278,7 +284,9 @@ function availRailHtml() {
       <div class="avline"><b>${esc(b.advertiser)}</b> holds <b>${esc(what)}</b>${when} until <b>${fmtDate(b.until)}</b>${askingExcl ? ' — exclusivity can’t sit over what is already sold' : ''}.</div>
       ${a.blockers.length > 1 ? `<div class="avline quiet">+ ${a.blockers.length - 1} more claim${a.blockers.length > 2 ? 's' : ''} — the free date counts them all.</div>` : ''}
       <div class="ways">
-        <button class="way" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — free from then <i>→</i></button>
+        ${a.free_from > B.agreement.ends
+          ? `<button class="way" disabled title="The deal ends ${fmtDate(B.agreement.ends)}">Free from ${fmtDate(a.free_from)} — after the deal ends</button>`
+          : `<button class="way" onclick="moveFlight('${a.free_from}')">Start ${fmtDate(a.free_from)} — free from then <i>→</i></button>`}
         <button class="way" onclick="peekDeal('${b.agreement_id}')">See their deal <i>→</i></button>
       </div>
     </div>`;
@@ -378,7 +386,8 @@ function extendWindow(days) {
 
 function moveFlight(from) {
   const days = Math.round((Date.parse(B.flight.ends + 'T00:00:00Z') - Date.parse(B.flight.starts + 'T00:00:00Z')) / 864e5);
-  B.flight = { starts: from, ends: addDays(from, days) };
+  const ends = addDays(from, days);
+  B.flight = { starts: from, ends: ends > B.agreement.ends ? B.agreement.ends : ends };   // the deal's end is the wall
   paintCampaignSec(); runAvailability();
 }
 

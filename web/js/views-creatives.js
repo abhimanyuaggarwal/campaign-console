@@ -65,7 +65,7 @@ function paintCreatives() {
         <thead><tr><th>Name</th><th>Advertiser</th><th>Ad type</th><th>Language</th><th>Added</th>
           <th>Used by</th><th>Status</th></tr></thead>
         <tbody>${pageOf('creatives', rows).map(c => `
-          <tr class="click" onclick="peekCreative('${c.id}')">
+          <tr class="click" data-peek="${c.id}" onclick="peekCreative('${c.id}')">
             <td><div class="rowsplit">${thumb(c)}<div class="grow"><b>${esc(c.name)}</b>
               <div class="smallnote ell">${(c.labels || []).length ? `${c.labels.map(l => `<span class="lbltag">${esc(l)}</span>`).join('')} ` : ''}${esc(c.file?.name || c.file?.text || '')}</div></div></div></td>
             <td>${esc(advName(c.advertiser_id))}</td>
@@ -108,8 +108,7 @@ async function peekCreative(id) {
   if (!r.ok) return toast('Creative not found', true);
   // what is on air — unless the new file beside it needs a fix, which is the thing to look at
   CM = { c: r.body, view: r.body.pending?.status === 'needs fix' ? 'pending' : 'air', mode: null };
-  openSheet('<div class="cmodal" id="cmBody"></div>', true);
-  $('sheet').classList.add('cwide');
+  openSide('<div class="cmodal" id="cmBody"></div>', id);   // the side sheet: the list stays put beneath it, its row marked
   paintCreative();
 }
 
@@ -227,9 +226,9 @@ function paintCreative() {
             ${!c.used_by?.length ? `<button class="link danger" onclick="deleteCreative('${c.id}')">Delete</button>` : ''}
           </div>`}
         </div>
-        <div class="cmfoot ${CM.mode === 'placing' ? 'col' : ''}" id="cmFoot">${footHtml(c, v, state)}</div>
       </div>
-    </div>`;
+    </div>
+    <div class="cmfoot ${CM.mode === 'placing' ? 'col' : ''}" id="cmFoot">${footHtml(c, v, state)}</div>`;
   renderStage($('cmStage'), c.format, v.url, v.file, { bare: true });
   if (CM.mode === 'replace') mountReplace();
   if (CM.mode === 'edit') wireEditDetails();

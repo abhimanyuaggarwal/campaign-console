@@ -8,7 +8,7 @@
    you watch every morning belongs on the thing being watched; the thing you build once and
    re-run belongs here. */
 
-import { db, campaign, agreement, advertiser, addDays, today, nextId, normaliseTargeting } from './store.js';
+import { db, campaign, agreement, advertiser, creative, addDays, today, nextId, normaliseTargeting } from './store.js';
 import { PROPERTIES, PARTNERS, FEEDS, feedsOf } from './inventory.js';
 import { byId as formatById, slotOf } from './formats.js';
 import { zonesOverlap } from './availability.js';
@@ -67,9 +67,17 @@ export function dimensionValues(id) {
        tomorrow's priority — the self-correcting queue, played out in the seed.
 
    Determinism is per campaign, not global: each campaign draws its noise from an RNG seeded by its
-   own id, and feed capacities hash from (feed, day). Booking a campaign therefore changes another's
-   counted history ONLY where the two genuinely compete for the same feed — which is no longer a
-   glitch but the point. */
+   own id, and feed capacities hash from (feed, day).
+
+   ONLY DAYS SOMETHING COULD AIR ARE COUNTED (2 Dec 2026). A campaign delivers on a day only when a
+   creative attached to it could play that day — one that ever reached `ready` (never one still with
+   Slike or one Slike could not encode), before its offer ended, before it was archived, inside its own
+   window on the campaign. A campaign with nothing that could air delivers nothing, whatever its flight.
+
+   THE PAST IS WRITTEN ONCE. This runs when the world is built and never again: booking, activating,
+   editing or attaching today cannot rewrite what was counted yesterday, for that campaign or any other.
+   Something booked today starts counting tomorrow (`booked_on`), and the mock never reaches tomorrow —
+   so a campaign booked in the console reads nothing delivered, which is the truth. */
 const hash = str => {
   let h = 2166136261;
   for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
@@ -103,6 +111,26 @@ const dayList = (from, to) => {
 };
 export const nDays = (a, b) => Math.max(1, dayList(a, b).length);
 
+/* The first day a campaign can count: its flight's first day, or — for one booked in the console —
+   the day after it was booked. A day it was booked partway through is not a day it was on air. */
+export const onAirFrom = c => {
+  const next = c.booked_on ? addDays(c.booked_on, 1) : '';
+  return next > c.flight.starts ? next : c.flight.starts;
+};
+
+/* Could this attachment have played on day `d`: a creative that reached `ready` (still with Slike, or
+   failed at Slike, it never played), before its offer ended and before it was archived, and inside
+   its own window on the campaign. */
+const NEVER_AIRED = ['processing', 'needs fix'];
+function airsOn(a, d) {
+  const cr = creative(a.creative_id);
+  if (!cr || NEVER_AIRED.includes(cr.status)) return false;
+  if (cr.ends_on && d > cr.ends_on) return false;
+  if (cr.archived_at && d >= new Date(cr.archived_at).toISOString().slice(0, 10)) return false;
+  if ((a.starts && d < a.starts) || (a.ends && d > a.ends)) return false;
+  return true;
+}
+
 export function seedDelivery() {
   facts.length = 0;
   const end = today();
@@ -118,11 +146,12 @@ export function seedDelivery() {
     const feeds = [];
     // the catalogue's streams stand in for what aired: a campaign buys the kind, never the name
     for (const st of streams) for (const f of feedsOf(st, t.properties)) feeds.push(f);
-    const from = c.flight.starts > windowStart ? c.flight.starts : windowStart;
+    const from = [c.flight.starts, windowStart, onAirFrom(c)].reduce((a, b) => (b > a ? b : a));
     const to = c.flight.ends < end ? c.flight.ends : end;
     if (to < from || !feeds.length) continue;
     let days = dayList(from, to);
     if (t.days?.length) days = days.filter(d => t.days.includes(dow(d)));
+    days = days.filter(d => (c.creatives || []).some(a => airsOn(a, d)));
     if (!days.length) continue;
     const rng = makeRng(hash(c.id));
     const runDays = c.deal_type === 'impressions'
@@ -278,9 +307,12 @@ export function campaignDelivery(id) {
   const delivered = rows.reduce((a, f) => a + f.imps, 0);
   if (c.deal_type !== 'impressions' || !c.goal) return { series, delivered, pace: null };
 
-  const total = nDays(c.flight.starts, c.flight.ends);
-  const gone = today() < c.flight.starts ? 0
-    : Math.min(total, nDays(c.flight.starts, today() < c.flight.ends ? today() : c.flight.ends));
+  /* What is due by today runs from the first day it could count — a campaign booked today owes nothing
+     yet, so it reads `not started`, never `behind`. The goal is spread over the days it can run. */
+  const first = onAirFrom(c);
+  const total = first > c.flight.ends ? 1 : nDays(first, c.flight.ends);
+  const gone = today() < first ? 0
+    : Math.min(total, nDays(first, today() < c.flight.ends ? today() : c.flight.ends));
   const expected = Math.round(c.goal * (gone / total));
   const daysLeft = today() > c.flight.ends ? 0 : Math.max(0, nDays(today(), c.flight.ends) - 1);
   const perDay = gone ? delivered / gone : 0;

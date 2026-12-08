@@ -1,6 +1,6 @@
 /* ═════ views-campaign.js — the campaign page: what airs, the terms, how it is going. ═════
 
-   One campaign under the sticky head — a page since 31 Oct 2026 (the Player Console has no drawer),
+   One campaign under the sticky head — a page since 31 Oct 2026 (a thing's home is a page; the side sheet is for looking up),
    its own file since 30 Nov 2026. Ad-ops is the only user, and changing what airs is routine work
    (festive refreshes, a new cut), so the creatives are managed where they are shown:
      Add creative   the library sheet (or a fresh upload from it), any number at once
@@ -41,7 +41,9 @@ async function viewCampaign() {
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   if (c.status === 'draft') act.push(`<button class="btn" onclick="activateCampaign('${c.id}')">Activate</button>`);
   act.push(`<span class="cp-more">${pickerHtml('cpMore', '⋯', 0, null,
-    `<button class="opt" onclick="closePickers();duplicateCampaign('${c.id}', ${from})"><span class="nm">Duplicate</span></button>
+    `${ag.ends < today()
+       ? `<button class="opt" disabled title="A campaign sits inside its deal"><span class="nm">Duplicate</span><span class="kd">Deal ended ${fmtDate(ag.ends)}</span></button>`
+       : `<button class="opt" onclick="closePickers();duplicateCampaign('${c.id}', ${from})"><span class="nm">Duplicate</span></button>`}
      <button class="opt danger" onclick="closePickers();removeCampaign('${c.id}')"><span class="nm">Remove campaign</span></button>`)}</span>`);
 
   $('main').innerHTML = `

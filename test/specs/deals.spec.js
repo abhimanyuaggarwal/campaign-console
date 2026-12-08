@@ -131,8 +131,8 @@ test({
     expect(facts.join(' | '), 'buying through').toContain('Buying through');
     const camp = await ev(() => [...document.querySelectorAll('.pcamp .cfact > span')].map(s => s.textContent));
     expect(camp.join(' | '), 'sold as').toContain('Sold as');
-    // the peek is a sheet — the Player Console has no drawer
-    expect(await ev(() => !document.getElementById('modal').hidden), 'in the sheet').toBe(true);
+    // a deal glanced at from elsewhere opens in the side sheet (2 Dec 2026)
+    expect(await ev(() => !document.getElementById('side').hidden), 'in the side sheet').toBe(true);
   },
 });
 
