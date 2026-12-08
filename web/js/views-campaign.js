@@ -20,8 +20,10 @@ function openCampaign(id, from = null, act = null) { go('campaign', { id, from, 
 // the way back is the room it was opened from — the Campaigns room, or the deal it sits under
 function campaignBack() { S.params.from === 'book' ? go('campaigns') : go('agreement', { id: CAMP?.agreement_id }); }
 
-// past its last day, or its goal reached: what it showed is history, so nothing on it changes in place
-const campEnded = c => c.status === 'complete' || c.flight.ends < today();
+// past its last day, its goal reached, ended early or cancelled with its deal: what it showed is
+// history, so nothing on it changes in place
+const campStopped = c => c.status === 'ended' || c.status === 'cancelled';
+const campEnded = c => c.status === 'complete' || campStopped(c) || c.flight.ends < today();
 
 async function viewCampaign() {
   const r = await API.campaigns.get(S.params.id);
@@ -35,7 +37,7 @@ async function viewCampaign() {
 
   // the acts, quiet to loud: the one that changes its state is the accent; the one that ends it is behind ⋯
   const from = S.params.from ? `'${S.params.from}'` : 'null';
-  const act = [`<button class="btn ghost" onclick="editCampaign('${c.id}', ${from})">Edit</button>`];
+  const act = campStopped(c) ? [] : [`<button class="btn ghost" onclick="editCampaign('${c.id}', ${from})">Edit</button>`];
   if (['live', 'no creative', 'not placed', 'creative processing'].includes(c.status) && !ended)
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
   if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
@@ -44,7 +46,7 @@ async function viewCampaign() {
     `${ag.ends < today()
        ? `<button class="opt" disabled title="A campaign sits inside its deal"><span class="nm">Duplicate</span><span class="kd">Deal ended ${fmtDate(ag.ends)}</span></button>`
        : `<button class="opt" onclick="closePickers();duplicateCampaign('${c.id}', ${from})"><span class="nm">Duplicate</span></button>`}
-     <button class="opt danger" onclick="closePickers();removeCampaign('${c.id}')"><span class="nm">Remove campaign</span></button>`)}</span>`);
+     ${endOrRemoveHtml(c, ended)}`)}</span>`);
 
   $('main').innerHTML = `
     <div class="ehead">
@@ -219,13 +221,30 @@ function campTerms(c, ag) {
   ];
 }
 
-/* ---------- the campaign's own acts ---------- */
+/* ---------- the campaign's own acts ----------
+   Anything that has delivered is ended, never removed (8 Dec 2026): its delivery, its deal's total and
+   its history all point at it. End stops it today and frees its zone; Remove is for what never
+   delivered — a draft, a booking made in error. Once it has ended there is nothing left to do here. */
+
+function endOrRemoveHtml(c, ended) {
+  if (!(c.delivered > 0)) return `<button class="opt danger" onclick="closePickers();removeCampaign('${c.id}')"><span class="nm">Remove campaign</span></button>`;
+  if (ended || c.status === 'draft' || c.flight.starts > today()) return '';
+  return `<button class="opt danger" onclick="closePickers();endCampaign('${c.id}')"><span class="nm">End campaign</span></button>`;
+}
+
+async function endCampaign(id) {
+  if (!await ask({ title: 'End this campaign today?', danger: true, confirm: 'End it',
+    body: 'It stops serving and frees its zone. Its delivery stays on record.' })) return;
+  const r = await API.campaigns.end(id);
+  if (!r.ok) return toast(r.body?.hint || 'Could not end it', true);
+  await refresh(); render();   // the page repaints; the status pill says it in place
+}
 
 async function removeCampaign(id) {
   if (!await ask({ title: 'Remove this campaign?', danger: true, confirm: 'Remove it',
-    body: 'It stops at once. What it delivered stays in reporting.' })) return;
+    body: 'Nothing has delivered on it, so it goes for good.' })) return;
   const r = await API.campaigns.remove(id);
-  if (!r.ok) return toast('Could not remove it', true);
+  if (!r.ok) return toast(r.body?.hint || 'Could not remove it', true);
   await refresh();
   campaignBack();   // back to where it was opened from
   toast('Campaign removed');

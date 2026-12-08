@@ -8,8 +8,9 @@
    you watch every morning belongs on the thing being watched; the thing you build once and
    re-run belongs here. */
 
-import { db, campaign, agreement, advertiser, creative, addDays, today, nextId, normaliseTargeting } from './store.js';
-import { PROPERTIES, PARTNERS, FEEDS, feedsOf } from './inventory.js';
+import { db, campaign, agreement, advertiser, creative, addDays, today, nextId, normaliseTargeting,
+  reservesNothing } from './store.js';
+import { PROPERTIES, PARTNERS, FEEDS, feedsOf, DAYPARTS, countryList } from './inventory.js';
 import { byId as formatById, slotOf } from './formats.js';
 import { zonesOverlap } from './availability.js';
 
@@ -110,6 +111,47 @@ const dayList = (from, to) => {
   return out;
 };
 export const nDays = (a, b) => Math.max(1, dayList(a, b).length);
+const dow = d => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(d + 'T00:00:00Z').getUTCDay()];
+
+/* COUNTED VIEWING — the turns a zone OFFERED, sold or not (8 Dec 2026, UAT blocker B1).
+
+   The fit card used to take a zone's supply from what the campaigns already in it had delivered, then
+   subtract what those same campaigns were still owed — so any busy zone read "nothing fits", whatever
+   its real room. Supply is what the viewing offered: per feed, per day, per seat (the overlay strip or
+   the pre-roll), split by daypart and by the viewer's country, so an ask for late night, weekends or
+   the UAE counts only that viewing. In production this is Slike's count of sessions in the zone times
+   the turns the strip allows them (docs/ASK-SLIKE-ANALYTICS.md); the mock writes it from the same
+   per-feed, per-day seat counts the seeded delivery draws from, so a feed's day never delivers more
+   than it offered. (The seeded delivery does not split by daypart or country; the viewing does.)
+   Complete days only — the last 14 before today. A world without counts (the `empty` scenario) has
+   none, and the card says so instead of guessing. */
+export const viewing = [];
+const VIEWING_DAYS = 14;
+const DAYPART_SHARE = { morning: 0.2, afternoon: 0.25, prime: 0.4, night: 0.15 };
+const COUNTRY_SHARE = (() => {
+  const named = { India: 0.88, UAE: 0.03, USA: 0.025, UK: 0.02, Singapore: 0.01, 'Saudi Arabia': 0.01,
+    Canada: 0.008, Australia: 0.007 };
+  const rest = countryList().filter(k => !(k in named));
+  const left = 1 - Object.values(named).reduce((a, b) => a + b, 0);
+  return { ...named, ...Object.fromEntries(rest.map(k => [k, left / rest.length])) };
+})();
+
+export function seedViewing(on = true) {
+  viewing.length = 0;
+  if (!on) return;
+  for (let n = VIEWING_DAYS; n >= 1; n--) {
+    const day = addDays(today(), -n);
+    for (const f of FEEDS) for (const slot of ['outstream', 'preroll']) {
+      const turns = capOf(f.id, day, f.stream, slot);
+      const rng = makeRng(hash(`viewing|${slot}|${f.id}|${day}`));
+      for (const dp of DAYPARTS.filter(d => d.id !== 'all')) {
+        const opps = Math.round(turns * DAYPART_SHARE[dp.id] * (0.9 + rng() * 0.2));
+        const by_country = Object.fromEntries(Object.entries(COUNTRY_SHARE).map(([k, sh]) => [k, Math.round(opps * sh)]));
+        viewing.push({ day, feed: f.id, property: f.property, stream: f.stream, slot, daypart: dp.id, opps, by_country });
+      }
+    }
+  }
+}
 
 /* The first day a campaign can count: its flight's first day, or — for one booked in the console —
    the day after it was booked. A day it was booked partway through is not a day it was on air. */
@@ -131,11 +173,19 @@ function airsOn(a, d) {
   return true;
 }
 
+/* Which of a campaign's creatives a fact row aired: one that could play that day, picked by a stable
+   hash — never the campaign's dice, so naming the creative moves no counted number. Recorded so a
+   creative that ever aired is known to have aired after it leaves every campaign (8 Dec 2026). */
+function whichAired(c, day, salt) {
+  const could = (c.creatives || []).filter(a => airsOn(a, day));
+  return could.length ? could[hash(`${c.id}|${day}|${salt}`) % could.length].creative_id : null;
+}
+export const hasAired = creativeId => facts.some(f => f.creative === creativeId);
+
 export function seedDelivery() {
   facts.length = 0;
   const end = today();
   const windowStart = addDays(end, -29);
-  const dow = d => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(d + 'T00:00:00Z').getUTCDay()];
 
   // each live campaign, prepared once: its feeds, its running days, its daily need, its own dice
   const metas = [];
@@ -203,6 +253,7 @@ export function seedDelivery() {
             : Math.max(0.55, (VTR[f.stream] || 0.94) - (m.hold - 10) * 0.011);
           facts.push({
             day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format, slot: m.slot,
+            creative: whichAired(m.c, day, `${f.id}|${i}`),
             property: f.property, feed: f.id, stream: f.stream,
             partner: pickPartner(m.rng),
             imps,
@@ -331,7 +382,8 @@ export function campaignDelivery(id) {
 /* CAN THE ZONE CARRY WHAT IS BEING ASKED.
 
    Everything here is either counted or arithmetic on counts, and each number says which it is:
-     · the run-rate is what this zone actually delivered per day, from the fact book;
+     · the run-rate is the turns this zone's viewing offered per day, counted (seedViewing above) —
+       in the asked seat, properties, kinds of live, daypart, days of the week and countries;
      · what is owed to others is their booked goal minus what they have already had, apportioned
        to the days that overlap this ask;
      · the headroom is the difference.
@@ -347,18 +399,21 @@ const dateOverlapDays = (a, b) => {
 export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot = 'outstream' }) {
   const t = normaliseTargeting(targeting);
   const props = t.properties.length ? t.properties : PROPERTIES.map(p => p.id);
-  const since = addDays(today(), -13);
+  // the window a kind of live is bought in — the same reading serve and the clash check make
+  const windowOf = st => t.daypart_by[st] || t.daypart || 'all';
+  const onDay = d => !t.days.length || t.days.includes(dow(d));
 
-  // measured: what this zone has been carrying IN THIS SEAT, per day it actually carried anything
-  const rows = facts.filter(f => f.day >= since && (f.slot || 'outstream') === slot
-    && t.streams.includes(f.stream) && props.includes(f.property));
-  const history_days = new Set(rows.map(f => f.day)).size;
-  const per_day = history_days ? Math.round(rows.reduce((a, f) => a + f.imps, 0) / history_days) : 0;
+  // counted: the turns this zone's viewing offered IN THIS SEAT, in the asked hours, days and countries
+  const rows = viewing.filter(v => v.slot === slot && t.streams.includes(v.stream) && props.includes(v.property)
+    && (windowOf(v.stream) === 'all' || windowOf(v.stream) === v.daypart) && onDay(v.day));
+  const offered = v => t.countries.length ? t.countries.reduce((a, k) => a + (v.by_country[k] || 0), 0) : v.opps;
+  const history_days = new Set(rows.map(v => v.day)).size;
+  const per_day = history_days ? Math.round(rows.reduce((a, v) => a + offered(v), 0) / history_days) : 0;
 
   // arithmetic: what the overlapping bookings are still owed inside this window
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
-    c.status !== 'cancelled' && c.status !== 'draft' &&
+    !reservesNothing(c) &&
     c.deal_type === 'impressions' && c.goal && slotOf(c.format) === slot &&
     dateOverlapDays(flight, c.flight) > 0 &&
     zonesOverlap(targeting, c.targeting));
@@ -378,7 +433,8 @@ export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot =
       committed: detail.reduce((a, o) => a + o.owed, 0), asked: goal || null };
   }
 
-  const window_days = nDays(flight.starts, flight.ends);
+  // the days in the flight it can run on — a weekends-only ask counts its weekends
+  const window_days = dayList(flight.starts, flight.ends).filter(onDay).length;
   const supply = per_day * window_days;
   const committed = detail.reduce((a, o) => a + o.owed, 0);
   const free = Math.max(0, supply - committed);
@@ -389,7 +445,9 @@ export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot =
     : 'short';
   // how long the window would need to be for the ask to fit, at today's free run-rate
   const freePerDay = per_day - detail.reduce((a, o) => a + o.per_day_need, 0);
-  const days_needed = fit === 'short' && freePerDay > 0 ? Math.ceil(asked / freePerDay) : null;
+  const runDays = fit === 'short' && freePerDay > 0 ? Math.ceil(asked / freePerDay) : null;
+  // in calendar days: a weekends-only campaign needs a week for every two days it runs
+  const days_needed = runDays && t.days.length ? Math.ceil(runDays * 7 / t.days.length) : runDays;
 
   return { history_days, per_day, window_days, supply, committed, free, asked, fit,
     short_by: fit === 'short' ? asked - free : 0, days_needed, others: detail };

@@ -33,7 +33,7 @@ type = live. Product cannot vouch for that filter. Please confirm, or correct, w
 session (`ctype`, a stream flag, something else) and whether loop lives, Special Live events and FAST
 channels are all inside it. Until then those numbers stay inside this repo.
 
-## 4. For capacity, later
+## 4. For capacity — now needed before the pilot (updated 8 Dec 2026)
 
 To say "how many we can sell" honestly the console needs, per property per platform per day:
 **sessions that reached second N of playback** (N = the campaign's first showing, 30 s by default),
@@ -41,6 +41,22 @@ split by viewing kind (Special Live event · loop live · FAST channel) — **no
 the catalogue minutes before they air, so capacity is a property's history, never an event's. Counted,
 over a window the console will state (30 days proposed). A property with no history says "no history
 yet" rather than a number.
+
+Since 8 Dec 2026 the fit card is built on exactly this count, so it moved from "later" to "before the
+pilot". The UAT of that day found the old basis — what a zone had already delivered — reads "nothing
+fits" in any zone that is already sold, because a zone's delivery only measures what was sold into it.
+Two splits the card now applies, which the count therefore has to carry:
+
+- **by hour of the day (IST)**, so a late-night or prime-time ask counts only those hours — hourly
+  is enough; the console folds hours into its four dayparts (morning 6–12, afternoon 12–18,
+  prime 18–23, late night 23–6);
+- **by viewer country**, so a UAE-only or India-only ask counts only those viewers.
+
+Days of the week the console works out from the dates. With minutes watched per session (or the
+session's length) the console turns sessions into the turns the strip allows them (a session of
+T seconds offers about T ÷ gap turns); without it, sessions alone, and the console says so.
+The pre-roll seat needs only sessions that started (one pre-roll per session). Until the count
+arrives, the mock writes stand-in counts so the card can be reviewed; production shows no number.
 
 ## 5. On-demand, later
 

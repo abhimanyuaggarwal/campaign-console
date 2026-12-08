@@ -133,8 +133,16 @@ export const deriveStatus = c => {
 };
 
 /* The statuses the platform re-derives on its own. `draft` and `paused` are a person's choice and
-   are never touched; `complete` stays complete; `cancelled` belongs to the deal. */
+   are never touched; `complete` stays complete; `ended` and `cancelled` are final (below). */
 export const DERIVED = ['live', 'no creative', 'not placed', 'creative processing'];
+
+/* STOPPED FOR GOOD (8 Dec 2026). `ended` — ad-ops ended it early; `cancelled` — its deal was cancelled.
+   Either way its flight was cut to the day it stopped, it never serves or holds a zone again, and it
+   cannot be edited, resumed or activated. What it delivered stays on record: anything that has
+   delivered is ended, never removed (server.js). */
+export const STOPPED = ['ended', 'cancelled'];
+// what holds no inventory: a draft has not been booked yet, a stopped campaign never runs again
+export const reservesNothing = c => c.status === 'draft' || STOPPED.includes(c.status);
 
 /* ---------- a creative's status ----------
 

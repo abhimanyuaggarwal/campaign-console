@@ -192,3 +192,29 @@ test({
     expect(r.body.creative.click_url, 'click_url').toBe('https://marutisuzuki.example/arena');
   },
 });
+
+const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+
+test({
+  id: 'SV-12', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Each daypart is answered in its own hours — late night runs 11 pm to 6 am',
+  given: 'Freshfizz holds Speaking Tree loops exclusively at late night; Arena runs a banner there in the afternoon',
+  when: 'The loop asks at 23:30, 02:30, 05:59, 06:00 and 14:00',
+  then: 'Freshfizz answers all night, Arena in the afternoon, and nobody at 6 am',
+  async run({ api, expect }) {
+    const zone = daypart => ({ properties: ['st'], streams: ['loop'], daypart });
+    const flight = { starts: day(0), ends: day(3) };
+    const night = await api.post('/v2/agreements/ag_1004/campaigns', { name: 'QA — late night', format: 'band',
+      placement: 'over', deal_type: 'exclusivity', targeting: zone('night'), flight, creatives: [{ creative_id: 'cr_1017' }] });
+    expect(night.status, 'late night booked').toBe(201);
+    const noon = await api.post('/v2/agreements/ag_1006/campaigns', { name: 'QA — afternoons', format: 'band',
+      placement: 'over', deal_type: 'impressions', goal: 100000, targeting: zone('afternoon'), flight,
+      creatives: [{ creative_id: 'cr_1011' }] });
+    expect(noon.status, 'afternoons booked beside it').toBe(201);
+    const who = async hhmm => (await api.post('/v2/serve', ask({ property: 'st', content_id: 'staarti',
+      at: `${day(1)}T${hhmm}:00+05:30` }))).body.campaign_id || null;
+    for (const t of ['23:30', '02:30', '05:59']) expect(await who(t), t).toBe(night.body.campaign.id);
+    expect(await who('06:00'), '06:00').toBe(null);
+    expect(await who('14:00'), '14:00').toBe(noon.body.campaign.id);
+  },
+});

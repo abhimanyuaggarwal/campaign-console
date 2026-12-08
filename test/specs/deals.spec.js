@@ -141,7 +141,7 @@ test({
   title: 'A campaign is a page under its deal, with its acts in the sticky head',
   given: 'A booked campaign',
   when: 'It is opened from the deal\'s list',
-  then: 'The page carries its name, its state, Edit · Pause (Remove campaign behind ⋯), what airs and how it is going — no drawer',
+  then: 'The page carries its name, its state, Edit · Pause (End or Remove behind ⋯), what airs and how it is going — no drawer',
   async run({ ev, expect, wait }) {
     await ev(() => go('agreement', { id: 'ag_1006' }));
     await wait(700);
@@ -152,7 +152,7 @@ test({
     expect(await ev(() => !!document.querySelector('.ehead h1')), 'name in the head').toBe(true);
     const acts = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
     expect(acts.join(' | '), 'the acts').toContain('Edit');
-    expect(await ev(() => !!document.querySelector('.ehead #cpMore')), 'Remove campaign behind ⋯').toBe(true);
+    expect(await ev(() => !!document.querySelector('.ehead #cpMore')), 'End or Remove behind ⋯').toBe(true);
     expect(await ev(() => !!document.getElementById('delivBox')), 'delivery on the page').toBe(true);
     expect(await ev(() => !!document.querySelector('.drawer, #cdrawer')), 'no drawer').toBe(false);
     await ev(() => document.querySelector('.ehead .eh-back').click());
@@ -175,5 +175,49 @@ test({
     await wait(900);
     expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Not placed');
     expect(await ev(() => document.body.innerText), 'the gap named').toContain('Nowhere — no overlay line on MensXP');
+  },
+});
+
+test({
+  id: 'DL-11', journey: J, tags: ['smoke'],
+  title: 'A deal is edited, closed or cancelled from its page — Close greys out while anything on it can still run',
+  given: 'Arena’s live deal, with campaigns still running',
+  when: 'Its ⋯ is opened; Edit deal adds a PO; then Cancel deal is confirmed',
+  then: 'Edit opens the deal sheet filled in and the PO lands in the history; Close is greyed with how many can still run; after Cancel the pill reads Cancelled, Add campaign is gone and nothing on it reads Live',
+  async run({ ev, expect, wait }) {
+    const menu = async () => {
+      await ev(() => togglePicker('dlMore'));
+      await wait(200);
+      return ev(() => [...document.querySelectorAll('#dlMore .opt')].map(o => ({ t: o.textContent.replace(/\s+/g, ' ').trim(), off: o.disabled })));
+    };
+    const pick = re => ev(src => [...document.querySelectorAll('#dlMore .opt')].find(o => new RegExp(src).test(o.textContent)).click(), re.source);
+    await ev(() => go('agreement', { id: 'ag_1006' }));
+    await wait(900);
+    const opts = await menu();
+    expect(opts.map(o => o.t).join(' | '), 'the menu').toContain('Edit deal');
+    const close = opts.find(o => /Close deal/.test(o.t));
+    expect(close?.off, 'Close greyed').toBe(true);
+    expect(close?.t || '', 'with how many').toContain('can still run');
+    expect(opts.some(o => /Cancel deal/.test(o.t)), 'Cancel deal').toBeTruthy();
+
+    await pick(/Edit deal/);
+    await wait(700);
+    expect(await ev(() => document.getElementById('agName')?.value), 'filled in').toBe('Arena — August push');
+    await ev(() => { document.getElementById('agPO').value = 'MSIL/DEC/9001'; });
+    await ev(() => saveAgreement());
+    await wait(1200);
+    expect(await ev(() => document.querySelector('.dl-hist')?.innerText || ''), 'in the history').toContain('MSIL/DEC/9001');
+
+    await menu();
+    await pick(/Cancel deal/);
+    await wait(300);
+    expect(await ev(() => !document.getElementById('askbox')?.hidden), 'asks first').toBeTruthy();
+    await ev(() => askDone(true));
+    await wait(1400);
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Cancelled');
+    const head = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
+    expect(head.includes('Add campaign'), 'no Add campaign').toBeFalsy();
+    const pills = await ev(() => [...document.querySelectorAll('#list-campaigns tbody .pill')].map(p => p.textContent.trim()));
+    expect(pills.includes('Live'), `nothing live (${pills.join(', ')})`).toBeFalsy();
   },
 });

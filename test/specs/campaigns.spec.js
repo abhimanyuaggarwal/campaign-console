@@ -256,10 +256,10 @@ test({
 
 test({
   id: 'CP-14', journey: JP, tags: ['smoke'],
-  title: 'A campaign page lists what airs, each with Open · Swap · Remove, and keeps Remove campaign behind ⋯',
-  given: 'A live banner with one creative',
+  title: 'A campaign page lists what airs, each with Open · Swap · Remove, and keeps End campaign behind ⋯',
+  given: 'A live banner with one creative, delivering',
   when: 'Its page is opened',
-  then: 'The creative is listed by name with its three acts; the head carries Edit and Pause, and Remove campaign sits in the ⋯ menu',
+  then: 'The creative is listed by name with its three acts; the head carries Edit and Pause, and End campaign sits in the ⋯ menu',
   async run({ ev, expect, wait }) {
     await ev(() => openCampaign('cmp_1007', 'book'));
     await wait(1000);
@@ -271,7 +271,7 @@ test({
     expect(head.includes('Remove'), 'no Remove beside Pause').toBeFalsy();
     await ev(() => togglePicker('cpMore'));
     await wait(200);
-    expect(await ev(() => [...document.querySelectorAll('#cpMore .opt')].map(o => o.textContent.trim())), 'the ⋯ menu').toContain('Remove campaign');
+    expect(await ev(() => [...document.querySelectorAll('#cpMore .opt')].map(o => o.textContent.trim())), 'the ⋯ menu').toContain('End campaign');
   },
 });
 
@@ -356,5 +356,56 @@ test({
     expect(/^[\d,]+ delivered/.test(big.title || ''), `exact on hover (${big.title})`).toBeTruthy();
     expect(await ev(() => !!document.querySelector('#delivBox .pbar i')), 'due-by-today mark').toBeTruthy();
     expect(/\d{4}-\d{2}-\d{2}/.test(await ev(() => document.querySelector('#delivBox').textContent)), 'no ISO dates').toBeFalsy();
+  },
+});
+
+test({
+  id: 'CP-19', journey: JP, surface: 'api', tags: ['smoke'],
+  title: 'An edit cannot put another advertiser’s creative on a campaign',
+  given: 'Arena’s NBT banner, and Freshfizz’s banner in the library',
+  when: 'The campaign is edited to carry Freshfizz’s banner',
+  then: 'It is refused CREATIVE_WRONG_ADVERTISER naming both advertisers; the campaign keeps its own creative and serve still answers with it',
+  async run({ api, expect }) {
+    const r = await api.patch('/v2/campaigns/cmp_1027', { creatives: [{ creative_id: 'cr_1017' }] });
+    expect(r.status, 'refused').toBe(422);
+    expect(r.body.error, 'error').toBe('CREATIVE_WRONG_ADVERTISER');
+    expect(r.body.hint, `names Freshfizz (${r.body.hint})`).toContain('Freshfizz');
+    expect(r.body.hint, 'and Maruti').toContain('Maruti');
+    const c = (await api.get('/v2/campaigns/cmp_1027')).body;
+    expect(c.creatives.map(a => a.creative_id).join(), 'unchanged').toBe('cr_1011');
+  },
+});
+
+test({
+  id: 'CP-20', journey: JP, tags: ['smoke'],
+  title: 'A campaign that has delivered is ended from ⋯, never removed; one that never delivered is removed',
+  given: 'The live Arena banner (delivering), the Times Now banner that ended last week, and the Diwali draft',
+  when: 'Each page’s ⋯ is opened, then the live banner is ended through our dialog',
+  then: 'Live offers End campaign and no Remove; the ended one offers neither; the draft offers Remove. Once ended, the pill reads Ended, Edit and Pause are gone and the history says so',
+  async run({ ev, expect, wait, nativeDialog }) {
+    const menu = async id => {
+      await ev(x => openCampaign(x), id);
+      await wait(1000);
+      await ev(() => togglePicker('cpMore'));
+      await wait(200);
+      return ev(() => [...document.querySelectorAll('#cpMore .opt')].map(o => o.textContent.trim()));
+    };
+    const live = await menu('cmp_1007');
+    expect(live.includes('End campaign'), 'live: End campaign').toBeTruthy();
+    expect(live.includes('Remove campaign'), 'live: no Remove').toBeFalsy();
+    const ended = await menu('cmp_1030');
+    expect(ended.some(t => /End campaign|Remove campaign/.test(t)), `ended: neither (${ended.join(', ')})`).toBeFalsy();
+    expect((await menu('cmp_1031')).includes('Remove campaign'), 'draft: Remove').toBeTruthy();
+    await menu('cmp_1007');
+    await ev(() => [...document.querySelectorAll('#cpMore .opt')].find(o => /End campaign/.test(o.textContent)).click());
+    await wait(300);
+    expect(await ev(() => !document.getElementById('askbox')?.hidden), 'our dialog').toBeTruthy();
+    expect(nativeDialog(), 'never the browser one').toBeFalsy();
+    await ev(() => askDone(true));
+    await wait(1200);
+    expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Ended');
+    const head = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
+    expect(head.includes('Edit') || head.includes('Pause'), `no Edit or Pause (${head.join(', ')})`).toBeFalsy();
+    expect(await ev(() => document.querySelector('.cside .tl')?.innerText || ''), 'the history').toContain('Ended early');
   },
 });

@@ -53,6 +53,8 @@ const API = {
     create: body => POST('/v2/agreements', body),
     update: (id, body) => PATCH(`/v2/agreements/${id}`, body),
     addCampaign: (id, body) => POST(`/v2/agreements/${id}/campaigns`, body),
+    close: id => POST(`/v2/agreements/${id}/close`),        // done — only once nothing on it can still run
+    cancel: id => POST(`/v2/agreements/${id}/cancel`),      // pulled — everything on it stops today
   },
 
   /* ---------- campaigns ---------- */
@@ -64,6 +66,7 @@ const API = {
     activate: id => POST(`/v2/campaigns/${id}/activate`),
     pause: id => POST(`/v2/campaigns/${id}/pause`),
     resume: id => POST(`/v2/campaigns/${id}/resume`),
+    end: id => POST(`/v2/campaigns/${id}/end`),             // stops today, stays on record — never removed once it delivered
     delivery: id => GET(`/v2/campaigns/${id}/delivery`),
   },
 

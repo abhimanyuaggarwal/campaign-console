@@ -199,6 +199,8 @@ function statusPill(status) {
     // a creative's own path (1 Dec 2026: saving is the approval): Slike for a spot, then on air
     processing: ['teal', 'Processing'], ready: ['green', 'Ready'], 'needs fix': ['red', 'Needs a fix'],
     ended: ['', 'Ended'], archived: ['', 'Archived'],
+    // a campaign whose deal was cancelled, and the deal itself
+    cancelled: ['', 'Cancelled'],
   };
   const [cls, label] = map[status] || ['', status];
   return `<span class="pill ${cls}"><i class="dot"></i>${esc(label)}</span>`;

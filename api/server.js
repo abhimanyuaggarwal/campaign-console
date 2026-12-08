@@ -13,7 +13,7 @@ import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, 
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
   deriveStatus, surfacesOf, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
-  WAITING, rederive, VERSION_KEYS } from './store.js';
+  WAITING, rederive, VERSION_KEYS, STOPPED } from './store.js';
 import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
@@ -21,7 +21,7 @@ import { describeCampaign, everyWords } from './describe.js';
 import { answerFor, vastFor } from './serve.js';
 import { theBook } from './book.js';
 import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
-  zoneCapacity, DIMENSIONS, METRICS, dimensionValues } from './reporting.js';
+  zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired } from './reporting.js';
 
 const app = express();
 app.use(cors());
@@ -183,11 +183,13 @@ app.get('/v2/creatives/:id', (req, res) => {
     placeable: !canGo ? [] : db.campaigns.filter(x => !holds(x)
       && x.format === c.format
       && advOf(x) === c.advertiser_id
-      && !['complete', 'cancelled'].includes(x.status)).map(brief),
+      && !['complete', ...STOPPED].includes(x.status)).map(brief),
     // deals that could carry a brand-new campaign for it
     deals: !canGo ? [] : db.agreements.filter(a => a.advertiser_id === c.advertiser_id
       && !['complete', 'cancelled'].includes(a.status))
       .map(a => ({ id: a.id, name: a.name, starts: a.starts, ends: a.ends })),
+    // once it has aired it stays on record: archived, never deleted, never handed to another advertiser
+    aired: hasAired(c.id),
   });
 });
 
@@ -394,7 +396,9 @@ app.patch('/v2/creatives/:id', (req, res) => {
     const used = usedBy(c);
     if (used.length) return bad(res, 'CREATIVE_IN_USE',
       `${c.name} is on ${used.length} campaign${used.length > 1 ? 's' : ''}. Take it off those first.`);
-    note(c, by, `Advertiser → ${advertiser(b.advertiser_id).name}`);
+    if (hasAired(c.id)) return bad(res, 'CREATIVE_HAS_DELIVERY',
+      `${c.name} has aired for ${advertiser(c.advertiser_id)?.name || 'its advertiser'} — it stays theirs`);
+    note(c, by, `Advertiser ${advertiser(c.advertiser_id)?.name || '—'} → ${advertiser(b.advertiser_id).name}`);
     c.advertiser_id = b.advertiser_id;
   }
 
@@ -441,7 +445,7 @@ app.patch('/v2/creatives/:id', (req, res) => {
    A creative that has run can never be deleted (its delivery points at it), so the library is kept
    clean by archiving: out of every list and picker, history intact, back in one click. Not while a
    campaign that can still run holds it — that would take it off air behind the seller's back. */
-const stillRunning = x => !['complete'].includes(x.status) && x.flight.ends >= today()
+const stillRunning = x => !['complete', ...STOPPED].includes(x.status) && x.flight.ends >= today()
   && agreement(x.agreement_id)?.status !== 'cancelled';
 
 app.post('/v2/creatives/:id/:act(archive|restore)', (req, res) => {
@@ -469,6 +473,9 @@ app.delete('/v2/creatives/:id', (req, res) => {
   if (i < 0) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
   const inUse = db.campaigns.some(c => (c.creatives || []).some(a => a.creative_id === req.params.id));
   if (inUse) return bad(res, 'CREATIVE_IN_USE', 'Remove it from its campaigns first');
+  // its delivery points at it (CLAUDE.md principle 7): archived, never deleted
+  if (hasAired(req.params.id)) return bad(res, 'CREATIVE_HAS_DELIVERY',
+    `${db.creatives[i].name} has aired — archive it instead; its delivery stays on record`);
   db.creatives.splice(i, 1);
   res.json({ ok: true });
 });
@@ -522,6 +529,8 @@ const dealFields = b => ({
   contact_name: (b.contact_name || '').trim() || null,
 });
 
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 app.post('/v2/agreements', (req, res) => {
   const b = req.body || {};
   const { advertiser_id, name, starts, ends, value, contact } = b;
@@ -529,7 +538,7 @@ app.post('/v2/agreements', (req, res) => {
   if (!(name || '').trim()) return bad(res, 'NAME_REQUIRED', 'Name the deal');
   if (!starts || !ends) return bad(res, 'DATES_REQUIRED');
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
-  if (contact && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(contact).trim())) {
+  if (contact && !EMAIL.test(String(contact).trim())) {
     return bad(res, 'CONTACT_INVALID', 'That does not look like an email address');
   }
   const ag = {
@@ -537,15 +546,63 @@ app.post('/v2/agreements', (req, res) => {
     value: Number(value) || 0, owner: user(req), contact: (contact || '').trim(),
     ...dealFields(b),
     status: 'draft', created_at: Date.now(),
+    history: [{ at: Date.now(), by: user(req), changes: ['Deal created'] }],
   };
   db.agreements.push(ag);
   res.status(201).json(ag);
 });
 
+/* A DEAL MOVES FORWARD ONLY (8 Dec 2026): draft → live (its first booking) → complete (closed) or
+   cancelled. Closing and cancelling are their own acts, below; an edit never sets a status. A closed or
+   cancelled deal takes no bookings and keeps its dates, but still takes paperwork — a PO that arrives
+   after the IO ended is ordinary. Every edit is written into the deal's history, like a campaign's. */
+const DEAL_DONE = ['complete', 'cancelled'];
+const closedWords = ag => `${ag.name} was ${ag.status === 'cancelled' ? 'cancelled' : 'closed'}${ag.closed_on ? ` on ${dayOf(ag.closed_on)}` : ''}`;
+const noteDeal = (ag, by, ...changes) => (ag.history ||= []).push({ at: Date.now(), by, changes });
+// anything on a deal that could still put an ad on screen — a draft too, since it could be activated
+const canStillRun = c => !STOPPED.includes(c.status) && c.status !== 'complete' && c.flight.ends >= today();
+
+const DEAL_WORDS = {
+  name: 'Name', starts: 'Starts', ends: 'Ends', value: 'Value', agency: 'Agency', po_number: 'PO',
+  payment_terms: 'Terms', rate_type: 'Rate', contact_name: 'Contact', contact: 'Contact email',
+};
+const dealValueWords = (k, v) => v == null || v === '' ? '' : k === 'starts' || k === 'ends' ? dayOf(v)
+  : k === 'value' ? `₹${Number(v).toLocaleString('en-IN')}`
+  : k === 'rate_type' ? RATE_TYPES.find(r => r.id === v)?.name || v : String(v);
+function dealDiff(before, after) {
+  const out = [];
+  for (const [k, word] of Object.entries(DEAL_WORDS)) {
+    const a = before[k] ?? '', b = after[k] ?? '';
+    if (String(a) === String(b)) continue;
+    out.push(k === 'name' ? `Renamed to “${b}”` : !b ? `${word} cleared`
+      : !a ? `${word} ${dealValueWords(k, b)}` : `${word} ${dealValueWords(k, a)} → ${dealValueWords(k, b)}`);
+  }
+  return out;
+}
+
 app.patch('/v2/agreements/:id', (req, res) => {
   const ag = agreement(req.params.id);
   if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
   const b = req.body || {};
+  if (b.status !== undefined && b.status !== ag.status) {
+    return bad(res, 'STATUS_NOT_EDITABLE', 'A deal only moves forward — close it or cancel it');
+  }
+  if (b.advertiser_id !== undefined && b.advertiser_id !== ag.advertiser_id) {
+    return bad(res, 'ADVERTISER_LOCKED', 'A deal stays with its advertiser — create a new deal');
+  }
+  const moves = k => b[k] !== undefined && b[k] !== ag[k];
+  if (DEAL_DONE.includes(ag.status) && (moves('starts') || moves('ends'))) {
+    return bad(res, 'DEAL_CLOSED', `${closedWords(ag)} — its dates stay as they were`);
+  }
+  if (b.name !== undefined && !String(b.name).trim()) return bad(res, 'NAME_REQUIRED', 'Name the deal');
+  if (b.value !== undefined && !(Number.isFinite(Number(b.value)) && Number(b.value) >= 0)) {
+    return bad(res, 'VALUE_INVALID', 'The value is an amount in rupees, 0 or more');
+  }
+  if (b.contact && !EMAIL.test(String(b.contact).trim())) {
+    return bad(res, 'CONTACT_INVALID', 'That does not look like an email address');
+  }
+  if (b.payment_terms && !PAYMENT_TERMS.includes(b.payment_terms)) return bad(res, 'TERMS_UNKNOWN', `Terms are one of ${PAYMENT_TERMS.join(', ')}`);
+  if (b.rate_type && !RATE_TYPES.some(r => r.id === b.rate_type)) return bad(res, 'RATE_TYPE_UNKNOWN');
   // the POST path refuses backwards dates; the PATCH path must refuse them too
   const starts = b.starts ?? ag.starts, ends = b.ends ?? ag.ends;
   if (ends < starts) return bad(res, 'DATES_BACKWARDS', 'The end date is before the start date');
@@ -556,14 +613,46 @@ app.patch('/v2/agreements/:id', (req, res) => {
       hint: `${x.name} runs ${dayOf(x.flight.starts)} – ${dayOf(x.flight.ends)}${cut.length > 1 ? ` (+${cut.length - 1} more)` : ''} — the deal has to cover it`,
       campaigns: cut.map(c => ({ id: c.id, name: c.name, flight: c.flight })) });
   }
-  if (b.status !== undefined && !['draft', 'live', 'complete', 'cancelled'].includes(b.status)) {
-    return bad(res, 'STATUS_UNKNOWN');
+  const before = { ...ag };
+  const text = v => String(v ?? '').trim() || null;
+  if (b.name !== undefined) ag.name = String(b.name).trim();
+  if (b.starts !== undefined) ag.starts = b.starts;
+  if (b.ends !== undefined) ag.ends = b.ends;
+  if (b.value !== undefined) ag.value = Number(b.value);
+  if (b.contact !== undefined) ag.contact = String(b.contact || '').trim();
+  for (const k of ['agency', 'po_number', 'payment_terms', 'rate_type', 'contact_name']) {
+    if (b[k] !== undefined) ag[k] = text(b[k]);
   }
-  for (const k of ['name', 'starts', 'ends', 'value', 'contact', 'status',
-    'agency', 'po_number', 'payment_terms', 'rate_type', 'contact_name']) {
-    if (b[k] !== undefined) ag[k] = b[k];
+  const changes = dealDiff(before, ag);
+  if (changes.length) noteDeal(ag, user(req), ...changes);
+  res.json({ ...hydrate(ag), changes });
+});
+
+/* Close: the deal is done — only once nothing on it can still run, each one in the way named.
+   Cancel: the IO was pulled — everything on it that could still run stops today (ended with the deal,
+   its zones freed at once), and what it delivered stays on record. Both are final. */
+app.post('/v2/agreements/:id/:act(close|cancel)', (req, res) => {
+  const ag = agreement(req.params.id);
+  if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
+  if (DEAL_DONE.includes(ag.status)) return bad(res, 'DEAL_CLOSED', closedWords(ag));
+  const by = user(req);
+  const running = campaignsOf(ag.id).filter(canStillRun);
+  if (req.params.act === 'close') {
+    if (running.length) {
+      const names = running.slice(0, 2).map(c => c.name).join(' · ') + (running.length > 2 ? ` +${running.length - 2} more` : '');
+      return res.status(422).json({ error: 'DEAL_STILL_RUNNING',
+        hint: `${names} can still run — end or remove ${running.length > 1 ? 'them' : 'it'} first`,
+        campaigns: running.map(c => ({ id: c.id, name: c.name, status: c.status })) });
+    }
+    ag.status = 'complete';
+    noteDeal(ag, by, 'Closed');
+  } else {
+    for (const c of running) stopCampaign(c, 'cancelled', by, 'Cancelled with the deal');
+    ag.status = 'cancelled';
+    noteDeal(ag, by, running.length ? `Cancelled — ${running.length} campaign${running.length > 1 ? 's' : ''} stopped today` : 'Cancelled');
   }
-  res.json(hydrate(ag));
+  ag.closed_on = today();
+  res.json({ ...hydrate(ag), campaign_list: campaignsOf(ag.id) });
 });
 
 /* ---------- campaigns ---------- */
@@ -575,6 +664,14 @@ app.patch('/v2/agreements/:id', (req, res) => {
 const WHY_NOT = {
   'needs fix': 'needs a fix', ended: 'carries an offer that has ended', archived: 'is archived',
 };
+/* A creative only ever runs for the advertiser it belongs to — checked when a campaign is booked AND
+   on every edit (8 Dec 2026: an edit once slipped another brand's file onto a live campaign). */
+function advertiserRefusal(list, ag) {
+  const x = list.map(a => creative(a.creative_id))
+    .find(cr => cr?.advertiser_id && cr.advertiser_id !== ag?.advertiser_id);
+  return x ? ['CREATIVE_WRONG_ADVERTISER', `${x.name} belongs to ${advertiser(x.advertiser_id)?.name || 'another advertiser'}, not ${advertiser(ag?.advertiser_id)?.name || 'this advertiser'}`] : null;
+}
+
 function attachRefusal(list, format) {
   for (const a of list) {
     const cr = creative(a.creative_id);
@@ -588,6 +685,7 @@ function attachRefusal(list, format) {
 app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const ag = agreement(req.params.id);
   if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
+  if (DEAL_DONE.includes(ag.status)) return bad(res, 'DEAL_CLOSED', `${closedWords(ag)} — nothing more can be booked on it`);
   const b = req.body || {};
   const draft = !!b.draft;
   const fmt = formatById(b.format);
@@ -629,10 +727,8 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const creatives = normaliseCreatives(b).filter(a => creative(a.creative_id));
   const refusal = attachRefusal(creatives, b.format);
   if (refusal) return bad(res, ...refusal);
-  const wrongAdv = creatives.find(a => creative(a.creative_id).advertiser_id
-    && creative(a.creative_id).advertiser_id !== ag.advertiser_id);
-  if (wrongAdv) return bad(res, 'CREATIVE_WRONG_ADVERTISER',
-    `${creative(wrongAdv.creative_id).name} belongs to a different advertiser`);
+  const wrongAdv = advertiserRefusal(creatives, ag);
+  if (wrongAdv) return bad(res, ...wrongAdv);
   const rotation = ROTATIONS.some(r => r.id === b.rotation) ? b.rotation : 'even';
 
   const c = {
@@ -651,7 +747,7 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   c.owns = describeCampaign(c);
   db.campaigns.push(c);
   // nothing is re-seeded: what was counted stays counted, and this one counts from tomorrow (reporting.js)
-  if (!draft && ag.status === 'draft') ag.status = 'live';
+  if (!draft && ag.status === 'draft') { ag.status = 'live'; noteDeal(ag, user(req), `Live — ${c.name} booked`); }
   res.status(201).json({ campaign: c, availability: avail });
 });
 
@@ -734,9 +830,34 @@ function diffOf(before, after) {
   return out;
 }
 
+/* ENDED, NEVER REMOVED (8 Dec 2026). A campaign that has delivered stays on record — its delivery, its
+   deal's total and its history all point at it — so it is ended: its flight is cut to today, it stops
+   serving and frees its zone at once. Remove is for what never delivered (a draft, a booking made in
+   error). Ended and cancelled are final: no edit, no resume, no activation. */
+const stoppedWords = c => `${c.name} was ${c.status === 'cancelled' ? 'cancelled with its deal' : 'ended'} — duplicate it to run again`;
+function stopCampaign(c, status, by, words) {
+  const cut = c.flight.starts <= today() && c.flight.ends > today();
+  if (cut) c.flight = { ...c.flight, ends: today() };
+  c.status = status;
+  (c.history ||= []).push({ at: Date.now(), by,
+    changes: [cut ? `${words} — flight now ${dayOf(c.flight.starts)} – ${dayOf(c.flight.ends)}` : words] });
+}
+
+app.post('/v2/campaigns/:id/end', (req, res) => {
+  const c = campaign(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
+  if (c.status === 'draft') return bad(res, 'IS_A_DRAFT', 'A draft hasn’t run — remove it instead');
+  if (c.flight.starts > today()) return bad(res, 'NOT_STARTED', `It starts ${dayOf(c.flight.starts)} — nothing has run, so remove it instead`);
+  if (c.status === 'complete' || c.flight.ends < today()) return bad(res, 'ALREADY_ENDED', `${c.name} ended on ${dayOf(c.flight.ends)}`);
+  stopCampaign(c, 'ended', user(req), 'Ended early');
+  res.json(c);
+});
+
 app.patch('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
   const b = req.body || {};
   if (b.format && b.format !== c.format)
     return bad(res, 'FORMAT_LOCKED', 'Ad type is locked once booked — book a new campaign');
@@ -773,7 +894,7 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (c.status !== 'draft' && avail.verdict === 'blocked') return res.status(409).json({ error: 'ZONE_ALREADY_PROMISED', availability: avail });
   if (b.creatives !== undefined || b.creative_ids !== undefined) next.creatives = normaliseCreatives(b);
   next.creatives = (next.creatives || []).filter(a => creative(a.creative_id));
-  const refusal = attachRefusal(next.creatives, c.format);
+  const refusal = attachRefusal(next.creatives, c.format) || advertiserRefusal(next.creatives, agreement(c.agreement_id));
   if (refusal) return bad(res, ...refusal);
   Object.assign(c, next);
   c.owns = describeCampaign(c);
@@ -788,7 +909,10 @@ app.patch('/v2/campaigns/:id', (req, res) => {
 app.post('/v2/campaigns/:id/activate', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
   if (c.status !== 'draft') return bad(res, 'NOT_A_DRAFT', 'This campaign is already live');
+  const deal = agreement(c.agreement_id);
+  if (DEAL_DONE.includes(deal?.status)) return bad(res, 'DEAL_CLOSED', `${closedWords(deal)} — nothing more can run on it`);
   if (c.deal_type === 'impressions' && !(Number(c.goal) > 0)) return bad(res, 'GOAL_REQUIRED', 'Set the goal first');
   if (!c.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams first');
   if (!(c.creatives || []).length) return bad(res, 'CREATIVE_REQUIRED', 'Attach a creative first');
@@ -810,6 +934,7 @@ app.post('/v2/campaigns/:id/activate', (req, res) => {
 app.post('/v2/campaigns/:id/:action(pause|resume)', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
   if (c.status === 'draft') return bad(res, 'IS_A_DRAFT', 'A draft isn’t delivering');
   if (req.params.action === 'pause') {
     c.status = 'paused';
@@ -824,6 +949,13 @@ app.post('/v2/campaigns/:id/:action(pause|resume)', (req, res) => {
 app.delete('/v2/campaigns/:id', (req, res) => {
   const i = db.campaigns.findIndex(c => c.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  const c = db.campaigns[i];
+  if ((c.delivered || 0) > 0) {
+    const n = c.delivered.toLocaleString('en-IN');
+    const running = !STOPPED.includes(c.status) && c.status !== 'complete' && c.flight.ends >= today();
+    return bad(res, 'CAMPAIGN_HAS_DELIVERY', running ? `It has delivered ${n} — end it instead; it stays on record`
+      : `It delivered ${n} — it stays on record`);
+  }
   db.campaigns.splice(i, 1);
   res.json({ ok: true });
 });

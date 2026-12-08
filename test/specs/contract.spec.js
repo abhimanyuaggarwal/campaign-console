@@ -130,6 +130,96 @@ test({
   },
 });
 
+// a live player asking, at an Indian wall-clock time on a given day
+const serveAt = (over = {}) => ({ session_id: 'qa', platform: 'web', country: 'India', content_type: 'live',
+  ad_playing: false, ...over });
+const L_BAND = over => ({ name: 'QA — L-band', format: 'lband', placement: 'around', deal_type: 'impressions',
+  goal: 100000, targeting: { properties: ['et'], streams: ['loop'] }, flight: FLIGHT(), ...over });
+
+test({
+  id: 'DEAL-05', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Cancelling a deal stops everything on it and frees its zones — what it delivered stays',
+  given: 'The demo world: Freshfizz’s deal holds Special Live on Cricbuzz exclusively, and carries a draft',
+  when: 'The deal is cancelled',
+  then: 'Its campaigns read cancelled and end today, serve stops answering them, the zone is free to another advertiser, delivery is unchanged, and nothing more can be booked or cancelled on it',
+  async run({ api, expect }) {
+    const probe = () => api.post('/v2/availability', { agreement_id: 'ag_1006', format: 'lband', placement: 'around',
+      deal_type: 'exclusivity', targeting: { properties: ['cb'], streams: ['special'] }, flight: FLIGHT() });
+    const cricket = serveAt({ property: 'cb', content_id: 'indaus', at: `${day(1)}T20:00:00+05:30` });
+    expect((await probe()).body.verdict, 'held before').toBe('blocked');
+    expect((await api.post('/v2/serve', cricket)).body.campaign_id, 'served before').toBe('cmp_1005');
+    const before = (await api.get('/v2/campaigns/cmp_1005')).body.delivered;
+
+    const r = await api.post('/v2/agreements/ag_1004/cancel', {});
+    expect(r.status, 'status').toBe(200);
+    expect(r.body.status, 'the deal').toBe('cancelled');
+    expect(JSON.stringify(r.body.history || []), 'in its history').toContain('Cancelled');
+    const c = (await api.get('/v2/campaigns/cmp_1005')).body;
+    expect(c.status, 'the live campaign').toBe('cancelled');
+    expect(c.flight.ends, 'ends today').toBe(day(0));
+    expect(c.delivered, 'what it delivered stays').toBe(before);
+    expect((await api.get('/v2/campaigns/cmp_1031')).body.status, 'the draft').toBe('cancelled');
+    expect((await api.post('/v2/serve', cricket)).body.campaign_id === 'cmp_1005', 'no longer served').toBeFalsy();
+    expect((await probe()).body.verdict, 'the zone is free').toBe('clear');
+
+    const b = await api.post('/v2/agreements/ag_1004/campaigns', L_BAND());
+    expect(b.status, 'booking refused').toBe(422);
+    expect(b.body.error, 'error').toBe('DEAL_CLOSED');
+    expect(b.body.hint, 'says why').toContain('cancelled');
+    const act = await api.post('/v2/campaigns/cmp_1031/activate', {});
+    expect(act.body.error, 'the draft cannot be activated').toBe('CAMPAIGN_STOPPED');
+    expect((await api.post('/v2/agreements/ag_1004/cancel', {})).body.error, 'twice').toBe('DEAL_CLOSED');
+  },
+});
+
+test({
+  id: 'DEAL-06', journey: J, surface: 'api',
+  title: 'A deal closes only once nothing on it can still run — then it takes no more bookings and never reopens',
+  given: 'Freshfizz’s deal: a live L-band and a draft',
+  when: 'It is closed; then the L-band is ended, the draft removed, and it is closed again',
+  then: 'The first close is refused DEAL_STILL_RUNNING naming both; the second leaves it complete; a booking is refused DEAL_CLOSED and the status cannot be set back',
+  async run({ api, expect }) {
+    const r1 = await api.post('/v2/agreements/ag_1004/close', {});
+    expect(r1.status, 'refused').toBe(422);
+    expect(r1.body.error, 'error').toBe('DEAL_STILL_RUNNING');
+    expect(r1.body.campaigns.length, 'both named').toBe(2);
+    expect(r1.body.hint, `hint (${r1.body.hint})`).toContain('L-band through the cricket');
+    expect((await api.post('/v2/campaigns/cmp_1005/end', {})).status, 'ended').toBe(200);
+    expect((await api.del('/v2/campaigns/cmp_1031')).status, 'draft removed').toBe(200);
+    const r2 = await api.post('/v2/agreements/ag_1004/close', {});
+    expect(r2.status, 'closed').toBe(200);
+    expect(r2.body.status, 'complete').toBe('complete');
+    expect((await api.post('/v2/agreements/ag_1004/campaigns', L_BAND())).body.error, 'booking').toBe('DEAL_CLOSED');
+    const back = await api.patch('/v2/agreements/ag_1004', { status: 'live' });
+    expect(back.status, 'never reopens').toBe(422);
+    expect(back.body.error, 'error').toBe('STATUS_NOT_EDITABLE');
+  },
+});
+
+test({
+  id: 'DEAL-07', journey: J, surface: 'api',
+  title: 'A deal is edited in place, each change lands in its history, and bad values are refused by name',
+  given: 'Arena’s live deal, and Tata’s draft deal cancelled',
+  when: 'Arena’s PO is added and its end moved out; then a blank name, a bad email and a negative value are tried; then Tata’s dates and PO are edited',
+  then: 'The edit saves with both changes in the history; each bad value is refused; a cancelled deal keeps its dates but takes a late PO',
+  async run({ api, expect }) {
+    const r = await api.patch('/v2/agreements/ag_1006', { po_number: 'PO-7781', ends: day(30) });
+    expect(r.status, 'saved').toBe(200);
+    expect(r.body.po_number, 'po').toBe('PO-7781');
+    expect(r.body.ends, 'ends').toBe(day(30));
+    const said = JSON.stringify((r.body.history || []).at(-1)?.changes || []);
+    expect(said, 'the PO in the history').toContain('PO');
+    expect(said, 'the end date in the history').toContain('Ends');
+    expect((await api.patch('/v2/agreements/ag_1006', { name: '  ' })).body.error, 'blank name').toBe('NAME_REQUIRED');
+    expect((await api.patch('/v2/agreements/ag_1006', { contact: 'not-an-email' })).body.error, 'bad email').toBe('CONTACT_INVALID');
+    expect((await api.patch('/v2/agreements/ag_1006', { value: -5 })).body.error, 'negative value').toBe('VALUE_INVALID');
+    expect((await api.post('/v2/agreements/ag_1008/cancel', {})).status, 'Tata cancelled').toBe(200);
+    const dates = await api.patch('/v2/agreements/ag_1008', { ends: day(30) });
+    expect(dates.body.error, 'dates on a cancelled deal').toBe('DEAL_CLOSED');
+    expect((await api.patch('/v2/agreements/ag_1008', { po_number: 'PO-late' })).status, 'a late PO').toBe(200);
+  },
+});
+
 /* ---------- availability ---------- */
 
 test({
@@ -321,6 +411,38 @@ test({
 });
 
 test({
+  id: 'CAP-02', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Free space comes from counted viewing in the asked hours, days and countries — not from what was already sold',
+  given: 'The demo world, where campaigns already run on FAST and Live Streams',
+  when: 'An L-band for Tata on FAST and Live Streams is asked about all day, then late night only, weekends only and UAE only; then a big banner is booked into the zone',
+  then: '1 lakh fits; each narrower ask counts less viewing; weekends count only weekend days; the booking adds to what is promised and leaves the viewing untouched',
+  async run({ api, expect }) {
+    const ag = (await api.get('/v2/agreements/ag_1008')).body;
+    const flight = { starts: ag.starts, ends: ag.ends };
+    const asks = t => api.post('/v2/availability', { agreement_id: 'ag_1008', format: 'lband', placement: 'around',
+      deal_type: 'impressions', goal: 100000, flight, targeting: { streams: ['fast', 'loop'], ...t } });
+    const all = (await asks({})).body.capacity;
+    expect(all.history_days, 'counted days').toBeAtLeast(7);
+    expect(all.fit, `1 lakh fits (free ${all.free})`).toBe('comfortable');
+    const night = (await asks({ daypart: 'night' })).body.capacity;
+    expect(night.supply < all.supply, `late night counts less (${night.supply} < ${all.supply})`).toBeTruthy();
+    const uae = (await asks({ countries: ['UAE'] })).body.capacity;
+    expect(uae.supply * 10 < all.supply, `UAE counts far less (${uae.supply})`).toBeTruthy();
+    const weekends = (await asks({ days: ['sat', 'sun'] })).body.capacity;
+    expect(weekends.window_days < all.window_days, `weekend days only (${weekends.window_days})`).toBeTruthy();
+    expect(weekends.per_day * weekends.window_days, 'still per-day × days').toBe(weekends.supply);
+
+    const b = await api.post('/v2/agreements/ag_1006/campaigns', { name: 'QA — big banner', format: 'band', placement: 'over',
+      deal_type: 'impressions', goal: 3000000, targeting: { properties: ['toi'], streams: ['fast'] }, flight,
+      creatives: [{ creative_id: 'cr_1011' }] });
+    expect(b.status, 'booked').toBe(201);
+    const after = (await asks({})).body.capacity;
+    expect(after.supply, 'the viewing is untouched').toBe(all.supply);
+    expect(after.committed > all.committed, 'what is promised grew').toBeTruthy();
+  },
+});
+
+test({
   id: 'DEL-01', journey: J, surface: 'api', tags: ['smoke'],
   title: 'Counted delivery is deterministic — a reset never moves history',
   given: 'The demo world',
@@ -389,6 +511,36 @@ test({
 });
 
 test({
+  id: 'DEL-05', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Anything that has delivered is ended, never removed',
+  given: 'The demo world: a banner that ended with 1.29L delivered, a live banner, a draft',
+  when: 'Each is removed, and the live one is ended',
+  then: 'Delivered ones are refused CAMPAIGN_HAS_DELIVERY and the deal’s total stands; the draft goes; End stops the live one today — no more serving, editing or resuming',
+  async run({ api, expect }) {
+    const deal = (await api.get('/v2/agreements/ag_1006')).body.delivered;
+    const r = await api.del('/v2/campaigns/cmp_1030');
+    expect(r.status, 'refused').toBe(422);
+    expect(r.body.error, 'error').toBe('CAMPAIGN_HAS_DELIVERY');
+    expect(r.body.hint, 'hint').toBeTruthy();
+    expect((await api.get('/v2/campaigns/cmp_1030')).status, 'still on record').toBe(200);
+    expect((await api.del('/v2/campaigns/cmp_1031')).status, 'the draft goes').toBe(200);
+
+    const e = await api.post('/v2/campaigns/cmp_1007/end', {});
+    expect(e.status, 'ended').toBe(200);
+    expect(e.body.status, 'status').toBe('ended');
+    expect(e.body.flight.ends, 'its flight ends today').toBe(day(0));
+    expect(JSON.stringify(e.body.history.at(-1).changes), 'in its history').toContain('Ended');
+    const s = await api.post('/v2/serve', serveAt({ property: 'toi', content_id: 'toi24', at: `${day(0)}T15:00:00+05:30` }));
+    expect(s.body.campaign_id === 'cmp_1007', 'no longer served').toBeFalsy();
+    expect((await api.patch('/v2/campaigns/cmp_1007', { goal: 3000000 })).body.error, 'no edits').toBe('CAMPAIGN_STOPPED');
+    expect((await api.post('/v2/campaigns/cmp_1007/resume', {})).body.error, 'no resume').toBe('CAMPAIGN_STOPPED');
+    expect((await api.post('/v2/campaigns/cmp_1007/end', {})).body.error, 'not twice').toBe('CAMPAIGN_STOPPED');
+    expect((await api.del('/v2/campaigns/cmp_1007')).body.error, 'and never removed').toBe('CAMPAIGN_HAS_DELIVERY');
+    expect((await api.get('/v2/agreements/ag_1006')).body.delivered, 'the deal’s total stands').toBe(deal);
+  },
+});
+
+test({
   id: 'CR-01', journey: J, surface: 'api', tags: ['smoke'],
   title: 'A file that cannot air is refused, and every failing check is named',
   given: 'The demo world',
@@ -434,6 +586,25 @@ test({
     expect(r.status, 'status').toBe(422);
     expect(r.body.error, 'error').toBe('CREATIVE_IN_USE');
     expect(r.body.hint, 'hint').toBeTruthy();
+  },
+});
+
+test({
+  id: 'CR-04', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'A creative that has aired is archived, never deleted or handed to another advertiser — even once it is off every campaign',
+  given: 'Freshfizz’s L-band (cr_1013) has aired on the cricket campaign; another Freshfizz L-band (cr_1014) never has',
+  when: 'cr_1013 is taken off the campaign, then deleted, then moved to Tata; then archived; then cr_1014 is deleted',
+  then: 'Delete and move are refused CREATIVE_HAS_DELIVERY; archiving works; the one that never aired can go',
+  async run({ api, expect }) {
+    expect((await api.patch('/v2/campaigns/cmp_1005', { creatives: [] })).status, 'taken off').toBe(200);
+    const d = await api.del('/v2/creatives/cr_1013');
+    expect(d.status, 'delete refused').toBe(422);
+    expect(d.body.error, 'error').toBe('CREATIVE_HAS_DELIVERY');
+    expect(d.body.hint, 'says what to do').toContain('archive');
+    const m = await api.patch('/v2/creatives/cr_1013', { advertiser_id: 'adv_1002' });
+    expect(m.body.error, 'move refused').toBe('CREATIVE_HAS_DELIVERY');
+    expect((await api.post('/v2/creatives/cr_1013/archive', {})).status, 'archived').toBe(200);
+    expect((await api.del('/v2/creatives/cr_1014')).status, 'never aired, so it can go').toBe(200);
   },
 });
 

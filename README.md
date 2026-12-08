@@ -115,7 +115,7 @@ agency may add its own pixels. **Slike's video pipeline** makes the copies a pla
 evens the loudness to −24 (user call) — the console never encodes: a spot reads `processing` until
 Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, then `ready` with no other step — or
 `needs fix`, with Slike's reason, when it could not encode the file.
-Pre-roll is its own seat: capacity is counted from pre-roll delivery only, spots never draw on the
+Pre-roll is its own seat: capacity is counted from pre-roll viewing only, spots never draw on the
 overlay strip's turns (or it on theirs), and the pre-roll line is wired per surface separately from the
 out-stream one. Exclusivity stays zone-wide, every format, both directions. Skipping is the break's
 setting in the Player Console, never the file's.
@@ -297,7 +297,8 @@ exact figure (`46,406`, never `46.4k`).
 
 Changing what airs is routine ad-ops work (festive refreshes, a new cut), so it happens on the campaign
 page, in place — no editor. The page is the head (Edit · Pause/Resume · Activate for a draft · **⋯** holding
-Remove campaign, never one slip from Pause), then two columns:
+Duplicate and End campaign — or Remove campaign, for one that never delivered — never one slip from
+Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2026):
 
 - **Creatives** — every creative listed, even one: name, its state when it is not simply ready, the
   facts that bound it (share, only-properties/screens/dates, a version waiting, the offer's last day —
@@ -323,6 +324,14 @@ one component shared with the editor's Creatives section (`pickCreatives`, `uplo
 - Nothing airs until it has passed. A campaign with an uncleared creative waits.
 - The format decides what is possible. Impossible combinations are refused, never silently dropped.
 - Reported numbers are measured. The availability figure is a forecast and says so.
+- Free space is the zone's counted viewing — the turns its viewing offered in that seat, in the asked
+  hours, days and countries, over the last 14 complete days — minus what other campaigns are still
+  owed. Never what the zone already delivered: a zone's delivery only measures what was sold into it,
+  so a busy zone read "nothing fits" whatever its real room (UAT blocker B1, 8 Dec 2026). No counts,
+  no card number: "No counted viewing here yet — no forecast." The mock writes the counts from the
+  same per-feed seats delivery draws on; production reads Slike's (docs/ASK-SLIKE-ANALYTICS.md).
+- Anything that has delivered stays on record: a campaign is ended, never removed; a creative is
+  archived, never deleted or moved to another advertiser; a deal is closed or cancelled, never reopened.
 - Empty list means "all of it", on every targeting dimension.
 - A player is never answered with something it cannot show: no wired surface, an ad already on
   screen, on-demand viewing, a fact missing from the request — each is a named "none", never a guess.
@@ -405,7 +414,8 @@ Three objects carry a status. They are **not** the same vocabulary, and nothing 
 another: a deal can be live while every campaign under it is still a draft.
 
 ### Campaign status
-Set by the platform, never typed by hand. `paused` is the only one a human sets directly.
+Set by the platform, never typed by hand. `paused` and `ended` are the ones a person sets directly;
+`cancelled` follows the deal.
 
 | Value | Means | Set when | Delivers? |
 |---|---|---|---|
@@ -416,12 +426,19 @@ Set by the platform, never typed by hand. `paused` is the only one a human sets 
 | `not placed` | Booked and holding its zone, but no live player under its targeting carries the Campaign Console line, so nothing can ask for it. | Booked or edited onto properties whose live players are not wired (`surfaces.on` empty) | No — nothing asks |
 | `paused` | Deliberately stopped; keeps its zone and its counts. | `POST /v2/campaigns/:id/pause` | No |
 | `complete` | Reached the impressions it was sold. | `delivered >= goal` on an impressions campaign | No |
+| `ended` | Ended early by ad-ops: its flight was cut to the day, it frees its zone. Final. | `POST /v2/campaigns/:id/end` | No |
+| `cancelled` | Its deal was cancelled: a started flight cut to that day, its zone freed. Final. | `POST /v2/agreements/:id/cancel` | No |
 
 Notes for engineering:
 - A draft reserves nothing. Availability deliberately ignores drafts, so **activation re-runs the
   clash check** (`POST /v2/campaigns/:id/activate` can 409 with `ZONE_ALREADY_PROMISED`).
 - `complete` is recomputed from counted delivery, not stored as a decision.
 - An exclusivity campaign has no goal, so it never becomes `complete`; it simply ends with its flight.
+- **Ended, never removed (8 Dec 2026).** A campaign with counted delivery cannot be deleted
+  (`CAMPAIGN_HAS_DELIVERY`): its delivery, its deal's total and its history point at it. It is ended
+  instead. Remove is for what never delivered — a draft, a booking made in error. `ended` and
+  `cancelled` are final: no edit, no resume, no activation (`CAMPAIGN_STOPPED`); neither holds a zone,
+  neither is served; the Campaigns room reads them as `ended` with no attention flag.
 - `not placed` is derived from the Player Console's wiring (`surfacesOf` in `store.js`: property ×
   platform surfaces whose live ad setup carries the console's line — seeded in `mock/fixtures.js`
   today, read from the panel's publish plane later). It delivers nothing and is skipped by the seed.
@@ -451,7 +468,14 @@ Notes for engineering:
   (the seeded typed ticker).
 - Booking re-checks: `ready` and `processing` may be attached; anything else fails
   `CREATIVE_NOT_CLEARED` naming why, and a creative of another format `CREATIVE_WRONG_FORMAT`.
-- Serving re-checks: only a `ready` creative is ever answered.
+  Booking **and every edit** refuse another advertiser's creative, `CREATIVE_WRONG_ADVERTISER`
+  naming both (8 Dec 2026).
+- Serving re-checks: only a `ready` creative of the campaign's own advertiser is ever answered.
+- A creative that has aired (it carries counted delivery — the facts name the creative) is archived,
+  never deleted (`CREATIVE_HAS_DELIVERY`) and never moved to another advertiser. A creative uploaded
+  under the wrong advertiser is moved from its own sheet, behind a confirm naming both — never from
+  the campaign's library picker, which shows only the campaign's advertiser's creatives and counts
+  the rest in one line.
 - Status is per creative, not per campaign — the same file may pass for a Banner and fail for an
   L-band, because the checks are format-specific (which is exactly how the ad type is detected).
 
@@ -461,8 +485,16 @@ Notes for engineering:
 |---|---|
 | `draft` | Created, nothing booked under it yet. |
 | `live` | At least one campaign has been booked (set automatically on the first booking). |
-| `complete` | Closed off by hand once everything has run. |
-| `cancelled` | Called off. Campaigns under it stop counting as booked inventory. |
+| `complete` | Closed by ad-ops (Close deal) once nothing on it can still run. Takes no more bookings. |
+| `cancelled` | Called off (Cancel deal). Everything on it that could still run becomes `cancelled` the same day — stops serving, frees its zone; delivery stays counted. Takes no more bookings. |
+
+Notes for engineering (8 Dec 2026):
+- A deal only moves forward — `draft → live → complete`, or `→ cancelled` from either. Close and
+  Cancel are their own routes; `PATCH` never sets a status (`STATUS_NOT_EDITABLE`). Close is refused
+  `DEAL_STILL_RUNNING`, naming what is in the way; the deal page greys it out with the count.
+- Edit deal is the New deal sheet with the deal in it. The advertiser never changes; a closed or
+  cancelled deal keeps its dates but still takes paperwork (a late PO). Every change lands in the
+  deal's `history`, shown under its campaigns.
 
 ## Code layout (web/)
 
@@ -479,13 +511,13 @@ handful of consts read at load time.
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |
 | `js/uploader.js` | The upload screen: advertiser in the title, one row per file with its own details, column heads for all, the player beside, Save approves, then Put them on a campaign; also the inline sheet (builder, campaign page) and Replace in a creative's sheet |
-| `js/dealform.js` | The New-deal sheet (insertion-order fields) |
+| `js/dealform.js` | The deal sheet (insertion-order fields): New deal, and Edit deal with the deal in it (8 Dec 2026) |
 | `js/builder.js` | The campaign editor's core: state `B`, the ways in (new · edit · duplicate · from a creative), the head and its gate, the rail (changes, availability + fit card, player), book/save |
 | `js/builder-where.js` | The Campaign section (ad type, name, sold as, goal, flight, days) and Targeting (properties, viewing, option gating) |
 | `js/builder-creative.js` | The Delivery section (the dials, layout fact, frequency) and Creatives (strip, rotation, problems); the library and upload sheets the campaign page shares |
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
-| `js/views-deals.js` | Deals listing, deal page, deal peek (a sheet) |
-| `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; Remove campaign behind ⋯ (30 Nov 2026) |
+| `js/views-deals.js` | Deals listing, deal page (⋯ Edit deal · Close deal · Cancel deal, and its history — 8 Dec 2026), deal peek (a sheet) |
+| `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |
 | `js/views-creatives.js` | Creatives listing + the creative sheet (versions, details, Replace, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`), `refresh`, `render`, `boot` |

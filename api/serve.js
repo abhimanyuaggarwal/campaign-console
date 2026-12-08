@@ -46,7 +46,8 @@ function clockOf(at) {
     day: new Intl.DateTimeFormat('en-CA', { timeZone: IST, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d),
   };
 }
-const daypartOf = h => h >= 6 && h < 12 ? 'morning' : h < 18 ? 'afternoon' : h < 23 ? 'prime' : 'night';
+/* The four windows as inventory.js sells them; late night wraps midnight (11 pm – 6 am). */
+export const daypartOf = h => h >= 23 || h < 6 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'prime';
 
 // a stable number from a string, so the same session meets the same creative every time it asks
 const hash = s => {
@@ -143,6 +144,9 @@ export function answerFor(q = {}, slotAsked) {
   const playable = c => (c.creatives || []).filter(a => {
     const f = creative(a.creative_id);
     if (!f || f.status !== 'ready') return false;
+    // never another brand's file on this brand's campaign, whatever the record says — the worst trafficking error there is
+    const owner = agreement(c.agreement_id)?.advertiser_id;
+    if (f.advertiser_id && owner && f.advertiser_id !== owner) return false;
     if (a.platforms.length && !a.platforms.includes(platform)) return false;
     if (a.properties.length && !a.properties.includes(property.id)) return false;
     if (a.starts && clock.day < a.starts) return false;

@@ -597,3 +597,33 @@ test({
     expect((await api.get('/v2/campaigns/cmp_1005')).body.creatives.length, 'now rotating three').toBe(3);
   },
 });
+
+test({
+  id: 'CV-29', journey: J, tags: ['smoke'],
+  title: 'A creative uploaded under the wrong advertiser is moved from its own sheet, behind a confirm naming both — never once it has aired',
+  given: 'Freshfizz’s spare L-band (never aired, on nothing) and Freshfizz’s cricket L-band (aired, then taken off its campaign)',
+  when: 'The spare one’s advertiser is changed to Tata Motors; then the aired one is opened',
+  then: 'Our dialog names both advertisers before anything moves, and the sheet then reads Tata Motors; the aired one offers neither Change nor Delete',
+  async run({ api, ev, expect, wait }) {
+    await api.patch('/v2/campaigns/cmp_1005', { creatives: [] });
+    await ev(async () => { await refresh(); });
+    await ev(() => peekCreative('cr_1014'));
+    await wait(800);
+    await ev(() => [...document.querySelectorAll('#cmBody .cmfact button')].find(b => /Change/.test(b.textContent)).click());
+    await wait(300);
+    await ev(() => pickOption('cmAdv', 'adv_1002'));
+    await wait(300);
+    const asked = await ev(() => document.querySelector('#askbox .askcard')?.innerText || '');
+    expect(asked, 'names where it goes').toContain('Tata Motors');
+    expect(asked, 'and where it came from').toContain('Freshfizz');
+    await ev(() => askDone(true));
+    await wait(1000);
+    const adv = await ev(() => [...document.querySelectorAll('#cmBody .cmfact')].find(f => /Advertiser/.test(f.textContent))?.innerText || '');
+    expect(adv, 'moved').toContain('Tata Motors');
+    await ev(() => peekCreative('cr_1013'));
+    await wait(800);
+    const acts = await ev(() => document.getElementById('cmBody').innerText);
+    expect(/\bChange\b/.test(acts), 'no Change').toBeFalsy();
+    expect(/\bDelete\b/.test(acts), 'no Delete').toBeFalsy();
+  },
+});

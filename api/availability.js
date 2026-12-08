@@ -5,7 +5,7 @@
    enough is left over. Those are different answers and the seller sees which one they got. */
 
 import { db, campaignsOf, agreement, advertiser, addDays, today,
-  normaliseTargeting } from './store.js';
+  normaliseTargeting, reservesNothing } from './store.js';
 import { PROPERTIES } from './inventory.js';
 /* Where an overlay sits is the player's layout (1 Nov 2026, user call) — one per format, drawn by
    the player, never settled per zone and never sold. Timing stays the campaign's. */
@@ -93,7 +93,7 @@ export function paceRatio(c) {
 export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure, deal_type }) {
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
-    c.status !== 'cancelled' && c.status !== 'draft' &&
+    !reservesNothing(c) &&
     c.exposure &&
     dateOverlap(flight, c.flight) &&
     zonesOverlap(targeting, c.targeting));
@@ -131,7 +131,7 @@ export function checkAvailability({ targeting, flight, deal_type, goal, exclude_
      promise, so it is one. Placement only matters further down, for geometry. */
   const zone = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
-    c.status !== 'cancelled' && c.status !== 'draft' &&   // a draft reserves no inventory
+    !reservesNothing(c) &&                    // a draft or a stopped campaign reserves no inventory
     dateOverlap(flight, c.flight) &&
     zonesOverlap(targeting, c.targeting));
 

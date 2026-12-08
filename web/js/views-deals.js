@@ -45,6 +45,41 @@ function paintDeals() {
       : '<div class="empty"><b>No deals yet</b></div>';
 }
 
+/* THE DEAL PAGE. A deal moves forward only (8 Dec 2026): it takes bookings while draft or live; Close
+   ends it once nothing on it can still run (greyed, with what is in the way, until then); Cancel stops
+   everything on it today. Edit deal stays open after either — a late PO is ordinary. Its history sits
+   under its campaigns, like a campaign's. */
+const dealOpen = a => a.status === 'draft' || a.status === 'live';
+const canStillRun = c => !['ended', 'cancelled', 'complete'].includes(c.status) && c.flight.ends >= today();
+
+function dealMoreHtml(a, cs) {
+  const running = cs.filter(canStillRun);
+  const close = !dealOpen(a) ? '' : running.length
+    ? `<button class="opt" disabled title="${esc(running.map(c => c.name).join(' · '))}"><span class="nm">Close deal</span><span class="kd">${running.length} can still run</span></button>`
+    : `<button class="opt" onclick="closePickers();closeDeal('${a.id}')"><span class="nm">Close deal</span></button>`;
+  return `<span class="cp-more">${pickerHtml('dlMore', '⋯', 0, null, `
+    <button class="opt" onclick="closePickers();editAgreement('${a.id}')"><span class="nm">Edit deal</span></button>
+    ${close}
+    ${dealOpen(a) ? `<button class="opt danger" onclick="closePickers();cancelDeal('${a.id}', ${running.length})"><span class="nm">Cancel deal</span></button>` : ''}`)}</span>`;
+}
+
+async function closeDeal(id) {
+  if (!await ask({ title: 'Close this deal?', confirm: 'Close it',
+    body: 'It takes no more bookings. Its campaigns and delivery stay on record.' })) return;
+  const r = await API.deals.close(id);
+  if (!r.ok) return toast(r.body?.hint || 'Could not close it', true);
+  await refresh(); render();
+}
+
+async function cancelDeal(id, running) {
+  if (!await ask({ title: 'Cancel this deal?', danger: true, confirm: 'Cancel the deal', cancel: 'Keep it',
+    body: running ? `${running === 1 ? 'Its campaign stops' : `All ${running} campaigns stop`} today and free${running === 1 ? 's its zone' : ' their zones'}. Delivery stays on record.`
+      : 'It takes no more bookings.' })) return;
+  const r = await API.deals.cancel(id);
+  if (!r.ok) return toast(r.body?.hint || 'Could not cancel it', true);
+  await refresh(); render();
+}
+
 async function viewAgreement() {
   const r = await API.deals.get(S.params.id);
   if (!r.ok) { go('agreements'); return; }
@@ -59,12 +94,17 @@ async function viewAgreement() {
       ${statusPill(a.status)}
       <span class="eh-gap"></span>
       <button class="btn ghost" onclick="openReport({agreement:'${a.id}'})">Reporting</button>
-      <button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>
+      ${dealOpen(a) ? `<button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>` : ''}
+      ${dealMoreHtml(a, cs)}
     </div>
     ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
-      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'no creative', 'not placed']) }] }) : ''}
+      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'ended', 'cancelled', 'no creative', 'not placed']) }] }) : ''}
     <div class="card">
       <div id="list-campaigns"></div>
+    </div>
+    <div class="card csec dl-hist">
+      <div class="eyebrow">History</div>
+      ${historyHtml(a.history)}
     </div>`;
   CAMPS = cs;
   REPAINT.campaigns = paintCampaignList;
@@ -77,7 +117,7 @@ function paintCampaignList() {
   const { q, status, dates } = FL.campaigns;
   const all = CAMPS;
   const rows = all.filter(c => matches(q, hay(c.name, formatName(c.format), readbackOf(c.targeting)))
-    && (!status || c.status === status)
+    && (!status || campStatus(c) === status)
     && inDateFilter(dates, c, 'flight'));
   paintCount('campaigns', rows.length, all.length);
   $('list-campaigns').innerHTML = rows.length ? `

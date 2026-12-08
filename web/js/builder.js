@@ -312,7 +312,7 @@ function fitCardHtml() {
   if (!cap.history_days) {
     return box(`<div class="avh"><span class="dot warn"></span>Shared zone</div>
       <div class="avline">${others.map(o => `<b>${esc(o.advertiser)}</b> is owed <span title="${num(o.owed)}">${lk(o.owed)}</span>`).join(' · ')} in this flight.</div>
-      <div class="avline quiet">No counted delivery here yet — no forecast.</div>`);
+      <div class="avline quiet">No counted viewing here yet — no forecast.</div>`);
   }
 
   const { per_day, history_days, supply, committed, free, asked, fit, days_needed } = cap;

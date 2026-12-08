@@ -304,7 +304,7 @@ function pickCreatives(ctx) {
   paintPick();
 }
 
-const anA = name => `${/^[aeiou]|^l-/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`;
+const anA = name => `${/^[aeiou]|^l-/i.test(name) ? 'an' : 'a'} ${name.replace(/^(?!L-)\w/, ch => ch.toLowerCase())}`;   // a banner · an L-band
 
 function chooseCreative() {
   const f = fmt();
@@ -323,55 +323,43 @@ function chooseCreative() {
 // a creative on a campaign with no restrictions of its own: wherever and whenever the campaign runs
 const blankAttach = id => ({ creative_id: id, share: null, properties: [], platforms: [], starts: null, ends: null });
 
-/* Show EVERY creative of this format, not only the ones that happen to qualify. Someone who cannot
-   see the file they uploaded yesterday assumes the screen is broken; showing it greyed, with the
-   reason and the fix, is the difference between a dead end and a next step. */
+/* Every creative of this format that belongs to THIS advertiser, not only the ones that qualify —
+   someone who cannot see the file they uploaded yesterday assumes the screen is broken, so the ones
+   that cannot run show greyed, with why. Another advertiser's creatives are never in here (8 Dec 2026:
+   a one-click "Move to" in this grid put brands on the wrong campaign); one line counts them, and a
+   creative uploaded under the wrong name is moved from its own sheet, behind a confirm. */
 
 function paintPick() {
   const grid = $('pickGrid');
   if (!grid || !PICK.ctx) return;
   const x = PICK.ctx;
-  // archived creatives are out of every picker; everything else shows, the unusable ones with why
+  // archived creatives are out of every picker
   const all = S.creatives.filter(c => c.format === x.format && c.status !== 'archived');
+  const mine = all.filter(c => c.advertiser_id === x.advertiser_id);
+  const others = all.length - mine.length;
   const state = c => x.attached.includes(c.id) ? 'on this campaign'
-    : c.advertiser_id !== x.advertiser_id ? 'other' : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
+    : ATTACHABLE.includes(c.status) ? 'ok' : (UNATTACHABLE_WHY[c.status] || c.status);
+  const kind = formatName(x.format).replace(/^(?!L-)\w/, ch => ch.toLowerCase());   // banner · ticker · video spot · L-band
 
-  grid.innerHTML = all.length ? all.map(c => {
+  grid.innerHTML = mine.length ? mine.map(c => {
     const st = state(c);
-    const advName = (S.advertisers.find(a => a.id === c.advertiser_id) || {}).name || 'another advertiser';
     return `<div class="pcard ${st === 'ok' ? '' : 'off'} ${PICK.chosen.includes(c.id) ? 'on' : ''}"
       ${st === 'ok' ? `onclick="togglePick('${c.id}')" role="button" tabindex="0"` : ''}>
       <span class="pprev" id="pp-${c.id}"></span>
       <span class="pn ell">${esc(c.name)}</span>
       ${st === 'ok' ? `<span class="ptick">✓</span>${c.status !== 'ready'
           ? '<span class="pwait">Processing</span>' : ''}`
-        : `<span class="pwhy">${st === 'other'
-            ? (c.used_by
-                ? `${esc(advName)}'s · on ${c.used_by} campaign${c.used_by > 1 ? 's' : ''}`
-                : `${esc(advName)}'s · <button class="link" onclick="event.stopPropagation();moveCreative('${c.id}')">Move to ${esc(x.advertiser)}</button>`)
-            : esc(st)}</span>`}
+        : `<span class="pwhy">${esc(st)}</span>`}
     </div>`;
-  }).join('') : `<div class="smallnote">No ${esc(formatName(x.format).toLowerCase())}s uploaded yet.</div>`;
+  }).join('') : `<div class="smallnote">No ${esc(kind)}s for ${esc(x.advertiser)} yet.</div>`;
 
-  all.forEach(c => renderStage($(`pp-${c.id}`), c.format, c.url, c.file,
+  mine.forEach(c => renderStage($(`pp-${c.id}`), c.format, c.url, c.file,
     { bare: true, still: true, exposure: x.exposure }));
-  const ok = all.filter(c => state(c) === 'ok').length;
-  $('pickNote').textContent = `${ok} of ${all.length} can run on ${x.advertiser}'s deals`;
+  $('pickNote').textContent = !others ? ''
+    : others === 1 ? `1 ${kind} belongs to another advertiser` : `${others} ${kind}s belong to other advertisers`;
   const n = PICK.chosen.length;
   $('pickFoot').innerHTML = `<button class="btn ghost" onclick="closeSheet()">Cancel</button>
     <button class="btn" onclick="pickDone()" ${n ? '' : 'disabled'}>${esc(x.cta(n))}</button>`;
-}
-
-/* The commonest intake mistake is the wrong advertiser at upload. Fix it here rather than sending
-   someone back to the creative to do it. */
-
-async function moveCreative(id) {
-  const x = PICK.ctx;
-  const r = await API.creatives.update(id, { advertiser_id: x.advertiser_id });
-  if (!r.ok) return toast(r.body?.hint || 'Could not move it', true);
-  await refresh();
-  paintPick();
-  toast(`Moved to ${x.advertiser}`);
 }
 
 // one at a time when swapping; any number when adding

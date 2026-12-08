@@ -255,7 +255,7 @@ function notPlaced() {
 
 export const SCENARIOS = [
   { id: 'demo', name: 'Demo world', what: 'Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on.', build: demo },
-  { id: 'empty', name: 'Nothing sold yet', what: 'Advertisers and creatives only — no deals, no campaigns, no saved reports. Empty states.', build: empty },
+  { id: 'empty', name: 'Nothing sold yet', what: 'Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states.', build: empty, viewing: false },
   { id: 'exclusive-hold', name: 'Zone already promised', what: 'One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused.', build: exclusiveHold },
   { id: 'contended', name: 'Two campaigns, one zone', what: 'Non-exclusive campaigns sharing FAST on TOI and ET. Sharing and pace order.', build: contended },
   { id: 'overbooked', name: 'Overbooked zone', what: 'The same zone with goals far past capacity, so both run visibly behind.', build: overbooked },

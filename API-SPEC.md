@@ -29,16 +29,16 @@ air until Slike answers. `GET /v2/formats` also carries `languages` and `slots`.
 | Route | What |
 |---|---|
 | `GET /v2/creatives` | Library, each with `used_by` count and `pending` (a spot's new file waiting for Slike, with its own `status`: `processing` or `needs fix`) |
-| `GET /v2/creatives/:id` | Full record + `history`, `versions` (retired ones), `pending`, detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format, and only while the creative is `ready` or `processing`), and `deals` that could carry a new campaign |
+| `GET /v2/creatives/:id` | Full record + `history`, `versions` (retired ones), `pending`, detailed `used_by`, **`placeable`** (open campaigns it could join: same advertiser + format, and only while the creative is `ready` or `processing`), and `deals` that could carry a new campaign; `aired` — whether it has counted delivery (then it is archived, never deleted or moved) |
 | `POST /v2/creatives/preview` | Dry-run. With `format`: that format's `checks` (+ `fits`). **Without** one: `format` (the ad type the file is — the one it passes; sound breaks a tie toward `spot`; when none passes, the fewest failures and the nearest shape), `sure`, `checks`, and `fits[]` — every type's verdict and checks, for greying out. A `file.sha256` already in the library comes back as `duplicate_of { id, name }` (named, never refused) |
 | `POST /v2/creatives` | Create. Refuses with the full `checks` array (`CREATIVE_NOT_ACCEPTABLE`), `ADVERTISER_REQUIRED`, `CREATIVE_DETAILS_INVALID` (website or pixel not a full `https://` address; one click tracker). Takes `language[]` · `labels[]` · `notes` · `ends_on` (the offer's last day) · `landing_url` · `trackers[]` (the agency's pixels — on a spot every event, on an overlay the impression only). Starts `ready` — saving is the approval; a spot starts `processing`. A ticker is a **strip** — a typed `text` is refused `TYPED_TEXT_NOT_YET` |
 | `PUT /v2/creatives/:id/file?version=N` | Store the raw bytes of that version (the one on air when omitted), served back from `/uploads`. A spot's bytes are handed to Slike for encoding |
 | `POST /v2/creatives/:id/encoded` | **Slike's callback**: `{ version, ok, renditions: [{ width, height, kbps, url, type }], loudness_out }` → `ready` (a `pending` version takes the place of the one on air), or `{ ok: false, error }` → `needs fix` with `encoding.error` kept and a history line. `RENDITIONS_REQUIRED` · `NOT_ENCODING` · `VERSION_UNKNOWN` |
 | `POST /v2/creatives/:id/versions` | A replacement file → the next version, on air at once; the one it replaces joins `versions` (`retired: "replaced by version N"`). Checked against the creative's format (`CREATIVE_NOT_ACCEPTABLE` changes nothing). A spot's new file waits in `pending` while Slike encodes it, the one on air airing until then; if nothing of the creative has aired yet it simply takes its place. Returns `new_version` |
 | `DELETE /v2/creatives/:id/pending` | Withdraw the new file waiting beside the one on air (with Slike, or one Slike could not encode); the version on air carries on |
-| `PATCH /v2/creatives/:id` | `name` · `advertiser_id` (only while unused) · `language` · `labels` · `notes` · `ends_on` apply at once. `landing_url` / `trackers` are what a viewer meets or what fires, so they make a new version, on air at once (or join a spot's new file still with Slike; a creative that has never aired is corrected in place) |
+| `PATCH /v2/creatives/:id` | `name` · `advertiser_id` (only while on no campaign, `CREATIVE_IN_USE`, and never once it has aired, `CREATIVE_HAS_DELIVERY`) · `language` · `labels` · `notes` · `ends_on` apply at once. `landing_url` / `trackers` are what a viewer meets or what fires, so they make a new version, on air at once (or join a spot's new file still with Slike; a creative that has never aired is corrected in place) |
 | `POST /v2/creatives/:id/archive` · `…/restore` | Out of every list and picker, history kept. Refused `CREATIVE_IN_USE` (campaigns named) while a campaign that can still run holds it |
-| `DELETE /v2/creatives/:id` | Only a creative no campaign has ever held (`CREATIVE_IN_USE`) |
+| `DELETE /v2/creatives/:id` | Only a creative on no campaign (`CREATIVE_IN_USE`) that has never aired: one with counted delivery is refused `CREATIVE_HAS_DELIVERY` — archive it (8 Dec 2026) |
 
 Overlay video/GIF rules: MP4 (H.264) muted ≤ 15 s loops to fill the booked hold; a first-frame
 `poster` rides in `file` as thumbnail and decode fallback. **Video spot** rules: MP4 or MOV, H.264,
@@ -59,8 +59,13 @@ Booking: a creative that is `ready` or `processing` may be attached (the campaig
 | `GET/POST /v2/advertisers` | List / create (with `category` sector) |
 | `GET /v2/agreements` | Hydrated list (advertiser, campaign count, delivered/goal, formats) |
 | `GET /v2/agreements/:id` | + full `campaign_list` |
-| `POST /v2/agreements` | Insertion-order fields: name, dates, `value`, `agency`, `rate_type` (cpm/fixed/sponsorship), `po_number`, `payment_terms`, contact name/email. Validates dates and email |
-| `PATCH /v2/agreements/:id` | Same fields; refuses backwards dates and unknown statuses. Dates may not be cut under a campaign already on the deal: `422 DEAL_DATES_CUT_CAMPAIGNS` with the hint naming the first one and its dates, and `campaigns: [{ id, name, flight }]` (2 Dec 2026) |
+| `POST /v2/agreements` | Insertion-order fields: name, dates, `value`, `agency`, `rate_type` (cpm/fixed/sponsorship), `po_number`, `payment_terms`, contact name/email. Validates dates and email. Starts its `history` |
+| `PATCH /v2/agreements/:id` | Edit deal. Same fields; refuses backwards dates, a blank name (`NAME_REQUIRED`), a negative or non-numeric value (`VALUE_INVALID`), a bad email (`CONTACT_INVALID`), unknown terms or rate (`TERMS_UNKNOWN`, `RATE_TYPE_UNKNOWN`). Never the advertiser (`ADVERTISER_LOCKED`) and never the status (`STATUS_NOT_EDITABLE` — close or cancel it). Dates may not be cut under a campaign already on the deal: `422 DEAL_DATES_CUT_CAMPAIGNS` with the hint naming the first one and its dates, and `campaigns: [{ id, name, flight }]` (2 Dec 2026). A closed or cancelled deal keeps its dates (`DEAL_CLOSED`) but still takes paperwork. Each change is appended to the deal's `history` and returned as `changes` (`PO A → B`, `Ends 24 Dec → 7 Jan`) (8 Dec 2026) |
+| `POST /v2/agreements/:id/close` | Draft or live → `complete`. Refused `DEAL_STILL_RUNNING` while anything on it can still run — a draft, paused or live campaign not past its last day — with the hint naming them and `campaigns: [{ id, name, status }]` (8 Dec 2026) |
+| `POST /v2/agreements/:id/cancel` | Draft or live → `cancelled`. Everything on it that could still run becomes `cancelled`: a started flight is cut to today, it stops serving and frees its zone at once; delivery stays counted (8 Dec 2026) |
+
+A deal only moves forward: `draft → live` (its first booking) `→ complete` (closed) or `cancelled`.
+A closed or cancelled deal takes no bookings and no activations: `422 DEAL_CLOSED`, naming when.
 
 ## Campaigns
 
@@ -69,17 +74,18 @@ Booking: a creative that is `ready` or `processing` may be attached (the campaig
 | `POST /v2/agreements/:id/campaigns` | Book (or `draft: true`). One format, one deal type (`impressions` goal or `exclusivity`). Re-checks availability and creative clearance. Targeting is properties × kinds of viewing × time — a request naming a channel, event or loop is refused `NAMED_FEEDS_NOT_YET` (1 Nov 2026: nothing is bought by name). The flight sits inside the deal, drafts included: otherwise `422 FLIGHT_OUTSIDE_DEAL` with `deal { starts, ends }`, `flight`, and a hint naming both (2 Dec 2026). A booking stamps `booked_on` (today) |
 | `GET /v2/campaigns` | **The book** (30 Nov 2026) — every campaign on every deal, for the Campaigns room: `{ campaigns: [row], today }`. See below |
 | `GET /v2/campaigns/:id` | Record with creatives hydrated, `coverage`, `layout` (the player's display slot it is drawn in), and `surfaces` `{ on, off }` — the property × platform live surfaces whose Player Console setup carries this console's line, and the ones that do not |
-| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check, the by-name refusal and `FLIGHT_OUTSIDE_DEAL`; appends to `history`; re-derives status. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
-| `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing); stamps `booked_on` |
-| `POST /v2/campaigns/:id/pause` · `/resume` | The only human-set status |
-| `DELETE /v2/campaigns/:id` | Remove; delivered facts stay counted |
+| `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check, the by-name refusal, `FLIGHT_OUTSIDE_DEAL` and — like booking — `CREATIVE_WRONG_ADVERTISER`, naming both advertisers (8 Dec 2026); refused `CAMPAIGN_STOPPED` once ended or cancelled; appends to `history`; re-derives status. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
+| `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing); stamps `booked_on`. Refused `DEAL_CLOSED` under a closed or cancelled deal |
+| `POST /v2/campaigns/:id/pause` · `/resume` | A person's choice. Refused `CAMPAIGN_STOPPED` once ended or cancelled |
+| `POST /v2/campaigns/:id/end` | End it today (8 Dec 2026): the flight is cut to today, status `ended`, it stops serving and frees its zone; history says so. Refused `IS_A_DRAFT` / `NOT_STARTED` (remove it instead), `ALREADY_ENDED`, `CAMPAIGN_STOPPED` |
+| `DELETE /v2/campaigns/:id` | Remove — only what never delivered (a draft, a booking made in error). One with counted delivery is refused `CAMPAIGN_HAS_DELIVERY` (end it instead): its delivery, its deal's total and its history point at it (8 Dec 2026) |
 | `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast). What is due runs from the first day it could count — its flight's first day, or the day after `booked_on` — so a campaign booked today reads `not started`, never `behind` |
 
 **A book row** (`api/book.js`) carries `id, name, agreement_id, deal, advertiser_id, advertiser, format,
 deal_type, goal, delivered, expected, pace, flight, flight_pct, days_left, starts_in, status, phase,
 paused_at, attention, creatives` (`creatives` = how many are attached, playable or not). `delivered` and `expected`/`pace` are the same counted figure and arithmetic as
 `GET /v2/campaigns/:id/delivery`. `phase` is where the campaign is in its life — `draft | paused |
-upcoming | live | ended` (ended = past its last day, or `complete`). `attention` is the one thing, worst
+upcoming | live | ended` (ended = past its last day, `complete`, ended early, or cancelled with its deal). `attention` is the one thing, worst
 first, that needs ad-ops, or `null`:
 
 | `kind` | When | Carries |
@@ -91,10 +97,10 @@ first, that needs ad-ops, or `null`:
 | `runs_out` | Every playable creative ends before the flight does | `creative_ends`, `flight_ends`, `creatives` |
 | `ended_short` | Ended under its goal — an outcome, not a to-do | `owed` (goal − delivered) |
 
-Drafts and paused campaigns carry none.
+Drafts, paused campaigns and campaigns somebody stopped (`ended`, `cancelled`) carry none.
 
 Statuses (documented fully in `README.md`): campaign `draft | live | creative processing | no creative |
-not placed | paused | complete`, creative `processing | ready | needs fix | ended | archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
+not placed | paused | complete | ended | cancelled`, creative `processing | ready | needs fix | ended | archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
 request is answered, so an offer that ended at midnight reads `ended` on the next request.
 
 ## Serving — the answer a live player gets (1 Nov 2026)
@@ -118,6 +124,11 @@ platform carries the console's line) · `CONTENT_UNKNOWN` · `CONTENT_NOT_ON_PRO
 when the request carries neither a content id nor `live_kind`, never guessed at). A request missing one of the six facts is
 `422 REQUEST_INCOMPLETE` with `missing[]`.
 
+Dayparts are read on the Indian clock as inventory sells them: morning 6 am–12 pm, afternoon 12–6 pm,
+prime 6–11 pm, late night 11 pm–6 am, wrapping midnight (8 Dec 2026 — hours 0–5 used to read as
+afternoon). Only a `live` campaign is answered, so an ended or cancelled one never is, and a creative
+that belongs to another advertiser than the campaign's is never played, whatever the record says.
+
 How the one is chosen: live status, flight covers today (Indian time), property, country, day pattern,
 the viewing kind and its daypart; then exclusivity first, furthest behind its promise next, longest
 waiting last (the same order as availability's turn queue); then the campaign's rotation, drawn stably
@@ -128,7 +139,7 @@ counted by Slike analytics when the player reports it, never by this answer.
 
 | Route | What |
 |---|---|
-| `POST /v2/availability` | For a draft ask (targeting, flight, deal type, goal, placement): `verdict` `clear`/`blocked` with structured `blockers` (who holds what, until when, `free_from`), strip `sharing` (hold/gap arithmetic + turn queue), and — when clear — `capacity`: counted zone run-rate × window − owed-to-others → `fit` comfortable/tight/short with levers (`days_needed`) |
+| `POST /v2/availability` | For a draft ask (targeting, flight, deal type, goal, placement): `verdict` `clear`/`blocked` with structured `blockers` (who holds what, until when, `free_from`), strip `sharing` (hold/gap arithmetic + turn queue), and — when clear — `capacity`: the zone's **counted viewing** per day (the turns its viewing offered in that seat, filtered by the ask's properties, kinds of live, daypart, days of the week and countries, over the last 14 complete days — `history_days`) × the flight days it can run on (`window_days`) − what overlapping campaigns are still owed → `fit` comfortable/tight/short with levers (`days_needed`, in calendar days). Never from what the zone already delivered (8 Dec 2026). No counts → `history_days: 0`, no fit |
 | `POST /v2/availability/options` | Per property, and per property × kind of viewing (`buckets["cb:special"]`): `ok` \| `held` (exclusivity, with holder and free-from) \| `full` (projection says nothing left), each with a one-line `why`. A partial hold never gates a whole property; nothing per named stream — nothing is bought by name |
 
 Rules the endpoints keep: exclusivity owns the **whole zone, every format**, both directions;
@@ -159,9 +170,9 @@ Present only while `STREAMADS_MOCK !== '0'`, so a build pointed at a real backen
 |---|---|
 | `GET /v2/mock/scenarios` | The named worlds, and which one is loaded |
 | `GET /v2/mock/state` | Current scenario + record counts |
-| `POST /v2/mock/reset` | `{ scenario }` → clear, rebuild, re-issue ids, reseed delivery. Milliseconds. Unknown name → `422 SCENARIO_UNKNOWN` with the real ones in the hint |
+| `POST /v2/mock/reset` | `{ scenario }` → clear, rebuild, re-issue ids, reseed delivery and counted viewing. Milliseconds. Unknown name → `422 SCENARIO_UNKNOWN` with the real ones in the hint |
 
-Scenarios: `demo` (what the console opens on) · `empty` (nothing sold) · `exclusive-hold` (a zone
+Scenarios: `demo` (what the console opens on) · `empty` (nothing sold, no counted viewing yet) · `exclusive-hold` (a zone
 already promised, plus a deal that wants it) · `contended` (two campaigns sharing, both on track) ·
 `overbooked` (the same zone promised past capacity) · `no-creative` (live with nothing attached) ·
 `not-placed` (live on MensXP, whose live players carry no Campaign Console line). Every scenario seeds

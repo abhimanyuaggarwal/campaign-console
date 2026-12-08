@@ -180,7 +180,11 @@ function paintCreative() {
             ? `<div class="cmsec"><h4>Replace the file</h4><div id="up-cmrep"></div></div>` : `
           ${stateBlockHtml(c, v, state)}
           <div class="cmfacts">
-            ${fact('Advertiser', esc(adv?.name || '—'), adv?.category)}
+            ${fact('Advertiser', CM.moving
+              ? selectHtml('cmAdv', (S.advertisers || []).filter(a => a.id !== c.advertiser_id).map(a => ({ value: a.id, label: a.name })),
+                  { placeholder: 'Move to…', search: 'Search advertisers', onPick: v => moveCreative(v) })
+              : `${esc(adv?.name || '—')}${!c.used_by?.length && !c.aired
+                  ? ' <button class="link quiet" onclick="CM.moving=true;paintCreative()">Change</button>' : ''}`, adv?.category)}
             ${fact('Ad type', esc(f?.name || c.format), placementsFor(c.format)[0]?.name)}
             ${fact('File', kindLabel, size)}
             ${fact('Website', v.landing_url ? `<a href="${esc(v.landing_url)}" target="_blank" rel="noopener">${esc(v.landing_url.replace(/^https:\/\//, ''))}</a>` : '<span class="q">None</span>')}
@@ -223,7 +227,7 @@ function paintCreative() {
             ${c.pending ? `<button class="link" onclick="withdrawPending()">Withdraw version ${c.pending.version}</button>` : ''}
             ${c.status === 'archived' ? `<button class="link" onclick="restoreCreative()">Restore</button>`
               : `<button class="link" onclick="archiveCreative()">Archive</button>`}
-            ${!c.used_by?.length ? `<button class="link danger" onclick="deleteCreative('${c.id}')">Delete</button>` : ''}
+            ${!c.used_by?.length && !c.aired ? `<button class="link danger" onclick="deleteCreative('${c.id}')">Delete</button>` : ''}
           </div>`}
         </div>
       </div>
@@ -359,6 +363,22 @@ async function withdrawPending() {
   if (!r.ok) return toast(r.body?.hint || 'Could not withdraw it', true);
   CM.view = 'air'; await refresh(); await reloadCreative();
   if (S.view === 'creatives') paintCreatives();
+}
+
+/* The commonest intake mistake is the wrong advertiser picked at upload. It is fixed here, on the
+   creative, and only while it has never aired and is on no campaign — behind a confirm that names
+   both advertisers, because a brand on the wrong campaign is the worst trafficking error there is. */
+async function moveCreative(to) {
+  const name = id => (S.advertisers || []).find(a => a.id === id)?.name || '';
+  const from = name(CM.c.advertiser_id), dest = name(to);
+  CM.moving = false;
+  if (!await ask({ title: `Move to ${dest}?`, confirm: 'Move it',
+    body: `From ${esc(from)} to ${esc(dest)} — it can then run only on ${esc(dest)}’s deals.` })) return paintCreative();
+  const r = await API.creatives.update(CM.c.id, { advertiser_id: to });
+  if (!r.ok) { paintCreative(); return toast(r.body?.hint || 'Could not move it', true); }
+  await refresh(); await reloadCreative();
+  if (S.view === 'creatives') paintCreatives();
+  toast(`Moved to ${dest}`);
 }
 
 /* ---------- archive ---------- */

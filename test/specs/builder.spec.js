@@ -190,6 +190,25 @@ test({
 });
 
 test({
+  id: 'BK-17', journey: J, tags: ['smoke'],
+  title: 'The library shows only this advertiser’s creatives and counts the rest — nothing moves from here',
+  given: 'A new L-band on Tata’s deal; the library holds Freshfizz’s and Maruti’s L-bands too',
+  when: 'Choose an L-band is opened',
+  then: 'Only Tata’s L-bands are in the grid, one line counts the others, and nothing offers to move one',
+  async run({ ev, expect, wait }) {
+    await openBuilder(ev, wait, 'ag_1008');
+    await ev(() => setFormat('lband'));
+    await wait(400);
+    await ev(() => chooseCreative());
+    await wait(700);
+    const names = await ev(() => [...document.querySelectorAll('#pickGrid .pcard .pn')].map(x => x.textContent.trim()).sort());
+    expect(names.join(' | '), 'Tata’s only').toBe('Punch teaser L-band | Tata Punch L-band (motion)');
+    expect(await ev(() => document.getElementById('pickNote').textContent), 'the rest counted').toBe('3 L-bands belong to other advertisers');
+    expect(await ev(() => /Move/.test(document.getElementById('pickGrid').innerText)), 'no Move').toBeFalsy();
+  },
+});
+
+test({
   id: 'BK-09', journey: J,
   title: 'Leaving a half-built campaign asks in our own dialog',
   given: 'A campaign part-way through',

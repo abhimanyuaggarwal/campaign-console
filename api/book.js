@@ -8,7 +8,7 @@
    PHASE is where a campaign is in its life, from its status and its dates:
      draft     saved, holds nothing            paused    stopped by a person
      upcoming  booked, first day still ahead   live      booked and in its flight
-     ended     past its last day, or its goal reached
+     ended     past its last day, its goal reached, ended early, or cancelled with its deal
 
    ATTENTION is at most one thing, the worst first. Every one is a fact about the records or
    arithmetic on counted delivery — nothing estimated (CLAUDE.md principle 1):
@@ -19,9 +19,10 @@
                           (the campaign page's own pace arithmetic, reporting.campaignDelivery)
      runs_out             every creative that can play ends before the flight does
      ended_short          ended under its goal — the impressions owed (an outcome, not a to-do)
-   Drafts and paused campaigns carry none: a draft holds nothing yet, a pause is somebody's choice. */
+   Drafts and paused campaigns carry none: a draft holds nothing yet, a pause is somebody's choice —
+   and neither does a campaign somebody stopped (ended early, or cancelled with its deal). */
 
-import { db, today, agreement, advertiser, creative, surfacesOf } from './store.js';
+import { db, today, agreement, advertiser, creative, surfacesOf, STOPPED } from './store.js';
 import { slotOf } from './formats.js';
 import { campaignDelivery, nDays } from './reporting.js';
 import { PROPERTIES } from './inventory.js';
@@ -31,7 +32,7 @@ export const ATTENTION_ORDER = ['no_creative', 'not_placed', 'creative_processin
 export function phaseOf(c, on = today()) {
   if (c.status === 'draft') return 'draft';
   if (c.status === 'paused') return 'paused';
-  if (c.status === 'complete' || c.flight.ends < on) return 'ended';
+  if (c.status === 'complete' || STOPPED.includes(c.status) || c.flight.ends < on) return 'ended';
   if (c.flight.starts > on) return 'upcoming';
   return 'live';
 }
@@ -46,7 +47,7 @@ function lastPlayableDay(c) {
 const propertyName = id => PROPERTIES.find(p => p.id === id)?.name || id;
 
 function attentionOf(c, phase, pace, flightPct) {
-  if (phase === 'draft' || phase === 'paused') return null;
+  if (phase === 'draft' || phase === 'paused' || STOPPED.includes(c.status)) return null;
   if (phase === 'ended') {
     return c.deal_type === 'impressions' && c.goal && c.delivered < c.goal
       ? { kind: 'ended_short', owed: c.goal - c.delivered } : null;

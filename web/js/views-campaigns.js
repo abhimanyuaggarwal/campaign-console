@@ -100,6 +100,7 @@ function whenLine(c) {
     const on = c.paused_at ? ` ${new Date(c.paused_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : '';
     return `Paused${on} · ${dayWord(c.days_left)} left`;
   }
+  if (c.status === 'cancelled') return 'Cancelled with its deal';
   if (c.phase === 'ended') return c.status === 'complete' && c.days_left ? 'Goal reached' : `Ended ${fmtDate(c.flight.ends)}`;
   if (c.phase === 'upcoming') return c.starts_in === 1 ? 'Starts tomorrow' : `Starts in ${dayWord(c.starts_in)}`;
   return c.days_left ? `${dayWord(c.days_left)} left` : 'Last day';

@@ -15,7 +15,7 @@ import { useEncoder } from '../encode.js';
 import { mockSlike } from './slike.js';
 import { describeCampaign } from '../describe.js';
 import { check } from '../formats.js';
-import { seedDelivery } from '../reporting.js';
+import { seedDelivery, seedViewing } from '../reporting.js';
 import { ensureArtwork } from './artwork.js';
 import { SCENARIOS, scenarioById } from './scenarios.js';
 
@@ -46,6 +46,7 @@ export function loadScenario(id = 'demo', { uploads } = {}) {
     c.status = creativeStatus(c);
   }
 
+  for (const ag of db.agreements) ag.history ||= [{ at: ag.created_at, by: ag.owner || 'abhimanyu.aggarwal', changes: ['Deal created'] }];
   for (const c of db.campaigns) {
     c.targeting = normaliseTargeting(c.targeting);
     c.creatives = normaliseCreatives(c);
@@ -57,6 +58,8 @@ export function loadScenario(id = 'demo', { uploads } = {}) {
     c.history ||= [{ at: c.created_at, by: c.owner || 'abhimanyu.aggarwal', changes: ['Campaign booked'] }];
   }
   seedDelivery();
+  // what the zones offered, counted — a world may have none yet (`empty`), and the fit card then says so
+  seedViewing(s.viewing !== false);
 
   current = s.id;
   return summary();
