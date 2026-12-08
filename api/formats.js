@@ -252,6 +252,11 @@ export const EXPOSURE_DIALS = [
     what_for: { ticker: 'How long the strip stays up; the line repeats.' } },
   { id: 'gap_s', group: 'when', name: 'Repeats every', unit: 's',
     what: 'Counted from the first showing.' },
+  { id: 'on_cue', group: 'when', name: 'On cue', kind: 'choice',
+    labels: { false: 'Timed only', true: 'Also on cue' },
+    what: 'Live ops can show it at a moment, on top of its timed showings.' },
+  { id: 'flip_s', group: 'how', name: 'Each for', unit: 's', with_rotation: 'carousel',
+    what: 'How long each creative holds inside one carousel showing.' },
 
   // ---- how it behaves ----
   { id: 'motion', group: 'how', name: 'Motion', kind: 'choice', only: ['ticker'],
@@ -270,23 +275,32 @@ export const DIAL_GROUPS = [
    point a seller changes, not a promise. */
 const TIMING = {
   first_at_s: { def: 30, min: 5, max: 600, options: [10, 30, 60, 120, 300] },
+  /* MOMENT TRIGGER (8 Dec 2026, user call): live ops may also show it on cue — a wicket, a timeout, a
+     goal — on top of the timed cadence. Off unless asked for; a campaign that takes cues says so. */
+  on_cue: { def: false, options: [false, true] },
 };
+/* How long each creative holds inside one carousel showing (rotation `carousel`). Five seconds is the
+   least a frame can be read in; a ticker's strip needs a pass. */
+const FLIP = { def: 10, min: 5, max: 60, options: [5, 10, 15] };
 
 export const EXPOSURE = {
   lband: {
     ...TIMING,
     hold_s: { def: 15, min: 5, max: 120, options: [10, 15, 20, 30, 45] },
     gap_s: { def: 480, min: 60, max: 3600, options: [180, 300, 480, 720, 1200, 1800] },
+    flip_s: FLIP,
   },
   band: {
     ...TIMING,
     hold_s: { def: 10, min: 5, max: 120, options: [5, 10, 15, 20, 30] },
     gap_s: { def: 300, min: 60, max: 3600, options: [120, 180, 300, 480, 720, 1200] },
+    flip_s: FLIP,
   },
   ticker: {
     ...TIMING,
     hold_s: { def: 60, min: 10, max: 300, options: [30, 45, 60, 90, 120] },
     gap_s: { def: 600, min: 60, max: 3600, options: [300, 480, 600, 900, 1200, 1800] },
+    flip_s: { def: 20, min: 10, max: 60, options: [15, 20, 30] },
     motion: { def: 'crawl', options: ['crawl', 'flip'] },
     direction: { def: 'rtl', options: ['rtl', 'ltr'] },
   },

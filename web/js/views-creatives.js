@@ -50,7 +50,9 @@ function paintCreatives() {
     && (!lang || (c.language || []).includes(lang))
     && (!status || c.status === status)
     && (!use || (use === 'yes' ? c.used_by > 0 : !c.used_by))
-    && inDateFilter(dates, c, 'added'));
+    && inDateFilter(dates, c, 'added'))
+    // newest first: what was just uploaded is what you came to find (walkthrough, 8 Dec 2026)
+    .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   paintCount('creatives', rows.length, all.length);
   const kindOf = c => c.file?.text ? 'Text' : c.format === 'spot' ? 'Film'
     : c.file?.kind === 'video' ? 'Clip' : c.file?.kind === 'gif' ? 'GIF' : 'Still';
@@ -216,18 +218,17 @@ function paintCreative() {
             ${c.placeable.map(x => campRow(x, `<button class="btn ghost small" onclick="attachHere('${x.id}')">Add</button>`)).join('')}
           </div>` : ''}
 
-          <div class="cmsec">
-            <h4>History</h4>
-            <ol class="cmhist">${(c.history || []).slice().reverse().map(h => `<li>
-              <span>${esc(h.changes.join(' · '))}</span><em>${esc(h.by)} · ${esc(ago(h.at))}</em></li>`).join('')}</ol>
-          </div>
-
           <div class="cmmore">
             ${c.status !== 'archived' ? `<button class="link" onclick="startReplace()">Replace file</button>` : ''}
             ${c.pending ? `<button class="link" onclick="withdrawPending()">Withdraw version ${c.pending.version}</button>` : ''}
             ${c.status === 'archived' ? `<button class="link" onclick="restoreCreative()">Restore</button>`
               : `<button class="link" onclick="archiveCreative()">Archive</button>`}
             ${!c.used_by?.length && !c.aired ? `<button class="link danger" onclick="deleteCreative('${c.id}')">Delete</button>` : ''}
+          </div>
+
+          <div class="cmsec rec-hist">
+            <h4>History</h4>
+            ${historyHtml(c.history)}
           </div>`}
         </div>
       </div>

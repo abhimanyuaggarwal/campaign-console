@@ -228,6 +228,16 @@ says so; where it was built the same day, it names the test.
 | 19 | The player's wait is its setup's **Request timeout** (out-stream row, 2.5 s default) | The console answers in under a millisecond and says so (`answered_in_ms`) | SV-01 |
 | 26 | Build the console side first, then write the asks | Done — this section, the two ask documents | 76 cases |
 
+**8 Dec 2026 — running an overlay on live (user review, then call).** Several creatives on one campaign
+now rotate four ways: Even and Weighted draw afresh per showing, **Sequential** is a real round robin over a
+viewer's showings (the player sends `showing`), and **Carousel** puts every creative in every showing, each
+for `flip_s` — one showing, one impression, so capacity does not move. The refresh rate is the schedule
+(first at · on screen · repeats every), edited in place on the campaign page with a 30-minute view of it.
+A **moment trigger** joins the timed cadence: a campaign set to *Also on cue* can be shown now by live ops
+(`POST /v2/campaigns/:id/cue`; players poll `GET /v2/cues/now`). Decision 12 stands (no per-session cap), as
+do 7 (no named events) and 11 (strips only); per-creative dayparts and competitive separation were left out
+on purpose. Asks added to `ASK-PLAYER-TEAM.md` (§2 `showing`, §3 carousel and cues). Tests TRF-01…09.
+
 ## 10. What those decisions opened
 
 - **On-demand (6).** Bought **per property, like live** (user, 1 Nov). The console's targeting is live

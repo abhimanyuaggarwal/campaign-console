@@ -1,0 +1,326 @@
+/* ═════ trafficking.spec.js — how an overlay runs once it is on a live stream. ═════
+
+   8 Dec 2026, user review ("where are the configurations — multiple creatives, refresh rate, round
+   robin?"). The rules over HTTP: a carousel inside one showing, a real round robin across a viewer's
+   showings, and the moment trigger — live ops fires an overlay on cue, on top of its timed cadence.
+   One showing is one impression, whatever a carousel flips through in it: the slot was bought once.  */
+
+import { test } from '../harness.js';
+
+const J = 'Trafficking an overlay on live';
+const at = hour => `${new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)}T${String(hour).padStart(2, '0')}:00:00+05:30`;
+const ask = (over = {}) => ({ session_id: 'sess-rr', property: 'toi', platform: 'web', country: 'India',
+  content_type: 'live', ad_playing: false, content_id: 'toi24', at: at(15), ...over });
+// the Arena banner on TOI and ET FAST, with its spare animated banner beside the one it runs
+const TWO = [{ creative_id: 'cr_1011' }, { creative_id: 'cr_1018' }];
+
+test({
+  id: 'TRF-01', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'A carousel is a fourth rotation, and a showing too short for two turns is refused by the numbers',
+  given: 'The rotations and schedule the console offers, the Arena banner (10 s on screen) and the Arena spot',
+  when: 'The banner is set to Carousel at 10 s each, then held 30 s at 15 s each; the spot is set to Carousel',
+  then: 'Carousel is offered with its “each for” choices; 10 s on screen is refused naming both numbers; 30 s at 15 s is taken; a spot is refused — it plays one creative a break',
+  async run({ api, expect }) {
+    const f = (await api.get('/v2/formats')).body;
+    expect(f.rotations.map(r => r.name), 'rotations').toEqual(['Even', 'Weighted', 'Sequential', 'Carousel']);
+    expect(f.exposure.band.flip_s.options, 'each for').toEqual([5, 10, 15]);
+    expect(f.exposure.lband.on_cue.options, 'on cue').toEqual([false, true]);
+
+    const short = await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'carousel' });
+    expect(short.body.error, 'too short').toBe('CAROUSEL_TOO_SHORT');
+    expect(short.body.hint, 'both numbers').toBe('On screen 10 s fits one 10 s turn — keep it up 20 s or more, or show each for 5 s');
+
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    const ok = await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'carousel',
+      exposure: { ...c.exposure, hold_s: 30, flip_s: 15 } });
+    expect(ok.status, `carousel: ${JSON.stringify(ok.body).slice(0, 200)}`).toBe(200);
+    expect(ok.body.campaign.rotation, 'rotation').toBe('carousel');
+    expect(ok.body.changes, 'the history says it').toContain('Rotation Even → Carousel');
+    expect(ok.body.changes, 'and the turn, in the control’s words').toContain('Each for 10 s → 15 s');
+
+    const spot = await api.patch('/v2/campaigns/cmp_1024', { rotation: 'carousel' });
+    expect(spot.body.error, 'a spot').toBe('ROTATION_NOT_POSSIBLE');
+    expect(spot.body.hint, 'says why').toContain('one creative a break');
+  },
+});
+
+test({
+  id: 'TRF-02', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Sequential is a real round robin: the player says which showing this is, and each one moves to the next creative',
+  given: 'The Arena banner on TOI FAST with two banners, set to Sequential',
+  when: 'One viewer’s player asks for showings 0, 1, 2 and 3, and then asks three times without saying which showing',
+  then: 'The showings alternate A, B, A, B; without the count the viewer meets one creative and the answer says the count is missing',
+  async run({ api, expect }) {
+    expect((await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'order' })).status, 'sequential').toBe(200);
+    const ids = [];
+    for (const showing of [0, 1, 2, 3]) {
+      const r = (await api.post('/v2/serve', ask({ showing }))).body;
+      expect(r.answer, `showing ${showing}`).toBe('overlay');
+      expect(r.showing, 'echoed').toBe(showing);
+      ids.push(r.creative.id);
+    }
+    expect(ids[0] !== ids[1] && ids[0] === ids[2] && ids[1] === ids[3], `in turn: ${ids}`).toBeTruthy();
+    expect(new Set(ids), 'both').toEqual(new Set(['cr_1011', 'cr_1018']));
+    const blind = [];
+    for (let i = 0; i < 3; i++) blind.push((await api.post('/v2/serve', ask())).body);
+    expect(new Set(blind.map(b => b.creative.id)).size, 'one creative without the count').toBe(1);
+    expect(blind[0].showing, 'no count').toBe(null);
+    expect(blind[0].hint, 'named').toContain('showing');
+    const bad = await api.post('/v2/serve', ask({ showing: -1 }));
+    expect([bad.status, bad.body.reason], 'a count that is not one').toEqual([422, 'SHOWING_INVALID']);
+  },
+});
+
+test({
+  id: 'TRF-03', journey: J, surface: 'api',
+  title: 'A carousel showing carries its creatives in turn, each for its seconds, and the next showing carries on from where it stopped',
+  given: 'The Arena banner with two banners, 30 s on screen, a carousel at 10 s each',
+  when: 'One viewer’s player asks for showings 0 and 1',
+  then: 'Each answer carries three turns of 10 s that alternate, the first being the creative named; showing 1 starts where showing 0 stopped',
+  async run({ api, expect }) {
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    expect((await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'carousel',
+      exposure: { ...c.exposure, hold_s: 30, flip_s: 10 } })).status, 'carousel').toBe(200);
+    const s0 = (await api.post('/v2/serve', ask({ showing: 0 }))).body;
+    const s1 = (await api.post('/v2/serve', ask({ showing: 1 }))).body;
+    const turns = s => s.carousel.map(x => x.id);
+    expect(s0.carousel.map(x => x.for_s), 'three turns of 10 s').toEqual([10, 10, 10]);
+    expect(turns(s0)[0] !== turns(s0)[1] && turns(s0)[0] === turns(s0)[2], `alternate: ${turns(s0)}`).toBeTruthy();
+    expect(s0.creative.id, 'the first named').toBe(turns(s0)[0]);
+    expect(turns(s1), 'carries on').toEqual([turns(s0)[1], turns(s0)[0], turns(s0)[1]]);
+    // one creative left that can air: the carousel holds it for the whole showing
+    expect((await api.patch('/v2/campaigns/cmp_1007', { creatives: [{ creative_id: 'cr_1011' }] })).status, 'one').toBe(200);
+    const one = (await api.post('/v2/serve', ask({ showing: 0 }))).body;
+    expect(one.carousel.map(x => [x.id, x.for_s]), 'held whole').toEqual([['cr_1011', 30]]);
+  },
+});
+
+test({
+  id: 'TRF-04', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'Live ops shows an overlay on cue — on a campaign set to take cues, where it runs, one cue at a time — and the player picks it up',
+  given: 'The Freshfizz L-band through the cricket (exclusive, on Cricbuzz and TOI Special Live, set to take cues) and the Arena banner (not)',
+  when: 'The banner is cued; the L-band is cued on Cricbuzz, cued again at once, and cued where it does not run; a player polls and asks with the cue',
+  then: 'The banner is refused until it takes cues; the L-band’s cue is on air until its hold and the pick-up window pass, a second is refused naming when the first ends, a wrong property is refused naming where it runs; the poll finds the cue and the answer is that L-band, on cue',
+  async run({ api, expect }) {
+    const off = await api.post('/v2/campaigns/cmp_1007/cue', { property: 'toi', live_kind: 'fast' });
+    expect([off.status, off.body.error], 'not on cue').toEqual([422, 'CUE_NOT_ON']);
+    expect(off.body.hint, 'the way').toContain('Also on cue');
+
+    const r = await api.post('/v2/campaigns/cmp_1005/cue', { property: 'cb' });
+    expect(r.status, `cued: ${JSON.stringify(r.body)}`).toBe(200);
+    const cue = r.body.cue;
+    expect([cue.campaign_id, cue.property, cue.live_kind], 'the cue').toEqual(['cmp_1005', 'cb', 'special']);
+    expect(cue.until - cue.at, 'hold 20 s + 10 s to pick it up').toBe(30000);
+    expect((await api.get('/v2/campaigns/cmp_1005')).body.history.at(-1).changes, 'in the history')
+      .toEqual(['Shown on cue — Cricbuzz · Special Live']);
+
+    const again = await api.post('/v2/campaigns/cmp_1005/cue', { property: 'cb' });
+    expect(again.body.error, 'one at a time').toBe('CUE_ON_AIR');
+    expect(again.body.hint, 'says until when').toContain('on air until');
+    const where = await api.post('/v2/campaigns/cmp_1005/cue', { property: 'nbt' });
+    expect(where.body.error, 'not here').toBe('CUE_NOT_HERE');
+    expect(where.body.hint, 'names where it runs').toBe('It runs on Cricbuzz, Times of India — found Navbharat Times');
+    const draft = await api.post('/v2/campaigns/cmp_1031/cue', { property: 'et' });
+    expect(draft.body.error, 'a draft').toBe('CAMPAIGN_NOT_LIVE');
+
+    const now = (await api.get('/v2/cues/now?property=cb&live_kind=special')).body;
+    expect(now.cue?.id, 'the poll finds it').toBe(cue.id);
+    expect((await api.get('/v2/cues/now?property=toi&live_kind=special')).body.cue, 'not elsewhere').toBe(null);
+
+    const shown = (await api.post('/v2/serve', ask({ property: 'cb', content_id: undefined, live_kind: 'special', at: undefined, cue_id: cue.id }))).body;
+    expect([shown.answer, shown.campaign_id, shown.trigger, shown.cue_id], 'on cue').toEqual(['overlay', 'cmp_1005', 'cue', cue.id]);
+    const elsewhere = (await api.post('/v2/serve', ask({ property: 'toi', content_id: undefined, live_kind: 'special', at: undefined, cue_id: cue.id }))).body;
+    expect([elsewhere.answer, elsewhere.reason], 'a cue is where it was fired').toEqual(['none', 'CUE_NOT_HERE']);
+  },
+});
+
+test({
+  id: 'TRF-05', journey: J, surface: 'api',
+  title: 'Taking cues is a setting of the campaign’s schedule, said in its history; a spot never takes cues',
+  given: 'The Arena banner, timed only',
+  when: 'It is switched to take cues, then cued on TOI FAST',
+  then: 'The history reads “On cue Timed only → Also on cue” — the control’s own words; the cue is taken',
+  async run({ api, expect }) {
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    const on = await api.patch('/v2/campaigns/cmp_1007', { exposure: { ...c.exposure, on_cue: true } });
+    expect(on.body.changes, 'said').toContain('On cue Timed only → Also on cue');
+    const r = await api.post('/v2/campaigns/cmp_1007/cue', { property: 'toi', live_kind: 'fast' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const spot = await api.post('/v2/campaigns/cmp_1024/cue', { property: 'toi', live_kind: 'fast' });
+    expect(spot.body.error, 'a spot').toBe('CUE_NOT_ON');
+  },
+});
+
+/* ---------- on the screen (8 Dec 2026, user call: run settings in place on the campaign page) ---------- */
+
+const onPage = () => ({
+  rot: [...document.querySelectorAll('.cp-rotseg button')].map(b => ({ name: b.textContent.trim(), on: b.classList.contains('on'), off: b.disabled, why: b.title })),
+  letters: [...document.querySelectorAll('#campCreatives .cp-let')].map(x => x.textContent),
+  marks: [...document.querySelectorAll('#campOnScreen .tl-mark')].slice(0, 4).map(m => m.textContent),
+  foot: document.querySelector('#campOnScreen .tl-foot')?.textContent.trim(),
+  flip: !!document.querySelector('.cp-flip'),
+  terms: [...document.querySelectorAll('.cside .card')].map(c => c.textContent).join(' '),
+});
+
+test({
+  id: 'TRF-06', journey: J, tags: ['smoke'],
+  title: 'The campaign page carries the run: rotation on the Creatives card, the clock on an On screen card, edited where they sit',
+  given: 'The Arena banner with its one creative',
+  when: 'The campaign is opened, then its time on screen is changed on the page',
+  then: 'Every rotation is greyed with the reason; the On screen card draws the 30-minute view; the rail’s terms no longer repeat a frequency or a position; the new time is saved, redrawn, and the history says it in the control’s words',
+  async run({ ev, expect, wait, api }) {
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    const one = await ev(onPage);
+    expect(one.rot.map(r => r.name), 'the rotations').toEqual(['Even', 'Weighted', 'Sequential', 'Carousel']);
+    expect(one.rot.every(r => r.off && r.why === 'Add a second creative to rotate'), 'greyed where it sits').toBeTruthy();
+    expect(one.foot, 'the view').toContain('showings in a 30-minute view');
+    expect(one.terms.includes('Frequency'), 'no second frequency in the rail').toBeFalsy();
+    expect(one.terms.includes('Position'), 'the position is on the On screen card').toBeFalsy();
+    expect(await ev(() => [...document.querySelectorAll('#campOnScreen .os-dial .k')].map(k => k.textContent)), 'the controls')
+      .toEqual(['First at', 'On screen', 'Repeats every', 'On cue', 'Position']);
+    await ev(() => document.querySelector('#os-hold_s .opt[data-v="30"]').click());
+    await wait(1200);
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.exposure.hold_s, 'saved').toBe(30);
+    expect(await ev(() => document.querySelector('#campOnScreen .tl-mark')?.title), 'redrawn').toContain('on screen 30 s');
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.history.at(-1).changes, 'the history').toEqual(['On screen 10 s → 30 s']);
+  },
+});
+
+test({
+  id: 'TRF-07', journey: J,
+  title: 'Two creatives rotate on their rows — letters and arrows for a sequence, a carousel greyed until two turns fit, a weight edited on the row',
+  given: 'The Arena banner with its spare animated banner beside it, in sequence, 5 s on screen',
+  when: 'The second is moved first; Carousel is tried, the time on screen raised to 30 s, Carousel picked; then Weighted, with the first set to 70%',
+  then: 'The rows read A, B and the view alternates them; the order is saved swapped; Carousel is greyed naming 5 s, then shows 3 turns of 10 s with an Each for; the weight is saved and the view says A 70% · B 30%',
+  async run({ ev, expect, wait, api }) {
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'order', exposure: { ...c.exposure, hold_s: 5 } });
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    const seq = await ev(onPage);
+    expect(seq.letters, 'lettered').toEqual(['A', 'B']);
+    expect(seq.marks, 'in turn').toEqual(['A', 'B', 'A', 'B']);
+    expect(seq.rot.find(r => r.name === 'Carousel').why, 'too short').toBe('On screen 5 s is too short for two turns');
+    await ev(() => campMove('cr_1018', -1));
+    await wait(1200);
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.creatives.map(a => a.creative_id), 'reordered').toEqual(['cr_1018', 'cr_1011']);
+
+    await ev(() => document.querySelector('#os-hold_s .opt[data-v="30"]').click());
+    await wait(1200);
+    await ev(() => [...document.querySelectorAll('.cp-rotseg button')].find(b => b.textContent.trim() === 'Carousel').click());
+    await wait(1500);
+    const car = await ev(onPage);
+    expect(car.flip, 'Each for beside it').toBeTruthy();
+    expect(car.foot, 'the turns').toContain('3 turns of 10 s in each');
+    expect(car.marks[0], 'every creative in a showing').toBe('ABA');
+
+    await ev(() => [...document.querySelectorAll('.cp-rotseg button')].find(b => b.textContent.trim() === 'Weighted').click());
+    await wait(1500);
+    // typed on the row and kept with Enter — the way a trafficker does it
+    await ev(() => $('sh-cr_1018').click());
+    await ev(() => { const i = $('si-cr_1018'); i.value = '70'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await wait(1500);
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.creatives.find(a => a.creative_id === 'cr_1018').share, 'saved').toBe(70);
+    expect((await ev(onPage)).foot, 'the split').toContain('A 70% · B 30%');
+  },
+});
+
+test({
+  id: 'TRF-08', journey: J,
+  title: 'Show now on a live overlay that takes cues: one pick per place it runs; once shown, the card says what is on air and that place greys',
+  given: 'The cricket L-band — live, set to also take cues, on Cricbuzz and Times of India Special Live',
+  when: 'Show now is opened and Cricbuzz is picked, then the menu is opened again',
+  then: 'The menu offers exactly the two places; the card reads “On air · Cricbuzz until …”; Cricbuzz is greyed with until when, Times of India still offered; the History card reads “Shown on cue — Cricbuzz · Special Live”',
+  async run({ ev, expect, wait, api }) {
+    await ev(() => openCampaign('cmp_1005'));
+    await wait(1500);
+    await ev(() => togglePicker('cpCue'));
+    await wait(300);
+    const menu = await ev(() => [...document.querySelectorAll('.cp-cue .opt .nm')].map(x => x.textContent));
+    expect(menu, 'where it runs').toEqual(['Cricbuzz', 'Times of India']);
+    await ev(() => document.querySelector('.cp-cue .opt').click());
+    await wait(1500);
+    const pill = await ev(() => document.querySelector('#campOnScreen .cp-air')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    expect(/^On air · Cricbuzz until \d\d:\d\d:\d\d$/.test(pill), `on air: ${pill}`).toBeTruthy();
+    const air = (await api.get('/v2/campaigns/cmp_1005')).body.on_air;
+    expect(air.map(x => [x.property, x.live_kind, x.campaign]), 'the campaign says it').toEqual([['cb', 'special', null]]);
+    await ev(() => togglePicker('cpCue'));
+    await wait(300);
+    const again = await ev(() => [...document.querySelectorAll('.cp-cue .opt')].map(o => ({ off: o.disabled, why: o.title })));
+    expect(again[0].off && /^On air until \d\d:\d\d:\d\d$/.test(again[0].why), `Cricbuzz greyed: ${JSON.stringify(again[0])}`).toBeTruthy();
+    expect(again[1].off, 'Times of India still offered').toBeFalsy();
+    expect(await ev(() => document.querySelector('.rec-hist')?.textContent || ''), 'kept').toContain('Shown on cue — Cricbuzz · Special Live');
+  },
+});
+
+test({
+  id: 'TRF-10', journey: J,
+  title: 'Show now is always on a live overlay’s card — greyed with the reason while it is timed only',
+  given: 'The Arena banner — live, timed only',
+  when: 'Its page is opened, then Also on cue is switched on',
+  then: 'Show now is there, greyed, saying “Timed only — switch on Also on cue first”; once on cue it is live',
+  async run({ ev, expect, wait }) {
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    const off = await ev(() => { const b = [...document.querySelectorAll('#campOnScreen button')].find(x => x.textContent.trim() === 'Show now'); return b && { off: b.disabled, why: b.title }; });
+    expect(off, 'greyed where it sits').toEqual({ off: true, why: 'Timed only — switch on Also on cue first' });
+    await ev(() => [...document.querySelectorAll('#campOnScreen .seg button')].find(b => b.textContent.trim() === 'Also on cue').click());
+    await wait(1500);
+    expect(await ev(() => !![...document.querySelectorAll('#campOnScreen button:not(:disabled), #campOnScreen .cp-cue .pickbtn')].find(x => /Show now/.test(x.textContent))), 'live').toBeTruthy();
+  },
+});
+
+test({
+  id: 'TRF-09', journey: J,
+  title: 'The editor draws the run the way the campaign page does — On screen, lettered rows with arrows and Limits, the carousel’s turn beside the rotation, the 30-minute view',
+  given: 'The Arena banner with two creatives, in sequence, 30 s on screen, opened in Edit campaign',
+  when: 'Carousel is picked, Also on cue switched on, then the time on screen cut to 15 s',
+  then: 'Rows read A, B with ↑↓ and Open · Limits · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; at 15 s the editor says it fits one turn, in the controls’ units',
+  async run({ ev, expect, wait, api }) {
+    const c = (await api.get('/v2/campaigns/cmp_1007')).body;
+    await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'order', exposure: { ...c.exposure, hold_s: 30 } });
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    const rows = await ev(() => ({
+      letters: [...document.querySelectorAll('#secCreatives .cp-let')].map(x => x.textContent),
+      arrows: document.querySelectorAll('#secCreatives .cp-move').length,
+      acts: [...document.querySelectorAll('#secCreatives .cp-row:first-child .cp-act .link')].map(x => x.textContent.trim()),
+      head: document.querySelector('#secDelivery h2')?.textContent,
+    }));
+    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Remove'], head: 'On screen' });
+    await ev(() => setRotation('carousel'));
+    await wait(300);
+    expect(await ev(() => !!document.querySelector('#secCreatives .cp-flip')), 'Each for beside the rotation').toBeTruthy();
+    expect(await ev(() => document.querySelector('#secDelivery .tl-foot')?.textContent || ''), 'the view').toContain('3 turns of 10 s in each');
+    await ev(() => [...document.querySelectorAll('#secDelivery button')].find(b => b.textContent.trim() === 'Also on cue').click());
+    await wait(300);
+    expect(await ev(() => B.exposure.on_cue), 'a yes, not a word').toBe(true);
+    await ev(() => setDial('hold_s', 15));
+    await wait(300);
+    expect(await ev(() => document.querySelector('#secCreatives .cvrline')?.textContent || ''), 'too short').toContain('On screen 15 s fits one 10 s turn');
+  },
+});
+
+test({
+  id: 'TRF-11', journey: J,
+  title: 'A creative’s limits are a link on its row in every rotation, in the editor as on the page — no longer only behind a weight',
+  given: 'The Arena banner with two creatives, rotating evenly, opened in Edit campaign',
+  when: 'Limits is clicked on the first row, Times of India picked, Done',
+  then: 'The sheet opens on an even rotation; the row then reads “Only Times of India”; saving keeps it',
+  async run({ ev, expect, wait, api }) {
+    await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'even' });
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    await ev(() => [...document.querySelectorAll('#secCreatives .cp-row:first-child .cp-act .link')].find(b => b.textContent.trim() === 'Limits').click());
+    await wait(400);
+    await ev(() => [...document.querySelectorAll('#sheet .chip')].find(b => b.textContent.trim() === 'Times of India').click());
+    await wait(200);
+    await ev(() => limDone());
+    await wait(300);
+    expect(await ev(() => document.querySelector('#secCreatives .cp-row:first-child')?.textContent.replace(/\s+/g, ' ') || ''), 'on the row').toContain('Only Times of India');
+    await ev(() => act('save'));
+    await wait(1800);
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.creatives[0].properties, 'kept').toEqual(['toi']);
+  },
+});

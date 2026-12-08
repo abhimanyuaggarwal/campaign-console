@@ -14,6 +14,7 @@ export const db = {
   creatives: [],
   reports: [],
   placements: [],   // the live surfaces whose ad setup carries this console's line — see surfacesOf
+  cues: [],         // overlays live ops showed on cue (8 Dec 2026) — see POST /v2/campaigns/:id/cue
 };
 
 let n = 1000;
@@ -84,11 +85,13 @@ export function namedFeedsIn(t = {}) {
   return n.length ? n.join(', ') : null;
 }
 
-/* How the platform chooses between creatives that are equally eligible for a slot.
-   "In order" needs to know where a viewer is in the sequence, which we only know where we hold a
-   session — so it falls back to even rotation on a stitched live or FAST stream, and says so. */
-/* Named for what a viewer gets, not for what the code does. "Rotate evenly" and "In turn" sound
-   like the same thing until someone explains the difference; a hat and a queue do not. */
+/* How the platform chooses between creatives that are equally eligible for a slot. Named for what a
+   viewer gets, not for what the code does — a hat and a queue do not sound alike.
+   Sequential and Carousel move along a viewer's showings, so they need the player to say which showing
+   of the session this is (`showing`, 8 Dec 2026); until it does, a viewer meets one creative throughout.
+   CAROUSEL (8 Dec 2026, user call): every creative in every showing, one after another, each for the
+   schedule's `flip_s`, starting where the viewer's last showing stopped. One showing is still ONE
+   impression — the slot was bought once; flipping inside it does not mint more. Overlays only. */
 export const ROTATIONS = [
   { id: 'even', name: 'Even',
     what: 'Picked fresh each time, so one can come up twice before another appears at all' },
@@ -96,6 +99,8 @@ export const ROTATIONS = [
     what: 'Still at random, but you set the odds — 60 / 25 / 15' },
   { id: 'order', name: 'Sequential',
     what: 'Each in its turn, then round again — nobody is skipped', needs_session: true },
+  { id: 'carousel', name: 'Carousel', overlay_only: true,
+    what: 'All of them in every showing, one after another', needs_session: true },
 ];
 
 /* The schedule is a property of the campaign, not of the file — the same L-band can hold for

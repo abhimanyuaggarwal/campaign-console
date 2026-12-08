@@ -256,16 +256,16 @@ test({
 
 test({
   id: 'CP-14', journey: JP, tags: ['smoke'],
-  title: 'A campaign page lists what airs, each with Open · Swap · Remove, and keeps End campaign behind ⋯',
+  title: 'A campaign page lists what airs, each with Open · Limits · Swap · Remove, and keeps End campaign behind ⋯',
   given: 'A live banner with one creative, delivering',
   when: 'Its page is opened',
-  then: 'The creative is listed by name with its three acts; the head carries Edit and Pause, and End campaign sits in the ⋯ menu',
+  then: 'The creative is listed by name with its four acts; the head carries Edit and Pause, and End campaign sits in the ⋯ menu',
   async run({ ev, expect, wait }) {
     await ev(() => openCampaign('cmp_1007', 'book'));
     await wait(1000);
     expect(await rowsOf(ev), 'listed even when it is the only one').toEqual(['arena_banner']);
     const acts = await ev(() => [...document.querySelectorAll('#campCreatives .cp-row .cp-act button')].map(b => b.textContent.trim()));
-    expect(acts, 'row acts').toEqual(['Open', 'Swap', 'Remove']);
+    expect(acts, 'row acts').toEqual(['Open', 'Limits', 'Swap', 'Remove']);
     const head = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
     expect(head.includes('Edit') && head.includes('Pause'), 'Edit and Pause in the head').toBeTruthy();
     expect(head.includes('Remove'), 'no Remove beside Pause').toBeFalsy();
@@ -407,6 +407,6 @@ test({
     expect(await ev(() => document.querySelector('.ehead .pill')?.textContent.trim()), 'pill').toBe('Ended');
     const head = await ev(() => [...document.querySelectorAll('.ehead .btn')].map(b => b.textContent.trim()));
     expect(head.includes('Edit') || head.includes('Pause'), `no Edit or Pause (${head.join(', ')})`).toBeFalsy();
-    expect(await ev(() => document.querySelector('.cside .tl')?.innerText || ''), 'the history').toContain('Ended early');
+    expect(await ev(() => document.querySelector('.rec-hist .tl')?.innerText || ''), 'the history').toContain('Ended early');
   },
 });

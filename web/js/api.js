@@ -67,6 +67,7 @@ const API = {
     pause: id => POST(`/v2/campaigns/${id}/pause`),
     resume: id => POST(`/v2/campaigns/${id}/resume`),
     end: id => POST(`/v2/campaigns/${id}/end`),             // stops today, stays on record — never removed once it delivered
+    cue: (id, where) => POST(`/v2/campaigns/${id}/cue`, where),   // live ops shows it now: { property, live_kind }
     delivery: id => GET(`/v2/campaigns/${id}/delivery`),
   },
 

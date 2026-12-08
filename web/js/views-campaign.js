@@ -62,11 +62,7 @@ async function viewCampaign() {
     <div class="cpage">
       <div class="cp-main">
         <div class="card csec" id="campCreatives">${creativesCardHtml(c, list, ended)}</div>
-        <div class="card csec">
-          <div class="eyebrow">Terms</div>
-          <div class="downs">${campTerms(c, ag).map(([k, v, raw]) =>
-            `<span class="dk">${esc(k)}</span><span class="dv">${raw ? v : esc(v)}</span>`).join('')}</div>
-        </div>
+        ${isOverlay(c) && c.exposure ? `<div class="card csec" id="campOnScreen">${onScreenCardHtml(c, list, ended)}</div>` : ''}
       </div>
       <div class="cside">
         <div class="card csec">
@@ -74,64 +70,51 @@ async function viewCampaign() {
           <div id="delivBox"><div class="smallnote">Loading…</div></div>
         </div>
         <div class="card csec">
-          <div class="eyebrow">History</div>
-          ${historyHtml(c.history)}
+          <div class="eyebrow">Terms</div>
+          <div class="downs">${campTerms(c, ag).map(([k, v, raw]) =>
+            `<span class="dk">${esc(k)}</span><span class="dv">${raw ? v : esc(v)}</span>`).join('')}</div>
         </div>
       </div>
-    </div>`;
+    </div>
+    ${historyCardHtml(c.history)}`;
   paintCampStage();
   paintDelivery(c);
   // arrived from the room's Add creative: open the library once, then forget it so a repaint does not
   if (S.params.act === 'add') { S.params.act = null; if (!ended) campAdd(); }
+  // arrived from Upload with new files on it: the Creatives & rotation card is where they landed
+  if (S.params.act === 'rotation') {
+    S.params.act = null;
+    const card = $('campCreatives');
+    card?.scrollIntoView({ block: 'center' });
+    card?.classList.add('flash');
+  }
 }
 
 /* ---------- what airs ---------- */
 
+/* CREATIVES & ROTATION (8 Dec 2026, user call: the run settings live here, edited in place). The
+   rotation, the rows, the On screen controls and the 30-minute view are drawn by run.js — the editor
+   draws the same ones — with this page's acts, each saved at once. */
+const H_PAGE = {
+  rotate: 'campRotation', dial: 'campExposure', move: 'campMove', weight: 'campWeight', show: 'campShow',
+  acts: (a, ended) => `<button class="link" onclick="peekCreative('${a.creative_id}')">Open</button>
+    ${ended ? '' : `<button class="link" onclick="campLimits('${a.creative_id}')">Limits</button>
+    <button class="link" onclick="campSwap('${a.creative_id}')">Swap</button>
+    <button class="link danger" onclick="campRemove('${a.creative_id}')">Remove</button>`}`,
+};
+
 function creativesCardHtml(c, list, ended) {
   const many = list.length > 1;
   const shares = many && c.rotation === 'share' ? shareMap(list).map : null;
-  const rot = !many ? ''
-    : ended ? `<span class="smallnote">${esc((S.rotations || []).find(r => r.id === c.rotation)?.name || '')}</span>`
-    : `<span class="cp-rot">${selectHtml('cpRot', (S.rotations || []).map(r => ({ value: r.id, label: r.name })),
-        { value: c.rotation, onPick: campRotation })}</span>`;
   const add = !ended && list.length ? '<button class="btn ghost small" id="campAdd" onclick="campAdd()">Add creative</button>' : '';
-  return `<div class="cp-head"><div class="eyebrow">Creatives${list.length ? ` · ${list.length}` : ''}</div>${rot}${add}</div>
+  return `<div class="cp-head"><div class="eyebrow">Creatives${list.length ? ` · ${list.length}` : ''}</div>
+      <span class="grow"></span>${list.length ? rotationHtml(c, list, ended, H_PAGE) : ''}${add}</div>
     ${list.length ? `
-      <div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i, { many, shares, ended })).join('')}</div>
+      <div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i,
+        { many, shares, ended, sel: a.creative_id === campPrev, count: list.length }, H_PAGE)).join('')}</div>
       <div class="dstage" id="dStage"></div>`
     : `<div class="cp-none"><b>No creative</b>
         ${ended ? '' : '<button class="btn" id="campAdd" onclick="campAdd()">Add creative</button>'}</div>`}`;
-}
-
-/* One line per creative: its name and, only when it is not simply ready, its state; then the facts
-   that bound it — its share, where and when it is limited to, a version waiting, its offer's last day.
-   An offer that ends before the flight is named in the warning colour: it is the room's "runs out". */
-function creativeRowHtml(c, a, i, { many, shares, ended }) {
-  const f = a.file;
-  const early = !ended && f.status === 'ready' && f.ends_on && f.ends_on < c.flight.ends;
-  const facts = [
-    shares ? `${shares[a.creative_id]}%` : '',
-    a.properties?.length ? `Only ${listNames('properties', a.properties)}` : '',
-    a.platforms?.length ? `Only ${a.platforms.map(p => invName('platforms', p)).join(', ')}` : '',
-    a.starts && a.ends ? `${fmtDate(a.starts)} – ${fmtDate(a.ends)}` : '',
-    f.pending ? `Version ${f.pending.version} waiting` : '',
-    f.ends_on && !early && f.status !== 'ended' ? `Until ${fmtDate(f.ends_on)}` : '',
-  ].filter(Boolean);
-  return `<div class="cp-row ${a.creative_id === campPrev ? 'on' : ''}" data-id="${a.creative_id}"
-      ${many ? `onclick="campShow('${a.creative_id}')"` : ''}>
-    ${many && c.rotation === 'order' ? `<span class="cp-num">${i + 1}</span>` : ''}
-    ${thumb(f, 56)}
-    <div class="cp-body">
-      <div class="cp-line"><b class="cp-name ell">${esc(f.name)}</b>${f.status !== 'ready' ? statusPill(f.status) : ''}</div>
-      ${early ? `<div class="cp-warn">Ends ${fmtDate(f.ends_on)} · flight to ${fmtDate(c.flight.ends)}</div>` : ''}
-      ${facts.length ? `<div class="smallnote ell">${esc(facts.join(' · '))}</div>` : ''}
-    </div>
-    <div class="cp-act" onclick="event.stopPropagation()">
-      <button class="link" onclick="peekCreative('${a.creative_id}')">Open</button>
-      ${ended ? '' : `<button class="link" onclick="campSwap('${a.creative_id}')">Swap</button>
-      <button class="link danger" onclick="campRemove('${a.creative_id}')">Remove</button>`}
-    </div>
-  </div>`;
 }
 
 // the stage plays the chosen creative in the player; choosing another repaints only the stage
@@ -204,9 +187,107 @@ async function campRemove(id) {
 
 async function campRotation(v) {
   if (v === CAMP.rotation) return;
-  const r = await API.campaigns.update(CAMP.id, { rotation: v });
+  const body = { rotation: v };
+  const turn = v === 'carousel' && carouselExposure(CAMP);
+  if (turn) body.exposure = turn;
+  const r = await API.campaigns.update(CAMP.id, body);
   if (!r.ok) return toast(r.body?.hint || 'Could not change the rotation', true);
-  render();
+  await refresh(); render();
+}
+
+// a sequence is reordered on its rows; the letters follow the places
+function campMove(id, dir) {
+  const list = attachmentsOf(CAMP);
+  const i = list.findIndex(a => a.creative_id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  saveCampCreatives(list);
+}
+
+// a weight typed on its row (run.js weightEdit); null is Escape — the row as it was
+function campWeight(id, v) {
+  if (v === null) return render();
+  const n = Math.round(Number(v));
+  const list = attachmentsOf(CAMP);
+  const no = weightRefusal(list, id, n);
+  if (no) { toast(no, true); return render(); }
+  saveCampCreatives(list.map(a => (a.creative_id === id ? { ...a, share: n } : a)));
+}
+
+// where and when one creative may run inside the campaign — the editor opens the same sheet
+function campLimits(id) {
+  const a = attachmentsOf(CAMP).find(x => x.creative_id === id);
+  if (!a) return;
+  limitsSheet(a, { name: campFile(id)?.name || '', flight: CAMP.flight, format: CAMP.format,
+    properties: CAMP.targeting?.properties || [],
+    onDone: next => saveCampCreatives(attachmentsOf(CAMP).map(x => (x.creative_id === id ? next : x))) });
+}
+
+/* ---------- on screen: the clock, edited in place (8 Dec 2026, user call) ----------
+   The controls and the 30-minute view are run.js's (the editor draws the same); this page adds what
+   only a live campaign has — Show now, and what is on air. */
+function onScreenCardHtml(c, list, ended) {
+  if (!c.exposure) return '';
+  const live = c.status === 'live' && !ended;
+  return `<div class="cp-head"><div class="eyebrow">On screen</div>${live ? onAirHtml(c) : ''}<span class="grow"></span>
+      ${live ? showNowHtml(c) : ''}</div>
+    ${onScreenDialsHtml(c, ended, H_PAGE)}
+    ${timelineHtml(c, list)}`;
+}
+
+async function campExposure(k, v) {
+  closePickers();
+  v = clampDial(CAMP.format, k, v);
+  if (v === null || CAMP.exposure?.[k] === v) return;
+  const r = await API.campaigns.update(CAMP.id, { exposure: { ...CAMP.exposure, [k]: v } });
+  if (!r.ok) { toast(r.body?.hint || 'Could not change the schedule', true); return render(); }
+  await refresh(); render();
+}
+
+/* SHOW NOW — the moment trigger (8 Dec 2026, user call). One place it runs: one button. Several: the
+   button is a menu of property × kind of live, and a pick shows it there at once. Always on a live
+   overlay's card (walkthrough: it used to appear only once On cue was switched on) — greyed with the
+   reason while it is timed only, and a place with a cue on air is greyed with until when. While a cue
+   is on air the card says so beside its name, and repaints itself when it ends. */
+const IST_CLOCK = ms => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const airing = c => (c.on_air || []).filter(x => x.until > Date.now());
+
+function onAirHtml(c) {
+  const mine = airing(c).filter(x => !x.campaign);
+  clearTimeout(onAirHtml.t);
+  const next = Math.min(...airing(c).map(x => x.until));
+  if (Number.isFinite(next)) {
+    onAirHtml.t = setTimeout(() => {
+      if (S.view !== 'campaign' || CAMP?.id !== c.id || !$('campOnScreen')) return;
+      $('campOnScreen').innerHTML = onScreenCardHtml(CAMP, (CAMP.creatives || []).filter(a => a.file), campEnded(CAMP));
+    }, next - Date.now() + 300);
+  }
+  return mine.map(x => `<span class="pill green cp-air"><i class="dot"></i>On air · ${esc(invName('properties', x.property))}
+    until ${IST_CLOCK(x.until)}</span>`).join('');
+}
+function cueWheres(c) {
+  const t = c.targeting || {};
+  const props = t.properties?.length ? t.properties : (S.inv?.properties || []).map(p => p.id);
+  return props.flatMap(p => (t.streams || []).map(s => ({ property: p, live_kind: s })));
+}
+function showNowHtml(c) {
+  if (!c.exposure.on_cue) return `<button class="btn small" disabled title="Timed only — switch on Also on cue first">Show now</button>`;
+  const busy = w => airing(c).find(x => x.property === w.property && x.live_kind === w.live_kind);
+  const why = w => { const b = busy(w); return b ? `${b.campaign ? `${b.campaign} is on air` : 'On air'} until ${IST_CLOCK(b.until)}` : ''; };
+  const where = cueWheres(c);
+  if (where.length === 1) {
+    const no = why(where[0]);
+    return `<button class="btn small" ${no ? `disabled title="${esc(no)}"` : `onclick="campCue('${where[0].property}','${where[0].live_kind}')"`}>Show now</button>`;
+  }
+  return `<span class="cp-cue">${pickerHtml('cpCue', 'Show now', 0, null, where.map(w => `<button class="opt"
+      ${why(w) ? `disabled title="${esc(why(w))}"` : `onclick="closePickers();campCue('${w.property}','${w.live_kind}')"`}><span class="nm">${esc(invName('properties', w.property))}</span>
+      <span class="kd">${esc(why(w) ? `On air until ${IST_CLOCK(busy(w).until)}` : invName('streams', w.live_kind))}</span></button>`).join(''))}</span>`;
+}
+async function campCue(property, live_kind) {
+  const r = await API.campaigns.cue(CAMP.id, { property, live_kind });
+  if (!r.ok) return toast(r.body?.hint || 'Could not show it', true);
+  // the card says it in place from here (On air · … until …); the history keeps it
+  await refresh(); render();
 }
 
 /* ---------- the terms ---------- */
@@ -217,7 +298,7 @@ function campTerms(c, ag) {
   return [
     ['Deal', `<button class="link" onclick="go('agreement',{id:'${c.agreement_id}'})">${esc(ag.name || '—')}</button>`, true],
     goal,
-    ...termsRows(c),
+    ...termsRows(c).filter(([k]) => !((k === 'Frequency' || k === 'Position') && isOverlay(c) && c.exposure)),
   ];
 }
 
@@ -354,6 +435,14 @@ function spark(series, countedTo) {
     <div class="spark-foot smallnote"><span>${fmtDate(series[0].day)} – ${fmtDate(series[series.length - 1].day)}</span>
       ${countedTo ? `<span class="counted">Counted to ${countedWords(countedTo)}</span>` : ''}</div>`;
 }
+
+/* HISTORY IS THE LAST THING ON EVERY RECORD (8 Dec 2026, user review — it sat in the campaign page's
+   right rail, at the foot of the deal page, and in a different grammar in the creative's sheet). One
+   card, full width, after everything else on the page; the sheet ends on the same rows. */
+const historyCardHtml = list => `<div class="card csec rec-hist">
+    <div class="eyebrow">History</div>
+    ${historyHtml(list)}
+  </div>`;
 
 function historyHtml(list) {
   if (!list?.length) return '<div class="smallnote">Nothing recorded yet.</div>';

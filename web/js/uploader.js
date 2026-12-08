@@ -42,7 +42,8 @@ function makeUploader(opts) {
     lockFormat: opts.format || null, creative: opts.creative || null,
     advertiser_id: opts.advertiser_id || '', advChosen: !!opts.advertiser_id,
     rows: [], sel: null, seq: 0, saving: false, replacing: null,
-    stage: 'files', saved: [], camps: null, attached: {},
+    stage: 'files', saved: [], camps: null,
+    ticked: new Set(), peek: null, campaign_id: '', allCamps: null,   // the page's grid (uploader-page.js)
     onSaved: opts.onSaved, onCancel: opts.onCancel,
   };
   UPLOADERS[u.id] = u;
@@ -147,9 +148,9 @@ const hasCols = u => u.mode !== 'replace';
 const hasInsp = u => u.mode !== 'replace';
 
 function upPaint(u) {
+  if (u.mode === 'page') return upPaintPage(u);
   const host = $(`up-${u.id}`);
   if (!host) return;
-  if (u.mode === 'page' && u.stage === 'done') { host.innerHTML = doneHtml(u); return; }
   const f = u.lockFormat && upFormat(u.lockFormat);
   const drop = u.mode === 'replace' ? 'Drop the new file' : f ? `Drop ${typeWord(f.name)} files` : 'Drop files';
   host.innerHTML = `<div class="ul m-${u.mode} ${hasCols(u) ? 'cols' : ''}" id="ul-${u.id}">
@@ -210,6 +211,7 @@ function upReplaceRow(id, key) { UPLOADERS[id].replacing = key; $(`fi-${id}`)?.c
 /* THE HEADING ROW — Name · Language · Website · Offer ends. With two or more files that pass, each of
    the last three is a menu that sets it for every one of them. */
 function upPaintHd(u) {
+  if (u.mode === 'page') return upPaintPageHd(u);
   const host = $(`hd-${u.id}`);
   if (!host) return;
   const ok = saveable(u), many = ok.length > 1;
@@ -257,6 +259,7 @@ function upAllEnds(id, v) {
 /* ONE ROW — a file that passes: picture, name, what it is, and its own details as quiet text that turns
    into a field when touched. A file that fails: its name and one red line, with Replace. */
 function upPaintRow(u, r) {
+  if (u.mode === 'page') return upPaintPageRow(u, r);
   const host = $(`row-${u.id}-${r.key}`);
   if (!host) return;
   const p = problemsOf(u, r);
@@ -311,6 +314,7 @@ function metaLine(r) {
 function upSelect(id, key, e) {
   if (e?.target.closest('input,textarea,button,a,.picker')) return;
   const u = UPLOADERS[id];
+  if (u.mode === 'page') return upOpenSide(id, key);
   if (!hasInsp(u) || u.sel === key) return;
   u.sel = key;
   u.rows.forEach(r => $(`row-${id}-${r.key}`)?.classList.toggle('on', r.key === key));
@@ -336,6 +340,7 @@ function upUrlBlur(id, key) {
 
 function upRemove(id, key) {
   const u = UPLOADERS[id];
+  u.ticked?.delete(key);
   u.rows = u.rows.filter(r => r.key !== key);
   if (u.sel === key) u.sel = u.rows[0]?.key || null;
   if (!u.rows.length) { upPaint(u); return; }
@@ -355,7 +360,9 @@ function upSetType(id, key, format) {
 function upSetAdvertiser(id, v) {
   const u = UPLOADERS[id];
   u.advertiser_id = v; u.advChosen = true;
-  $('adv-page')?.closest('.ul-adv')?.classList.toggle('unset', !v);
+  // the campaign belongs to the advertiser: another advertiser's is let go
+  if (u.campaign_id && !upCampsFor(u).some(c => c.id === u.campaign_id)) u.campaign_id = '';
+  upPaintSetup(u);
   upPaintFoot(u);
 }
 
@@ -363,6 +370,7 @@ function upSetAdvertiser(id, v) {
    labels and note under it (rare, so they live here, not on every row). A file that fails shows itself
    as sent, every check it missed, Replace, and the template and a file that passes for its type. */
 function upPaintInsp(u) {
+  if (u.mode === 'page') return upPaintSide(u);
   const host = $(`insp-${u.id}`);
   if (!host) return;
   const r = u.rows.find(x => x.key === u.sel);
@@ -420,6 +428,8 @@ function upPaintFoot(u) {
     : u.mode === 'inline' ? `Add ${n || ''}`.trim() : `Save ${n || ''}`.trim();
   const off = !!why || u.saving;
   if (u.mode === 'page') {
+    upPaintBar(u);           // the counts move; a selection's bar keeps its fields
+    upPaintSetupHint(u);
     const b = $('upSaveBtn');
     if (!b) return;
     b.hidden = !u.rows.length;
@@ -444,6 +454,8 @@ async function upSave(id) {
   const list = saveable(u);
   if (upBlock(u) || u.saving) return;
   u.saving = true;
+  // a selection is for editing before Save; once saving starts it would only point at locked rows
+  if (u.ticked?.size) { u.ticked.clear(); if (u.mode === 'page') upPaintPageHd(u); }
   upPaintFoot(u);
   u.rows.forEach(r => upPaintRow(u, r));
   const saved = [];
@@ -474,8 +486,11 @@ async function upSave(id) {
   await refresh();
   if (u.mode !== 'page') { if (saved.length) u.onSaved?.(saved); else { upPaintFoot(u); u.rows.forEach(r => upPaintRow(u, r)); } return; }
   if (!saved.length) { upPaintFoot(u); u.rows.forEach(r => upPaintRow(u, r)); return; }
-  // the page becomes the campaign step — the second half of the same job
-  u.stage = 'done'; u.saved = saved.map(c => S.creatives.find(x => x.id === c.id) || c);
+  u.saved = saved.map(c => S.creatives.find(x => x.id === c.id) || c);
+  // a campaign chosen up front takes them now and the page ends on it; else the campaign step
+  if (u.campaign_id && await upAttach(u.id, u.campaign_id)) return;
+  u.ticked = new Set();
+  u.stage = 'done';
   upPaintHead(u); upPaint(u);
   upLoadCamps(u);
 }
@@ -505,16 +520,11 @@ function doneHtml(u) {
   const types = [...new Set(u.saved.map(c => formatName(c.format)))];
   const left = u.rows.filter(r => r.state !== 'saved');
   const camps = u.camps;
-  const row = c => {
-    const on = u.attached[c.id];
-    return `<div class="ul-camp">
+  const row = c => `<div class="ul-camp">
       <div class="grow"><b>${esc(c.name)}</b>
         <div class="smallnote">${campPill(c)} · ${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}${types.length > 1 ? ` · ${esc(formatName(c.format))}` : ''}</div></div>
-      ${on ? `<span class="ul-ok">✓ ${on.before.length ? 'In rotation' : 'Attached'}</span>
-          <button class="link" onclick="upUndoAttach('${u.id}','${c.id}')">Undo</button>`
-        : `<button class="btn ghost small" onclick="upAttach('${u.id}','${c.id}')">${c.creatives ? 'Add to rotation' : 'Attach'}</button>`}
+      <button class="btn ghost small" onclick="upAttach('${u.id}','${c.id}')">${c.creatives ? 'Add to rotation' : 'Attach'}</button>
     </div>`;
-  };
   return `<div class="ul-done">
     <div class="ul-dh"><h2>Put them on a campaign</h2><span class="smallnote">${esc(adv)} · ${esc(types.join(', '))}</span></div>
     <section class="card ul-camps">${camps === null ? '<div class="smallnote">Loading…</div>'
@@ -526,26 +536,6 @@ function doneHtml(u) {
 
 const attachmentList = c => (c.creatives || []).map(({ creative_id, share, properties, platforms, starts, ends }) =>
   ({ creative_id, share, properties, platforms, starts, ends }));
-
-async function upAttach(id, cid) {
-  const u = UPLOADERS[id];
-  const r = await API.campaigns.get(cid);
-  if (!r.ok) return toast('Could not open that campaign', true);
-  const before = attachmentList(r.body);
-  const add = u.saved.filter(c => c.format === r.body.format && !before.some(a => a.creative_id === c.id)).map(c => blankAttach(c.id));
-  const p = await API.campaigns.update(cid, { creatives: [...before, ...add] });
-  if (!p.ok) return toast(p.body?.hint || 'Could not put them on it', true);
-  u.attached[cid] = { before };
-  upPaint(u);
-}
-
-async function upUndoAttach(id, cid) {
-  const u = UPLOADERS[id];
-  const p = await API.campaigns.update(cid, { creatives: u.attached[cid].before });
-  if (!p.ok) return toast(p.body?.hint || 'Could not take them off', true);
-  delete u.attached[cid];
-  upPaint(u);
-}
 
 /* ---------- small controls the details and the sheet share ---------- */
 
@@ -643,6 +633,7 @@ function renderUpload() {
   $('main').innerHTML = `<div class="ehead ul-head" id="upHead"></div><div id="up-page"></div>`;
   upPaintHead(u);
   upPaint(u);
+  if (!u.allCamps) upLoadAllCamps(u);
 }
 
 /* The head: the advertiser is the title ("Upload for Freshfizz ▾"), Save beside it. After saving it
@@ -661,11 +652,7 @@ function upPaintHead(u) {
       <button class="btn" onclick="go('creatives')">Done</button>`;
     return;
   }
-  host.innerHTML = `${back}
-    <div class="ul-title"><h1>Upload for</h1>
-      <span class="ul-adv ${u.advertiser_id ? '' : 'unset'}">${selectHtml('adv-page',
-        S.advertisers.map(a => ({ value: a.id, label: a.name })),
-        { value: u.advertiser_id, placeholder: 'choose advertiser', search: 'Search advertisers', onPick: v => upSetAdvertiser(u.id, v) })}</span></div>
+  host.innerHTML = `${back}<h1>Upload creatives</h1>
     <span class="eh-gap"></span>
     <button class="btn" id="upSaveBtn" onclick="upSave('${u.id}')" hidden></button>`;
   upPaintFoot(u);

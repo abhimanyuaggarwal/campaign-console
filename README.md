@@ -82,26 +82,43 @@ Studied against Ad Manager, Campaign Manager 360, DV360, The Trade Desk, FreeWhe
 - **Archive, not delete.** A creative something has run is archived — out of every list and picker,
   history intact, one click back — and never while a campaign that can still run holds it.
 - **The library's statuses are five**: Ready · Processing · Needs a fix · Ended · Archived.
+- **Newest first** (8 Dec 2026, walkthrough): the Creatives room lists what was uploaded last at the top —
+  what you just saved is what you came to find.
 
-## The upload screen (1 Dec 2026)
+## The upload screen (1 Dec 2026; a grid since 8 Dec 2026)
 
-The round-2 design with the ad-ops calls applied (ad-ops is the only user; saving approves — decision 2):
+8 Dec 2026, user review ("feels too weird … not maturely and sleekly designed for enterprise"; call: the
+enterprise grid). Ad-ops is the only user and saving approves (decision 2). The page is **Upload
+creatives** with Save in its head, then:
 
-- **The advertiser is the title** — "Upload for Freshfizz ▾" — read from the file names when every name
-  that says one says the same one (`freshfizz_diwali_lband.png`), changed in the title, never guessed
-  again once chosen. With none, the title reads "choose advertiser" and Save says so on hover.
-- **One row per file**: picture, name (editable), what it is (`L-band · GIF · 1920 × 1080`), and its own
-  language, website and offer end as quiet text that becomes a field when touched. With two or more
-  files that pass, the **column heads** set a value for every file (Language checklist, the websites
-  already typed, the one calendar). A file already in the library is named, never refused.
-- **The side** plays the chosen file in the player, with its labels and note (and a spot's pixels).
-- **A file that fails** is one red line on its row and **Replace**; the side lists every check it missed
-  with the template and a file that passes for its type. It is left out of the save.
-- **Save N is the approval** — there is no other step: a still is `ready` at once, a spot the moment
-  Slike answers (`encode.js` puts a spot's new file on air itself).
-- **Then the page becomes "Put them on a campaign"**: that advertiser's campaigns that play what was
-  saved and have not ended, one button each — **Attach** (nothing on it yet) or **Add to rotation** —
-  with Undo, and one faint line naming any file not saved.
+- **Setup** — two fields: **Advertiser** (read from the file names when every name that says one says
+  the same one — `freshfizz_diwali_lband.png` — never guessed again once chosen; with none, Save says
+  so on hover) and **Add to campaign** (optional; that advertiser's campaigns that have not ended; greyed
+  until the advertiser is known). With a campaign chosen the field says what it will take —
+  `Takes 2 of 5 — L-bands only`: a campaign plays one ad type.
+- **Empty** — the drop, and a card per ad type with what it takes (size, file types, length) and its
+  template. Up to 50 files at a time.
+- **The grid** — one table: a **bar** counting the files (`6 files · 5 ready to save · 1 to fix`, Add
+  files), the column heads, and a row per file: tick · picture · **name** (editable; size and kind under
+  it) · **Type** (a select only when the file fits two) · **Checks** (`Passed` or `2 to fix`) ·
+  **Language** · **Website** · **Offer ends** · **Open · Remove** in words (8 Dec 2026, walkthrough: a bare
+  × and a clickable row hid that a file opens). The fields are quiet text at rest; on the row you point
+  at, every one shows itself as a field. A file already in the library is named under its name, never refused.
+- **Tick rows and the bar fills them** — Language (checklist), Website (a bare address gains https://),
+  Offer ends (the one calendar), a Label — on the ticked files that pass; **Remove N** takes the ticked
+  ones off. The head's box ticks every file. One place sets a value for many files. Saving clears the
+  ticks — a selection is for editing before Save.
+- **Open (or a click on the row) shows it in the side sheet** (560): the file in the player, its facts (ad type, size, length,
+  file), its details (language, website, offer end, labels, note, a spot's pixels) and **every check**
+  with its finding. A file that fails shows itself as sent, its checks, **Replace**, the template and a
+  file that passes for its type; on its row it is one red line and Replace, and it is left out of the save.
+- **Save N is the approval** — a still is `ready` at once, a spot the moment Slike answers
+  (`encode.js` puts a spot's new file on air itself).
+- **Then the campaign.** With a campaign chosen, it takes the saved files of its type and the page opens
+  on that campaign's **Creatives & rotation** card, with the receipt `2 added to … · 1 more in the
+  library`. With none, the page becomes **Put them on a campaign**: that advertiser's campaigns that play
+  what was saved and have not ended, one button each — **Attach** or **Add to rotation** — which adds
+  them and opens the same card. One faint line names any file not saved.
 
 The same component sits inside the builder and the campaign page (Upload new: advertiser and ad type
 fixed, "Add N" attaches) and inside a creative's sheet (Replace file: one file, "Save as version N").
@@ -151,8 +168,8 @@ still show the player.
 
 Where an overlay sits is the **player's layout**, never a dial (1 Nov 2026): the player's display
 slots — `L-band 50` for an L-band, `Player bottom` for a banner or a ticker, `Player top` drawable but
-not yet used — previewed clean on the format tiles, and named as a fact (`Drawn as`) in the editor's
-Delivery section, where the rail's player draws it. The list grows as the player builds more; the real
+not yet used — previewed clean on the format tiles, and named as a fact (**Position**) beside the On
+screen controls — on the campaign page and in the editor, whose rail's player draws it. The list grows as the player builds more; the real
 sizes are the player's, and no campaign carries geometry.
 
 ## Voice (2 Dec 2026)
@@ -186,10 +203,17 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
   other screen reads back in; 8 Dec 2026), flight (the one calendar), days.
 - **Targeting** — properties, then the streams (FAST · Special Live · Live Streams) with their dayparts; anything the platform
   would refuse greys out where it sits, wearing the holder.
-- **Delivery** — first at, on screen, repeats every, the player's layout as a fact, and
-  the frequency as arithmetic (`6 times in a 30-minute view`); a spot's pre-roll facts instead.
-- **Creatives** — the strip, Add creative (the library sheet, Upload new inside it), rotation, and
-  only the problems (a clip longer than the hold, a property no creative may run on).
+- **On screen** — the campaign page's controls and 30-minute view, drawn by the same code (`run.js`;
+  8 Dec 2026, walkthrough: the editor said "Delivery", "30 seconds" and a Frequency line where the page
+  said On screen, `30 s` and drew the view): First at · On screen · Repeats every · Motion (ticker) ·
+  On cue · **Position** (a fact), then the view (`6 showings in a 30-minute view`). A spot's section is
+  **Pre-roll** with its facts instead.
+- **Creatives** — the campaign page's rows: a letter each, the picture, the facts that bound it, the
+  weight edited on the row (Weighted), ↑↓ (Sequential, Carousel), and **Open · Limits · Remove**; the
+  rotation in the head (a carousel adds **Each for**), Add creative (the library sheet, Upload new
+  inside it), and only the problems (a clip longer than the hold, a property no creative may run on, a
+  carousel the hold cannot turn twice — `On screen 15 s fits one 10 s turn — keep it up 20 s or more`).
+  Everything waits for Save changes; the rail lists `On screen changed`, `Creatives changed`.
 
 The **rail** beside them holds the answer: on an edit, the list of changes first (with what they
 cost: a goal under what is delivered, a flight ending in the past); then the zone — Already promised
@@ -233,6 +257,39 @@ lists exactly what will change and what it will cost.
 Clicking any campaign row opens its page: what airs, the terms, delivery, and the full history — who
 did what, when, newest first. Booking, activating, pausing, resuming and every
 edit record themselves. Delivery already counted is never altered by an edit.
+
+**History is the last thing on every record** (8 Dec 2026, user review: "at some place it's below, at some
+place it's in the right"): a full-width card at the foot of the deal page and the campaign page — never in
+a rail — and the last section of a creative's sheet, in the same timeline rows everywhere.
+
+## Running an overlay on live (8 Dec 2026)
+
+User review: "have you taken into account all the use cases … when we upload L-band / ticker in a live
+stream — where are the configurations, multiple creatives, refresh rate, round robin?" The calls, built:
+
+- **Four rotations.** *Even* and *Weighted* draw afresh each showing (weighted by the shares). *Sequential*
+  is a real round robin across a viewer's showings: the player sends `showing` (0, 1, 2 … for the
+  session) on each ask and gets creative `(stable start + showing) mod N`; without it a viewer meets one
+  creative, and the answer says so in a hint. *Carousel* (overlays only) puts **every creative in every
+  showing**, one after another, each **Each for** `flip_s` seconds (L-band and banner 5 · 10 · 15, ticker
+  15 · 20 · 30), the last turn taking what is left of the hold, starting where that viewer's last showing
+  stopped. It needs two turns in one showing — refused by the numbers (`CAROUSEL_TOO_SHORT`: `On screen
+  10 s fits one 10 s turn — keep it up 20 s or more, or show each for 5 s`) and greyed where it sits. A spot
+  plays one creative a break (`ROTATION_NOT_POSSIBLE`). **One showing is one impression**, whatever a
+  carousel flips through in it: the slot was bought once, so capacity does not move.
+- **The refresh rate is the schedule** — First at · On screen · Repeats every — edited in place on the
+  campaign page, drawn as a 30-minute view (see *The campaign page*).
+- **The moment trigger.** A campaign set to **Also on cue** can be shown at a moment live ops chooses (a
+  wicket, a timeout) on top of its timed cadence: **Show now** on its page (a menu of property × kind
+  of live when it runs in more than one; always on a live overlay's card, greyed `Timed only — switch on
+  Also on cue first` until it takes cues; while a cue is on air the card says `On air · Cricbuzz until
+  14:32:10`, IST, and that place greys in the menu) — `POST /v2/campaigns/:id/cue`. Players poll
+  `GET /v2/cues/now` (every 5 s) and ask `/v2/serve` with the `cue_id`; a cue is taken for its hold plus
+  a 10-second pick-up window, one cue on air per property × kind at a time. Refused by name: not live,
+  timed only, not where it runs, outside its flight/days/daypart, nothing ready, a cue already on air.
+  The history keeps every cue.
+- **Left out, on purpose:** per-creative dayparts, competitive separation, a per-session cap (1 Nov
+  call), typed tickers (strips only until the player can draw type), named events (`NAMED_FEEDS_NOT_YET`).
 
 ## Reporting is a report engine, not a dashboard
 
@@ -334,23 +391,39 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
 - **Creatives** — every creative listed, even one: name, its state when it is not simply ready, the
   facts that bound it (share, only-properties/screens/dates, a version waiting, the offer's last day —
   in the warning colour when it ends before the flight). Each row has **Open** (the creative's sheet:
-  versions, Replace file, details) · **Swap** (another takes its place; share, properties, screens and
+  versions, Replace file, details) · **Limits** (only some properties, screens, days of the flight — on
+  every row in every rotation; it used to open only from a weight) · **Swap** (another takes its place; share, properties, screens and
   dates belong to the place, so they stay) · **Remove** (asks first only when it was the last ready
   creative on a booked campaign — the one removal that takes it off air). **Add creative** opens the
-  library sheet, which also offers **Upload new**; with two or more the rotation is a select on the card
-  (Even · Weighted · Sequential). The stage under the list plays the chosen one in the player, at
-  half the card (8 Dec 2026, UAT polish) — the page leads with its facts, so all of Terms is on the
-  first screen at 1440 × 900.
-- **Terms** — Deal (a link), Goal, Frequency, Streams, Properties, Placed on, Position (strips only —
-  an L-band's L is the L-band), Geo, Daypart.
+  library sheet, which also offers **Upload new**. The **rotation** is a segmented control in the card's
+  head — Even · Weighted · Sequential · Carousel (Carousel for overlays only) — always there, greyed with
+  `Add a second creative to rotate` until there are two. Its controls sit on the rows it orders
+  (8 Dec 2026, user call): a letter each (A, B, C — the timeline names them), the **weight** that is
+  the button which edits it (1–99 %, the total never over 100), ↑↓ to reorder a sequence or a carousel,
+  and for a carousel **Each for** beside the rotation. The stage under the list plays the chosen one in
+  the player, at half the card (8 Dec 2026, UAT polish).
+- **On screen** (overlays; 8 Dec 2026, user call: the run settings edited in place) — **First at · On
+  screen · Repeats every** (pickers in the controls' units — `30 s`, `5 min` — with Custom), **Motion**
+  for a ticker, **On cue** (`Timed only │ Also on cue`), and **Position** (the player's layout, a fact),
+  each saved as it is picked. The editor draws the same controls (`run.js`). Under them a **30-minute view** drawn from those numbers: each showing at
+  its second, carrying the creatives the rotation puts there (`A`, `B` in turn; `A/B` drawn afresh; a
+  carousel's turns), and a foot that says it (`4 showings in a 30-minute view · 3 turns of 10 s in
+  each`). Arithmetic from the settings, never a count. A live overlay always has **Show now** here —
+  greyed with the reason while it is timed only — and, while a cue is on air, `On air · Cricbuzz until
+  14:32:10` beside the card's name (`on_air` on the campaign; see *Running an overlay on live*).
+- **Terms** — Deal (a link), Goal, Frequency (spots only — an overlay's schedule and position are on its
+  On screen card), Streams, Properties, Placed on, Geo, Daypart.
 - **Delivery** — lakh with the exact figure on hover, the Campaigns room's bar with its due-by-today
   mark, the daily trend, **New report** (the room's own act — the deal page says the same, 8 Dec 2026,
   UAT polish: one room, one name). Under the bar, each with its micro-label and only where it
   says something (8 Dec 2026, UAT S1/S3/S4): when **Behind**, **Needs a day** (what is left over the
   days left) next to **Averaging** (over the whole days counted — arithmetic, never a forecast); for a
   spot, **Watched to the end** and its rate; where a creative opens a website, **Taps** and CTR. The
-  trend's foot says when the counts were read; today's bar is marked so far. **History** names what moved: `Creative A → B`,
-  `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted`, flights as days.
+  trend's foot says when the counts were read; today's bar is marked so far.
+- **History** — the last card, full width under both columns: names what moved — `Creative A → B`,
+  `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted`, `Weight X 50% → 70%`,
+  `On screen 10 s → 30 s`, `Each for 10 s → 15 s`, `On cue Timed only → Also on cue` (the controls' own
+  labels and units), `Shown on cue — Cricbuzz · Special Live`, flights as days.
 
 Every change saves at once through `PATCH /v2/campaigns/:id` — the editor's own rules (this ad type, this
 advertiser, something that can still air; status re-derived). The library sheet and the upload sheet are
@@ -598,15 +671,17 @@ handful of consts read at load time.
 | `js/sheet.js` | The side sheet (`openSide`) and the centred modal sheet — one `closeSheet` for both — plus our own `ask`/`askName` dialogs (no native dialogs anywhere) |
 | `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), listing toolbars/filters |
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
+| `js/run.js` | **How a campaign runs, drawn once** for the campaign page and the editor (8 Dec 2026): the rotation and a carousel's Each for, a row per creative (letter, facts, weight, ↑↓, acts), the On screen controls, the 30-minute view, the weight typed on its row and the Limits sheet. Each place passes the names of its own acts |
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |
-| `js/uploader.js` | The upload screen: advertiser in the title, one row per file with its own details, column heads for all, the player beside, Save approves, then Put them on a campaign; also the inline sheet (builder, campaign page) and Replace in a creative's sheet |
+| `js/uploader.js` | The uploader itself — reading, checking and saving files (Save approves), the campaign step after saving; laid out as the inline sheet (builder, campaign page: column heads for all, the player beside) and as Replace in a creative's sheet |
+| `js/uploader-page.js` | **Creatives › Upload as a grid** (8 Dec 2026): Advertiser + Add to campaign fields, the per-type specs when empty, the bar (counts, or fill-all for the ticked rows), one row per file, a row's side sheet, and the hand-off to the campaign's Creatives & rotation card |
 | `js/dealform.js` | The deal sheet (insertion-order fields): New deal, and Edit deal with the deal in it (8 Dec 2026) |
 | `js/builder.js` | The campaign editor's core: state `B`, the ways in (new · edit · duplicate · from a creative), the head and its gate, the rail (changes, availability + fit card, player), book/save |
 | `js/builder-where.js` | The Campaign section (ad type, name, sold as, goal, flight, days) and Targeting (properties, viewing, option gating) |
-| `js/builder-creative.js` | The Delivery section (the dials, layout fact, frequency) and Creatives (strip, rotation, problems); the library and upload sheets the campaign page shares |
+| `js/builder-creative.js` | The editor's On screen and Creatives sections (`run.js`'s pieces with the editor's acts, kept until Save), the problems line, the zone's sharing; the library and upload sheets the campaign page shares |
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
 | `js/views-deals.js` | Deals listing, deal page (⋯ Edit deal · Close deal · Cancel deal, and its history — 8 Dec 2026), deal peek (a sheet) |
-| `js/views-campaign.js` | **The campaign page** (`go('campaign')`): creatives managed in place (Add · Open · Swap · Remove), terms, delivery, history; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |
+| `js/views-campaign.js` | **The campaign page** (`go('campaign')`): Creatives & rotation managed in place (Add · Open · Limits · Swap · Remove, via `run.js`), On screen (the schedule edited in place, the 30-minute view, Show now, what is on air), terms, delivery, history last; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |
 | `js/views-creatives.js` | Creatives listing + the creative sheet (versions, details, Replace, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
 | `js/main.js` | Router (`go`) and **addresses** — every screen has one (`#campaign/cmp_1007`, `#deal/ag_1006`, `#report/rep_1001`, `#edit/…`, `#build/…`), written after each paint and followed on boot, Back and a pasted link (UAT P3); the leave guard and `beforeunload`; `refresh`, `render`, `boot` |

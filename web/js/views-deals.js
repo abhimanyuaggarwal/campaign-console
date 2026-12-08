@@ -100,10 +100,7 @@ async function viewAgreement() {
     <div class="card">
       <div id="list-campaigns"></div>
     </div>
-    <div class="card csec dl-hist">
-      <div class="eyebrow">History</div>
-      ${historyHtml(a.history)}
-    </div>`;
+    ${historyCardHtml(a.history)}`;
   CAMPS = cs;
   REPAINT.campaigns = paintCampaignList;
   paintCampaignList();

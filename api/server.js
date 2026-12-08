@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
-import { ALL, PROPERTIES, PLATFORMS, REGIONS,
+import { ALL, PROPERTIES, PLATFORMS, REGIONS, STREAMS, DAYPARTS,
   CATEGORIES, RATE_TYPES, PAYMENT_TERMS } from './inventory.js';
 import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, check, reachOf,
   TRACK_EVENTS, trackEventsFor, LANGUAGES, SLOTS, slotOf, guessFormat,
@@ -17,8 +17,8 @@ import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, 
 import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
 import { mockRoutes, loadScenario } from './mock/index.js';
-import { describeCampaign, everyWords } from './describe.js';
-import { answerFor, vastFor } from './serve.js';
+import { describeCampaign } from './describe.js';
+import { answerFor, vastFor, daypartOf, CUE_PICKUP_S } from './serve.js';
 import { theBook } from './book.js';
 import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired, countedSpan } from './reporting.js';
@@ -68,6 +68,19 @@ app.use('/samples', express.static(path.join(here, '..', 'samples'), { maxAge: '
 
 // a refusal names the rule, says it in words, and may carry what it found next to what it allows
 const bad = (res, error, hint, extra) => res.status(422).json({ error, hint, ...(extra || {}) });
+/* A carousel needs room for two turns in one showing, and only an overlay has showings to fill — a
+   spot plays one creative a break (8 Dec 2026). Refused with both numbers and the way out. */
+function rotationRefusal(fmt, rotation, e) {
+  if (rotation !== 'carousel') return null;
+  if (slotOf(fmt.id) !== 'outstream' || !e?.flip_s) {
+    return ['ROTATION_NOT_POSSIBLE', `${aType(fmt.name)} plays one creative a break — Even, Weighted or Sequential`];
+  }
+  if (Math.floor(e.hold_s / e.flip_s) >= 2) return null;
+  const fits = (EXPOSURE[fmt.id]?.flip_s?.options || []).filter(v => v * 2 <= e.hold_s).at(-1);
+  return ['CAROUSEL_TOO_SHORT', `On screen ${secWords(e.hold_s)} fits one ${secWords(e.flip_s)} turn — keep it up ${secWords(e.flip_s * 2)} or more${fits ? `, or show each for ${secWords(fits)}` : ''}`,
+    { hold_s: e.hold_s, flip_s: e.flip_s }];
+}
+
 // an ad type nobody sells — named next to the ones we do, like every other unknown id
 const formatRefusal = id => ['FORMAT_UNKNOWN', `The ad type is one of ${FORMATS.map(f => f.id).join(', ')} — found ${shown(id)}`, { found: id ?? null }];
 const user = req => req.get('x-user') || 'abhimanyu.aggarwal';
@@ -840,6 +853,8 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const wrongAdv = advertiserRefusal(creatives, ag);
   if (wrongAdv) return bad(res, ...wrongAdv);
   const rotation = ROTATIONS.some(r => r.id === b.rotation) ? b.rotation : 'even';
+  const wrongRotation = rotationRefusal(fmt, rotation, exposure);
+  if (wrongRotation) return bad(res, ...wrongRotation);
 
   const c = {
     id: nextId('cmp'), agreement_id: ag.id,
@@ -870,8 +885,17 @@ app.get('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   res.json({ ...c, coverage: coverage(c), surfaces: surfacesOf(c.targeting, slotOf(c.format)), layout: layoutPayload(c.format),
-    creatives: (c.creatives || []).map(a => ({ ...a, file: creative(a.creative_id) })) });
+    creatives: (c.creatives || []).map(a => ({ ...a, file: creative(a.creative_id) })), on_air: onAirFor(c) });
 });
+
+/* The cues on air where this campaign runs — its own, and another's that holds a place it could be
+   shown (8 Dec 2026, walkthrough: after Show now the page said nothing; the toast faded). */
+function onAirFor(c) {
+  const now = Date.now(), props = c.targeting?.properties || [];
+  return (db.cues || []).filter(x => x.until > now && (x.campaign_id === c.id || !props.length || props.includes(x.property)))
+    .map(x => ({ property: x.property, live_kind: x.live_kind, until: x.until, campaign_id: x.campaign_id,
+      campaign: x.campaign_id === c.id ? null : campaign(x.campaign_id)?.name || null }));
+}
 
 /* Editing a live campaign.
 
@@ -885,20 +909,24 @@ const EDITABLE = ['name', 'goal', 'note', 'placement', 'targeting', 'flight', 'r
    reads it in November nothing about what a client was actually promised. */
 /* Every dial reads back as words in the history, because "Exposure changed" tells whoever opens this
    in November nothing about what a client was promised. */
-const DIAL_WORD = {
-  first_at_s: v => `first at ${everyWords(v)}`, hold_s: v => `stays ${v}s`, gap_s: v => `every ${everyWords(v)}`,
-  part: v => ({ any: 'anywhere in the programme', first: 'first half only', second: 'second half only' })[v],
-  align: v => `${v}`,
-  width_pct: v => `${v}% wide`, inset_pct: v => `${v}% clear of the edge`,
-  band_h: v => `${v}px band`,
-  motion: v => v === 'flip' ? 'holds and flips' : 'slides across',
-  speed_px_s: v => `${v} px/s`, direction: v => v === 'ltr' ? 'left to right' : 'right to left',
-  opacity: v => `${v}% backing`, entry: v => `appears by ${v === 'none' ? 'cutting in' : v + 'ing in'}`,
+/* 8 Dec 2026 (walkthrough): each line is the control's own label and the values as the control shows
+   them — `On screen 20 s → 15 s`, never a third way of saying it. The dials no longer offered keep their
+   words for the history already written with them. */
+const secWords = v => (v % 60 === 0 && v >= 60 ? `${v / 60} min` : v > 60 ? `${Math.floor(v / 60)} min ${v % 60} s` : `${v} s`);
+const DIAL_LINE = {
+  first_at_s: ['First at', secWords], hold_s: ['On screen', secWords], gap_s: ['Repeats every', secWords],
+  on_cue: ['On cue', v => (v ? 'Also on cue' : 'Timed only')], flip_s: ['Each for', secWords],
+  motion: ['Motion', v => (v === 'flip' ? 'Flip' : 'Crawl')],
+  part: ['Part', v => ({ any: 'anywhere in the programme', first: 'first half only', second: 'second half only' })[v]],
+  align: ['Align', v => `${v}`], width_pct: ['Width', v => `${v}%`], inset_pct: ['Inset', v => `${v}%`],
+  band_h: ['Band', v => `${v} px`], speed_px_s: ['Speed', v => `${v} px/s`],
+  direction: ['Direction', v => (v === 'ltr' ? 'left to right' : 'right to left')], opacity: ['Backing', v => `${v}%`],
+  entry: ['Entry', v => (v === 'none' ? 'cut' : v)],
 };
 function diffExposure(a = {}, b = {}) {
   const out = [];
-  for (const k of Object.keys(DIAL_WORD)) {
-    if (a[k] !== b[k]) out.push(`${DIAL_WORD[k](a[k])} → ${DIAL_WORD[k](b[k])}`);
+  for (const [k, [label, w]] of Object.entries(DIAL_LINE)) {
+    if (a[k] !== b[k]) out.push(`${label} ${w(a[k])} → ${w(b[k])}`);
   }
   return out;
 }
@@ -924,7 +952,13 @@ function creativesDiff(before = [], after = []) {
   if (removed.length) out.push(`Creative removed: ${removed.map(name).join(', ')}`);
   if (out.length) return out;
   if (was.join() !== now.join()) return ['Creatives reordered'];
-  return JSON.stringify(before) !== JSON.stringify(after) ? ['Where or when a creative runs changed'] : [];
+  // a weight set on the campaign page reads as the weight, not as "something changed" (8 Dec 2026)
+  // (same creatives in the same order here, so place i before is place i after)
+  const pct = v => (v ? `${v}%` : 'even');
+  const weights = after.map((a, i) => ((a.share || 0) !== (before[i].share || 0)
+    ? `Weight ${name(a.creative_id)} ${pct(before[i].share)} → ${pct(a.share)}` : null)).filter(Boolean);
+  const other = after.some((a, i) => JSON.stringify({ ...a, share: 0 }) !== JSON.stringify({ ...before[i], share: 0 }));
+  return [...weights, ...(other ? ['Where or when a creative runs changed'] : [])];
 }
 
 function diffOf(before, after) {
@@ -934,8 +968,7 @@ function diffOf(before, after) {
   if (before.flight.starts !== after.flight.starts || before.flight.ends !== after.flight.ends)
     out.push(`Flight ${dayOf(before.flight.starts)} – ${dayOf(before.flight.ends)} → ${dayOf(after.flight.starts)} – ${dayOf(after.flight.ends)}`);
   if (JSON.stringify(before.targeting) !== JSON.stringify(after.targeting)) out.push('Targeting changed');
-  const dials = diffExposure(before.exposure, after.exposure);
-  if (dials.length) out.push(`How often it shows — ${dials.join(', ')}`);
+  out.push(...diffExposure(before.exposure, after.exposure));
   out.push(...creativesDiff(before.creatives, after.creatives));
   if (before.rotation !== after.rotation) out.push(`Rotation ${rotationName(before.rotation)} → ${rotationName(after.rotation)}`);
   return out;
@@ -1024,6 +1057,8 @@ app.patch('/v2/campaigns/:id', (req, res) => {
     if (wrong.length) return bad(res, 'SCHEDULE_NOT_POSSIBLE', wrong.join('; '));
   }
   next.exposure = normaliseExposure(next);
+  const wrongRotation = rotationRefusal(formatById(c.format), next.rotation, next.exposure);
+  if (wrongRotation) return bad(res, ...wrongRotation);
 
   if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
   if (next.flight.ends < next.flight.starts) {
@@ -1201,6 +1236,75 @@ app.get('/v2/campaigns/:id/delivery', (req, res) => {
 /* One overlay or none, for one viewer, right now. Everything it needs is in memory, so it answers in
    under a millisecond and says how long it took — the player's setup names how long it will wait. */
 app.post('/v2/serve', (req, res) => { const { status, body } = answerFor(req.body || {}); res.status(status).json(body); });
+
+/* ---------- on cue: the moment trigger (8 Dec 2026, user call) ----------
+   Live ops shows an overlay at a moment — a wicket, a timeout, a goal — on top of its timed showings.
+   The console writes the cue down; the players on that property and kind of live poll for it
+   (GET /v2/cues/now, every few seconds) and ask for it by id (POST /v2/serve with `cue_id`). A cue is
+   refused by name where the campaign could not air right now, and one cue is on air per property ×
+   kind of live at a time — until its hold and the pick-up window have passed. */
+const istNow = () => {
+  const f = opts => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', ...opts }).format(new Date());
+  return { hour: Number(f({ hour: 'numeric', hourCycle: 'h23' })), dow: f({ weekday: 'short' }).toLowerCase().slice(0, 3),
+    time: f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) };
+};
+const clockWords = ms => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit',
+  second: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+const propertyName = id => PROPERTIES.find(p => p.id === id)?.name || id;
+const streamName = id => STREAMS.find(s => s.id === id)?.name || id;
+
+app.post('/v2/campaigns/:id/cue', (req, res) => {
+  const c = campaign(req.params.id);
+  if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
+  if (c.status !== 'live') return bad(res, 'CAMPAIGN_NOT_LIVE', `${c.name} is ${c.status} — only a live campaign can be shown`);
+  if (!c.exposure?.on_cue) return bad(res, 'CUE_NOT_ON', `${c.name} is timed only — switch on Also on cue first`);
+  const b = req.body || {};
+  const t = normaliseTargeting(c.targeting);
+  const runsOn = t.properties.length ? t.properties : PROPERTIES.map(p => p.id);
+  if (!runsOn.includes(b.property)) {
+    return bad(res, 'CUE_NOT_HERE', `It runs on ${runsOn.map(propertyName).join(', ')} — found ${b.property ? propertyName(b.property) : 'nothing'}`,
+      { found: b.property ?? null, allowed: runsOn });
+  }
+  const kind = b.live_kind ?? (t.streams.length === 1 ? t.streams[0] : null);
+  if (!kind) return bad(res, 'LIVE_KIND_REQUIRED', `Say which live — ${t.streams.map(streamName).join(' or ')}`, { allowed: t.streams });
+  if (!t.streams.includes(kind)) {
+    return bad(res, 'CUE_NOT_HERE', `It runs on ${t.streams.map(streamName).join(', ')} — found ${streamName(kind)}`, { found: kind, allowed: t.streams });
+  }
+  // it can only be shown where and when it could air right now: its flight, its days, its hours
+  const clock = istNow();
+  if (today() < c.flight.starts || today() > c.flight.ends) {
+    return bad(res, 'CUE_OUTSIDE_WINDOW', `It runs ${dayOf(c.flight.starts)} – ${dayOf(c.flight.ends)} — today is ${dayOf(today())}`);
+  }
+  if (t.days.length && !t.days.includes(clock.dow)) return bad(res, 'CUE_OUTSIDE_WINDOW', `It does not run on ${clock.dow[0].toUpperCase()}${clock.dow.slice(1)}days`);
+  const window = t.daypart_by[kind] || t.daypart || 'all';
+  if (window !== 'all' && window !== daypartOf(clock.hour)) {
+    const dp = DAYPARTS.find(d => d.id === window);
+    return bad(res, 'CUE_OUTSIDE_WINDOW', `It runs in ${(dp?.name || window).toLowerCase()}${dp?.hours ? ` (${dp.hours})` : ''} — it is ${clock.time}`);
+  }
+  if (!(c.creatives || []).some(a => creative(a.creative_id)?.status === 'ready')) {
+    return bad(res, 'NOTHING_TO_SHOW', `${c.name} has no ready creative`);
+  }
+  const now = Date.now();
+  const onAir = db.cues.find(x => x.property === b.property && x.live_kind === kind && x.until > now);
+  if (onAir) {
+    return bad(res, 'CUE_ON_AIR', `${campaign(onAir.campaign_id)?.name || 'A cue'} is on air until ${clockWords(onAir.until)} — ${Math.ceil((onAir.until - now) / 1000)}s from now`,
+      { cue: onAir });
+  }
+  const cue = { id: nextId('cue'), campaign_id: c.id, property: b.property, live_kind: kind, at: now,
+    until: now + (c.exposure.hold_s + CUE_PICKUP_S) * 1000, hold_s: c.exposure.hold_s, by: user(req) };
+  db.cues.push(cue);
+  c.history.push({ at: now, by: cue.by, changes: [`Shown on cue — ${propertyName(cue.property)} · ${streamName(kind)}`] });
+  res.json({ cue });
+});
+
+/* What a player polls: the cue it can still pick up on this property (and kind of live), or nothing.
+   Cheap by design — the players ask it every few seconds while a stream plays. */
+app.get('/v2/cues/now', (req, res) => {
+  const now = Date.now();
+  const cue = db.cues.filter(x => x.property === req.query.property && (!req.query.live_kind || x.live_kind === req.query.live_kind)
+    && now <= x.at + CUE_PICKUP_S * 1000).at(-1) || null;
+  res.json({ cue, poll_s: 5 });
+});
 app.get('/v2/serve', (req, res) => { const { status, body } = answerFor(req.query || {}); res.status(status).json(body); });
 /* The pre-roll break's Special line points here (30 Nov 2026): the player's ad library asks a URL and
    reads XML. Always a 200 — an empty answer is how "none" is said, so the player falls through to the

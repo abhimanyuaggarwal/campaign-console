@@ -74,7 +74,7 @@ test({
     expect(types, 'typed from the files').toEqual(['band', 'lband', 'ticker', 'spot']);
     expect(await ev(() => UPLOADERS.page.rows.every(rowPasses)), 'all pass').toBeTruthy();
     expect(await ev(() => document.querySelectorAll('.ul-row:not(.bad)').length), 'four rows, none failing').toBe(4);
-    expect(await ev(() => [...document.querySelectorAll('.ul-row .ul-meta')].map(m => m.textContent.split(' · ')[0])), 'each says what it is')
+    expect(await ev(() => [...document.querySelectorAll('.ul-row')].map(r => r.querySelector('.ul-type, .pickbtn .lbl').textContent.trim())), 'each says what it is, in its Type column')
       .toEqual(['Banner', 'L-band', 'Ticker', 'Video spot']);
   },
 });
@@ -84,7 +84,7 @@ test({
   title: 'A file that fails is read as the type it was meant to be: one red line on its row, every miss beside it',
   given: 'The upload page',
   when: 'A 1920 × 300 strip is dropped',
-  then: 'It reads as a banner; its row says the size found beside the sizes taken, with Replace; the side lists the check; nothing can be saved',
+  then: 'It reads as a banner; its row says the size found beside the sizes taken, with Replace; its side sheet lists the check it missed; nothing can be saved',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
@@ -94,7 +94,10 @@ test({
     expect(await ev(() => document.querySelector('.ul-row.bad .ul-problem')?.textContent || ''), 'the number found beside the ones taken')
       .toContain('1920 × 300 — we accept 1920 × 320');
     expect(await ev(() => document.querySelector('.ul-row.bad .btn')?.textContent.trim()), 'fixed where it sits').toBe('Replace');
-    expect(await ev(() => document.querySelector('.ul-insp').textContent), 'the side names the check').toContain('Size: 1920 × 300');
+    await ev(() => document.querySelector('.ul-row.bad').click());
+    await wait(300);
+    expect(await ev(() => document.querySelector('#upSideBody .ul-checks li.no')?.textContent || ''), 'the sheet names the check').toContain('Size1920 × 300');
+    await ev(() => closeSheet());
     expect(await ev(() => $('upSaveBtn').disabled), 'nothing to save').toBeTruthy();
   },
 });
@@ -110,7 +113,7 @@ test({
     await wait(500);
     await ev(DROP, dropSamples(['banner_image.png', 'spare_lband_image.png', 'canvas:1920:300']));
     await wait(800);
-    expect(await ev(() => document.querySelector('.ul-adv .pickbtn').textContent), 'the title asks').toContain('choose advertiser');
+    expect(await ev(() => document.querySelector('#adv-page .pickbtn').textContent), 'the field asks').toContain('Choose');
     expect(await ev(() => $('upSaveBtn').disabled), 'held').toBeTruthy();
     expect(await ev(() => $('upSaveBtn').title), 'and says why').toBe('Choose the advertiser');
     const before = await ev(() => S.creatives.length);
@@ -131,13 +134,16 @@ test({
   title: 'A file that fails offers the template for its type and a file that passes',
   given: 'The upload page',
   when: 'A banner of the wrong size is dropped',
-  then: 'Beside it: Replace, the banner template and a banner that passes',
+  then: 'Its side sheet: Replace, the banner template and a banner that passes',
   async run({ ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
     await ev(DROP, dropSamples(['canvas:1920:300']));
     await wait(700);
-    const html = await ev(() => document.querySelector('.ul-insp .ul-fixacts')?.innerHTML || '');
+    await ev(() => document.querySelector('.ul-row.bad').click());
+    await wait(300);
+    const html = await ev(() => document.querySelector('#upSideBody .ul-fixacts')?.innerHTML || '');
+    await ev(() => closeSheet());
     expect(html, 'the template').toContain('/v2/formats/band/template.svg');
     expect(html, 'and a file that passes').toContain('/samples/banner_image.png');
   },
@@ -574,27 +580,30 @@ test({
 
 test({
   id: 'CV-28', journey: J,
-  title: 'Upload ends on the campaign: the advertiser comes from the file names, a column head sets every file, Save approves',
+  title: 'Upload ends on the campaign: the advertiser comes from the file names, the bar fills every ticked file, Save approves',
   given: 'Two Freshfizz L-bands, named the way an agency sends them',
-  when: 'They are dropped, Hindi is set for all from the Language head, they are saved and added to the cricket L-band',
-  then: 'The title reads Freshfizz on its own; both carry Hindi; the cricket campaign is offered and now rotates three creatives',
+  when: 'They are dropped, every file ticked and Hindi set from the bar, they are saved and added to the cricket L-band',
+  then: 'The Advertiser field reads Freshfizz on its own; both carry Hindi; the cricket campaign is offered, and its page opens rotating three creatives',
   async run({ api, ev, expect, wait }) {
     await ev(() => { go('creatives'); uploadCreative(); });
     await wait(500);
     await ev(DROP, dropSamples(['spare_lband_image.png>freshfizz_diwali_lband.png', 'lband_gif.gif>freshfizz_diwali_lband_animated.gif']));
     await wait(1000);
     expect(await ev(() => UPLOADERS.page.advertiser_id), 'read from the names').toBe('adv_1003');
-    expect(await ev(() => document.querySelector('.ul-adv .pickbtn').textContent), 'in the title').toContain('Freshfizz');
-    await ev(() => upAllLang('page', 'hi'));
+    expect(await ev(() => document.querySelector('#adv-page .pickbtn').textContent), 'in the field').toContain('Freshfizz');
+    await ev(() => document.querySelector('.ul-hd .ckb').click());
+    expect(await ev(() => document.querySelector('#bk-n')?.textContent), 'the bar takes the selection').toBe('2 selected');
+    await ev(() => upBulkLang('page', 'hi'));
     expect(await ev(() => UPLOADERS.page.rows.every(r => r.details.language.includes('hi'))), 'for all').toBeTruthy();
     await ev(() => upSave('page'));
     await wait(1400);
     const camps = await ev(() => [...document.querySelectorAll('.ul-camp b')].map(b => b.textContent));
     expect(camps, 'its L-band campaigns').toContain('L-band through the cricket');
     await ev(() => [...document.querySelectorAll('.ul-camp')].find(r => /cricket/.test(r.textContent)).querySelector('.btn').click());
-    await wait(1000);
-    expect(await ev(() => document.querySelector('.ul-ok')?.textContent || ''), 'said in place').toContain('In rotation');
-    expect((await api.get('/v2/campaigns/cmp_1005')).body.creatives.length, 'now rotating three').toBe(3);
+    await wait(1500);
+    expect(await ev(() => location.hash), 'its page').toBe('#campaign/cmp_1005');
+    expect(await ev(() => document.querySelectorAll('#campCreatives .cp-row').length), 'rotating three, on its Creatives card').toBe(3);
+    expect((await api.get('/v2/campaigns/cmp_1005')).body.creatives.length, 'saved so').toBe(3);
   },
 });
 
@@ -625,5 +634,84 @@ test({
     const acts = await ev(() => document.getElementById('cmBody').innerText);
     expect(/\bChange\b/.test(acts), 'no Change').toBeFalsy();
     expect(/\bDelete\b/.test(acts), 'no Delete').toBeFalsy();
+  },
+});
+
+test({
+  id: 'CV-30', journey: J, tags: ['smoke'],
+  title: 'A campaign chosen before saving takes the files of its type, and the page ends on its Creatives & rotation card',
+  given: 'A Freshfizz L-band and a Freshfizz banner, dropped together',
+  when: 'The cricket L-band is chosen under Add to campaign, then they are saved',
+  then: 'The field says it takes 1 of 2; both are saved; the cricket campaign opens with the L-band added, and the receipt says the banner is in the library',
+  async run({ api, ev, expect, wait }) {
+    await ev(() => { go('creatives'); uploadCreative(); });
+    await wait(700);
+    await ev(DROP, dropSamples(['spare_lband_image.png>freshfizz_diwali_lband.png', 'banner_image.png>freshfizz_diwali_banner.png']));
+    await wait(1000);
+    await ev(() => pickOption('upCamp', 'cmp_1005'));
+    expect(await ev(() => $('upCampHint').textContent), 'what it takes').toBe('Takes 1 of 2 — L-bands only');
+    const before = await ev(() => S.creatives.length);
+    await ev(() => upSave('page'));
+    await wait(1800);
+    expect(await ev(() => S.creatives.length) - before, 'both saved').toBe(2);
+    expect(await ev(() => location.hash), 'the campaign').toBe('#campaign/cmp_1005');
+    expect(await ev(() => $('campCreatives').classList.contains('flash')), 'its Creatives & rotation card').toBeTruthy();
+    expect(await ev(() => document.querySelector('.toast')?.textContent || ''), 'the receipt').toContain('1 added to L-band through the cricket · 1 more in the library');
+    expect((await api.get('/v2/campaigns/cmp_1005')).body.creatives.length, 'beside the one it had').toBe(2);
+  },
+});
+
+test({
+  id: 'CV-31', journey: J,
+  title: 'The bar fills only the ticked files that pass, and removes the ticked ones; a row opens in the side sheet, and what is set there shows on the row',
+  given: 'Two passing files and a banner of the wrong size',
+  when: 'All three are ticked and a bare address set from the bar; then the failing one is ticked alone and removed; then a row is opened and Hindi set in its sheet',
+  then: 'Both passing files carry the full https:// address and the failing one nothing; it goes on Remove; the row’s Open opens it, and it reads Hindi once the sheet closes',
+  async run({ ev, expect, wait }) {
+    await ev(() => { go('creatives'); uploadCreative(); });
+    await wait(600);
+    await ev(DROP, dropSamples(['banner_image.png', 'spare_lband_image.png', 'canvas:1920:300']));
+    await wait(1000);
+    await ev(() => upTickAll('page'));
+    await ev(() => { $('bk-url').value = 'freshfizz.example/diwali'; upBulkUrl('page'); });
+    expect(await ev(() => UPLOADERS.page.rows.map(r => r.details.landing_url)), 'passing only, in full')
+      .toEqual(['https://freshfizz.example/diwali', 'https://freshfizz.example/diwali', '']);
+    await ev(() => upTickNone('page'));
+    await ev(() => upTick('page', UPLOADERS.page.rows[2].key));
+    await ev(() => [...document.querySelectorAll('.ul-bar .link.danger')].find(b => /Remove/.test(b.textContent)).click());
+    await wait(300);
+    expect(await ev(() => document.querySelectorAll('.ul-row').length), 'removed').toBe(2);
+    expect(await ev(() => document.querySelector('.ul-bar').textContent), 'counted again').toContain('2 files');
+    // the row says it opens: Open, in words, beside Remove
+    expect(await ev(() => [...document.querySelector('.ul-row .ul-acts').querySelectorAll('.link')].map(b => b.textContent.trim())), 'its acts').toEqual(['Open', 'Remove']);
+    await ev(() => document.querySelector('.ul-row .ul-acts .link').click());
+    await wait(400);
+    expect(await ev(() => !$('side').hidden && !!$('upSideBody')), 'the side sheet').toBeTruthy();
+    await ev(() => upSideLang('page', UPLOADERS.page.rows[0].key, 'hi'));
+    await ev(() => closeSheet());
+    expect(await ev(() => document.querySelector('.ul-row .ul-c.unset, .ul-row [id^="lc-"]')?.textContent || ''), 'on the row').toContain('Hindi');
+  },
+});
+
+test({
+  id: 'CV-32', journey: J,
+  title: 'Saving clears the ticks, and the Creatives room lists the newest first — what was just uploaded is at the top',
+  given: 'Two passing files, both ticked',
+  when: 'They are saved, then the Creatives room is opened',
+  then: 'The selection is cleared as soon as saving starts; the room’s first rows are the two just saved, newest first',
+  async run({ ev, expect, wait }) {
+    await ev(() => { go('creatives'); uploadCreative(); });
+    await wait(600);
+    await ev(DROP, dropSamples(['banner_image.png>freshfizz_newest_a.png', 'spare_lband_image.png>freshfizz_newest_b.png']));
+    await wait(1000);
+    await ev(() => { upSetAdvertiser('page', 'adv_1003'); upTickAll('page'); });
+    expect(await ev(() => UPLOADERS.page.ticked.size), 'ticked').toBe(2);
+    const at = await ev(() => { upSave('page'); return { size: UPLOADERS.page.ticked.size, rows: document.querySelectorAll('.ul-row.ticked').length }; });
+    expect(at, 'cleared when saving starts').toEqual({ size: 0, rows: 0 });
+    await wait(1800);
+    await ev(() => go('creatives'));
+    await wait(800);
+    const top = await ev(() => [...document.querySelectorAll('#list-creatives tbody tr b')].slice(0, 2).map(b => b.textContent));
+    expect(top, 'newest first').toEqual(['freshfizz_newest_b', 'freshfizz_newest_a']);
   },
 });

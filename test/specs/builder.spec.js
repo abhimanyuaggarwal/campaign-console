@@ -40,14 +40,14 @@ test({
   title: 'One page: every section open, the act in the head, targeting is properties then viewing',
   given: 'A new campaign on a deal',
   when: 'An ad type is chosen',
-  then: 'Campaign · Targeting · Delivery · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams',
+  then: 'Campaign · Targeting · On screen · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'before: one question').toEqual(['Ad type']);
     await ev(() => setFormat('band'));
     await wait(2400);
     expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'sections')
-      .toEqual(['Campaign', 'Targeting', 'Delivery', 'Creatives']);
+      .toEqual(['Campaign', 'Targeting', 'On screen', 'Creatives']);
     expect(await ev(() => !!document.querySelector('.steprail, .actbar')), 'no wizard').toBeFalsy();
     expect(await ev(() => document.querySelector('.ehead #bookBtn')?.textContent), 'the act').toBe('Book campaign');
     expect(await ev(() => [...document.querySelectorAll('#secWhere .rule > label')].map(x => x.textContent)), 'targeting').toEqual(['Properties', 'Streams']);
@@ -230,23 +230,25 @@ test({
 
 test({
   id: 'BK-10', journey: J,
-  title: 'The first showing is a dial ad-ops sets, and leads Delivery',
+  title: 'The first showing is a dial ad-ops sets, and leads On screen',
   given: 'A banner campaign',
-  when: 'The Delivery rows are read',
-  then: 'First at is the first row, starts at 30 seconds, and Frequency counts from it',
+  when: 'The On screen section is read',
+  then: 'It is titled On screen (the campaign page’s word); First at is the first control, starts at 30 s, and the 30-minute view counts from it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
     await wait(900);
-    const labels = await ev(() => [...document.querySelectorAll('#secDelivery .rule > label')].map(l => l.textContent.trim()));
-    expect(labels[0], 'first row').toBe('First at');
+    expect(await ev(() => document.querySelector('#secDelivery h2')?.textContent), 'the page’s word').toBe('On screen');
+    const labels = await ev(() => [...document.querySelectorAll('#secDelivery .os-dial > .k')].map(l => l.textContent.trim()));
+    expect(labels.slice(0, 3), 'the controls, in the page’s order').toEqual(['First at', 'On screen', 'Repeats every']);
     expect(await ev(() => B.exposure.first_at_s), 'default').toBe(30);
-    const freq = await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Frequency/.test(r.textContent))?.textContent || '');
-    expect(freq, 'derived').toContain('6 times in a 30-minute view');
+    expect(await ev(() => document.querySelector('#os-first_at_s .pickbtn')?.textContent.trim()), 'in the controls’ units').toContain('30 s');
+    const foot = () => ev(() => document.querySelector('#secDelivery .tl-foot')?.textContent || '');
+    expect(await foot(), 'derived').toContain('6 showings in a 30-minute view');
     await ev(() => setDial('gap_s', 600));
     await wait(300);
-    const after = await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Frequency/.test(r.textContent))?.textContent || '');
-    expect(after, 'follows the dial').toContain('3 times');
+    expect(await foot(), 'follows the dial').toContain('3 showings');
+    expect(await ev(() => document.querySelector('#os-gap_s .pickbtn')?.textContent.trim()), 'minutes said as minutes').toContain('10 min');
   },
 });
 
@@ -254,16 +256,16 @@ test({
   id: 'BK-11', journey: J,
   title: 'Where it sits is the player’s layout — a fact, never a dial, shown in the rail’s player',
   given: 'An L-band campaign',
-  when: 'The Delivery rows and the rail are read',
-  then: 'A "Drawn as" row names L-band 50, no corner or size dial is offered, and the rail’s player draws it',
+  when: 'The On screen section and the rail are read',
+  then: 'A Position fact names L-band 50, no corner or size dial is offered, and the rail’s player draws it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('lband'));
     await wait(900);
-    const labels = await ev(() => [...document.querySelectorAll('#secDelivery .rule > label')].map(l => l.textContent.trim()));
-    expect(labels.includes('Drawn as'), 'a fact row').toBeTruthy();
-    expect(labels.some(l => /programme sits|Width it keeps|Sits along/.test(l)), 'no geometry dial').toBeFalsy();
-    expect(await ev(() => [...document.querySelectorAll('#secDelivery .rule')].find(r => /Drawn as/.test(r.textContent))?.textContent), 'names the layout').toContain('L-band 50');
+    const dials = await ev(() => [...document.querySelectorAll('#secDelivery .os-dial')].map(d => d.textContent.replace(/\s+/g, ' ').trim()));
+    expect(dials.find(d => d.startsWith('Position')), 'a fact').toContain('L-band 50');
+    expect(await ev(() => !!document.querySelector('#secDelivery .os-dial:last-child .picker')), 'not a dial').toBeFalsy();
+    expect(dials.some(l => /programme sits|Width it keeps|Sits along/.test(l)), 'no geometry dial').toBeFalsy();
     expect(await ev(() => !!document.querySelector('#railPrev #heroPrev .stage')), 'drawn in the rail').toBeTruthy();
     expect(await ev(() => Object.keys(B.exposure).some(k => ['corner', 'content_w', 'content_h', 'edge'].includes(k))), 'no geometry stored').toBeFalsy();
   },

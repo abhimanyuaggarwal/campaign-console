@@ -1,7 +1,7 @@
 /* ═════ builder.js — the campaign editor core: state (B), the ways in, the head, the rail, availability, book/save. ═════
 
    One page since 2 Dec 2026 (decision 4: ad-ops books campaigns all day, and a four-step wizard is
-   for first-timers). Every section is open at once — Campaign · Targeting · Delivery · Creatives
+   for first-timers). Every section is open at once — Campaign · Targeting · On screen · Creatives
    (builder-where.js, builder-creative.js) — the answer sits beside them in the rail (is the zone
    free, will it fit, what the viewer sees, what this edit changes), and the act is in the sticky head.
    Booking stays control plane: no availability answer, no Book (CLAUDE.md principle 3).
@@ -142,7 +142,7 @@ function changeList() {
   if (!same(sorted(a.t.properties), sorted(b.t.properties))) out.push('Properties changed');
   if (!same(sorted(a.t.streams), sorted(b.t.streams))) out.push('Streams changed');
   if (a.t.daypart !== b.t.daypart || !same(a.t.daypart_by, b.t.daypart_by)) out.push('Daypart changed');
-  if (a.placement !== b.placement || !same(a.exposure, b.exposure)) out.push('Delivery changed');
+  if (a.placement !== b.placement || !same(a.exposure, b.exposure)) out.push('On screen changed');
   if (!same(a.creatives, b.creatives)) out.push('Creatives changed');
   if (a.rotation !== b.rotation) out.push(`Rotation → ${(S.rotations || []).find(r => r.id === b.rotation)?.name || b.rotation}`);
   return out;

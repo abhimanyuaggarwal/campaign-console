@@ -177,7 +177,8 @@ function scheduleLine(c) {
   if (!e) return '—';
   const move = e.motion ? ` · ${e.motion === 'flip' ? 'flip' : 'crawl'}` : '';
   const first = e.first_at_s ? ` · first at ${everyWords(e.first_at_s)}` : '';
-  return `${e.hold_s}s every ${everyWords(e.gap_s)}${first}${move}`;
+  const turns = c.rotation === 'carousel' ? ` · carousel ${e.flip_s}s each` : '';
+  return `${e.hold_s}s every ${everyWords(e.gap_s)}${first}${move}${turns}${e.on_cue ? ' · on cue' : ''}`;
 }
 
 /* Where a campaign can actually be shown — the live players whose setup carries this console's line.

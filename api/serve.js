@@ -76,19 +76,47 @@ function takeTheTurn(ranked, session, day) {
 let served = 0;
 const servingId = () => `cc-${Date.now().toString(36)}-${(++served).toString(36)}`;
 
-/* Which of a campaign's creatives this session gets. Random but stable: the session id seeds the
-   draw, so one viewer meets the same file every time it asks and many viewers split the way the
-   rotation says. "One after another" needs a sequence we only hold where we hold a session, and a
-   live stream is stitched — so it takes the same stable draw, as the rotation's own note says. */
-function chooseCreative(c, files, session) {
+/* Which of a campaign's creatives this showing gets. The session id seeds the draw, so many viewers
+   split the way the rotation says. A REAL ROUND ROBIN (8 Dec 2026): the player says which showing of
+   the session this is (`showing`, from 0) and Sequential moves one creative along each time; Even and
+   Weighted draw afresh each showing. Without the count a viewer meets one creative throughout — the
+   answer says the count is missing rather than pretending to rotate. */
+function chooseCreative(c, files, session, showing) {
   const h = hash(`${session}|${c.id}`);
+  if (showing != null && (c.rotation === 'order' || c.rotation === 'carousel')) return files[(h + showing) % files.length];
+  const draw = showing == null ? h : hash(`${session}|${c.id}|${showing}`);
   if (c.rotation === 'share' && files.some(a => a.share)) {
     const total = files.reduce((t, a) => t + (a.share || 0), 0);
-    let r = (h % 1000) / 1000 * total;
+    let r = (draw % 1000) / 1000 * total;
     for (const a of files) { r -= a.share || 0; if (r <= 0) return a; }
   }
-  return files[h % files.length];
+  return files[draw % files.length];
 }
+
+/* A CAROUSEL SHOWING (8 Dec 2026): as many turns of `flip_s` as the hold fits, the creatives in the
+   campaign's order, starting where this viewer's last showing stopped; the last turn takes whatever
+   seconds are left over. With one creative that can air here, it holds the whole showing. */
+function carouselOf(c, files, session, showing) {
+  const { hold_s, flip_s } = c.exposure;
+  if (files.length === 1) return [{ a: files[0], for_s: hold_s }];
+  const turns = Math.max(1, Math.floor(hold_s / flip_s));
+  const start = hash(`${session}|${c.id}`) + (showing ?? 0) * turns;
+  return Array.from({ length: turns }, (_, i) => ({ a: files[(start + i) % files.length],
+    for_s: i === turns - 1 ? hold_s - flip_s * (turns - 1) : flip_s }));
+}
+
+/* A cue is picked up by the players polling for it inside this many seconds of being fired; after
+   that, a viewer arriving late would meet a moment that has passed. */
+export const CUE_PICKUP_S = 10;
+
+const creativePayload = f => ({
+  id: f.id, url: f.url || null, poster: f.file?.poster || null,
+  kind: f.file?.kind || ((f.file?.type || 'image/').split('/')[0]),
+  width: f.file?.width || null, height: f.file?.height || null,
+  trackers: f.trackers || [],
+  // a tap opens the advertiser's website when the creative carries one (30 Nov 2026, user call)
+  click_url: f.landing_url || null,
+});
 
 /* Two of the player's moments ask this console (30 Nov 2026): the out-stream slot of a live surface
    asks for an overlay, and the pre-roll break asks for a video spot. Same facts, same targeting, same
@@ -108,6 +136,13 @@ export function answerFor(q = {}, slotAsked) {
      answered as if the fact were known. */
   const missing = FIELDS_FOR[slot].filter(k => q[k] === undefined || q[k] === null || q[k] === '');
   if (missing.length) return { status: 422, body: done({ answer: 'none', reason: 'REQUEST_INCOMPLETE', missing }) };
+
+  // which showing of this session it is, counted from 0 — optional, and refused when it is not a count
+  const showing = q.showing === undefined || q.showing === null || q.showing === '' ? null : Number(q.showing);
+  if (showing !== null && !(Number.isInteger(showing) && showing >= 0)) {
+    return { status: 422, body: done({ answer: 'none', reason: 'SHOWING_INVALID', found: q.showing,
+      hint: 'showing counts this session’s showings from 0' }) };
+  }
 
   // an ad owns the screen; nothing goes over it
   if (slot === 'outstream' && truthy(q.ad_playing)) return none('AD_PLAYING');
@@ -179,24 +214,45 @@ export function answerFor(q = {}, slotAsked) {
 
   const ranked = eligible.map(c => ({ c, files: playable(c) })).filter(x => x.files.length)
     .sort((a, b) => (a.c.created_at - b.c.created_at) || (a.c.id < b.c.id ? -1 : 1));
+
+  /* ON CUE (8 Dec 2026, user call). Live ops fired this campaign at a moment; the player polled for it
+     (GET /v2/cues/now) and asks with its id. It is answered only where it was fired, while it can still
+     be picked up, to a viewer the campaign may reach — and never over an exclusive that holds this
+     session. A cue skips the contested turn: a person chose it. */
+  let pick = null, cue = null;
+  if (q.cue_id) {
+    cue = db.cues.find(x => x.id === q.cue_id);
+    if (!cue) return none('CUE_UNKNOWN', { found: q.cue_id });
+    const now = q.at ? new Date(q.at).getTime() : Date.now();
+    if (now > cue.at + CUE_PICKUP_S * 1000) return none('CUE_OVER', { cue_id: cue.id });
+    if (cue.property !== property.id || (kind && kind !== cue.live_kind)) {
+      return none('CUE_NOT_HERE', { cue: { property: cue.property, live_kind: cue.live_kind } });
+    }
+    if (!kind) return none('NEEDS_LIVE_KIND', { cue_id: cue.id });
+    pick = ranked.find(x => x.c.id === cue.campaign_id);
+    if (!pick) return none('CUE_NOT_FOR_THIS_VIEWER', { cue_id: cue.id, skipped });
+    const holder = ranked.find(x => x.c.deal_type === 'exclusivity' && x.c.id !== pick.c.id);
+    if (holder) return none('ZONE_HELD', { cue_id: cue.id, held_by: holder.c.id });
+  }
   if (!ranked.length) return none('NOTHING_BOOKED', { property: property.id, platform, skipped });
 
-  const { c, files } = takeTheTurn(ranked, q.session_id, clock.day);
-  const f = creative(chooseCreative(c, files, q.session_id).creative_id);
+  const { c, files } = pick || takeTheTurn(ranked, q.session_id, clock.day);
+  const carousel = slot === 'outstream' && c.rotation === 'carousel' ? carouselOf(c, files, q.session_id, showing) : null;
+  const f = creative((carousel ? carousel[0].a : chooseCreative(c, files, q.session_id, showing)).creative_id);
   const ag = agreement(c.agreement_id);
   if (slot === 'preroll') return { status: 200, body: done(spotAnswer(c, f, ag, { property, platform, surface, skipped })) };
+  // a rotation that moves along a viewer's showings cannot move without the count — said, not hidden
+  const moving = c.rotation === 'order' || c.rotation === 'carousel' || c.rotation === 'even' || c.rotation === 'share';
   return { status: 200, body: done({
     answer: 'overlay',
+    trigger: cue ? 'cue' : 'timed', ...(cue ? { cue_id: cue.id } : {}),
     campaign_id: c.id, agreement_id: c.agreement_id, advertiser_id: ag?.advertiser_id || null,
     format: c.format, placement: c.placement, layout: layoutPayload(c.format),
-    creative: {
-      id: f.id, url: f.url || null, poster: f.file?.poster || null,
-      kind: f.file?.kind || ((f.file?.type || 'image/').split('/')[0]),
-      width: f.file?.width || null, height: f.file?.height || null,
-      trackers: f.trackers || [],
-      // a tap opens the advertiser's website when the creative carries one (30 Nov 2026, user call)
-      click_url: f.landing_url || null,
-    },
+    creative: creativePayload(f),
+    ...(carousel ? { carousel: carousel.map(t => ({ ...creativePayload(creative(t.a.creative_id)), for_s: t.for_s })) } : {}),
+    rotation: c.rotation, showing,
+    ...(showing === null && moving && files.length > 1
+      ? { hint: 'Send showing (0, 1, 2 …) for this session so the rotation moves along' } : {}),
     exposure: c.exposure,
     /* "Exclusive" on an overlay (user call, 1 Nov 2026): no other ad in this session while it holds.
        The player acts on the flag; the console only states it. */

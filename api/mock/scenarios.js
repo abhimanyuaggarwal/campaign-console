@@ -42,7 +42,8 @@ function demo() {
   // Special Live never carries a daypart (principle 4) — an event airs when it airs
   const cmp1 = campaign({ agreement_id: ag1.id, name: 'L-band through the cricket',
     format: 'lband', deal_type: 'exclusivity', goal: null, placement: 'around',
-    exposure: { hold_s: 20, gap_s: 480 },
+    // the sponsor's moments: live ops shows it at a wicket or a timeout, on top of every 8 minutes
+    exposure: { hold_s: 20, gap_s: 480, on_cue: true },
     targeting: normaliseTargeting({ properties: ['cb', 'toi'], streams: ['special'] }),
     flight: { starts, ends }, delivered: 41200, status: 'live', created_at: before(starts, 2, 15) });
   cmp1.history = [{ at: cmp1.created_at, by: OWNER, changes: ['Campaign booked'] }];

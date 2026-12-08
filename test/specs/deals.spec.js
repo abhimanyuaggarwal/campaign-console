@@ -206,7 +206,7 @@ test({
     await ev(() => { document.getElementById('agPO').value = 'MSIL/DEC/9001'; });
     await ev(() => saveAgreement());
     await wait(1200);
-    expect(await ev(() => document.querySelector('.dl-hist')?.innerText || ''), 'in the history').toContain('MSIL/DEC/9001');
+    expect(await ev(() => document.querySelector('.rec-hist')?.innerText || ''), 'in the history').toContain('MSIL/DEC/9001');
 
     await menu();
     await pick(/Cancel deal/);

@@ -40,6 +40,8 @@ without a confirmation that names the campaigns on air behind it.
 | `ad_playing` | `true` / `false` | `true` → `none`; the player also hides the overlay the moment an ad starts |
 | `live_kind` | `fast` · `special` · `loop` | **Needed in phase 1, unless `content_id` comes.** Live is bought by property and kind of viewing (nothing by name — events enter the catalogue minutes before they air), so a campaign bought on Special Live only cannot be matched to a session the console cannot place: it is skipped `NEEDS_LIVE_KIND`, never guessed. The catalogue entry the player is playing knows which kind it is |
 | `content_id` (optional) | the stream's id in the Slike catalogue | Either this or `live_kind`: with it the console reads the kind from the catalogue. Needed for its own sake only the day the console sells one named stream — please keep it in reach |
+| `showing` (asked of you, 8 Dec 2026) | `0`, `1`, `2` … — this session's count of overlay asks | **Please send it.** It is what moves a rotation along: Sequential gives the next creative each showing, Carousel starts where the viewer's last showing stopped. Without it a viewer meets one creative all session, and the answer carries a `hint` saying so. A count the player keeps — no identity |
+| `cue_id` (8 Dec 2026) | the id from `GET /v2/cues/now` | Only when asking for a cue — see *Cues* below |
 
 A request missing a fact is refused `422 REQUEST_INCOMPLETE` with the fields named. The player then
 shows nothing — never a default.
@@ -49,7 +51,9 @@ shows nothing — never a default.
 `overlay`: `format` (`lband` · `band` · `ticker`), `placement` (`around` · `over` · `crawl`), the
 `layout` (`id` — your display-slot key — `name`, and the console's drawing of it as `geometry`), the
 `creative` (`url`, `kind` still/gif/video, `poster`, `width`, `height`, `trackers[]`), the `exposure`
-(`first_at_s`, `hold_s`, `gap_s`), `exclusive_session`, `answered_in_ms`.
+(`first_at_s`, `hold_s`, `gap_s`, and for a carousel `flip_s`), `exclusive_session`, `answered_in_ms`,
+`rotation`, `trigger` (`timed` or `cue`) and — **a carousel only** (8 Dec 2026) — `carousel`: every
+creative for this showing in order, each with `for_s` (the last takes what is left of the hold).
 
 `none` with a `reason`: `AD_PLAYING` · `SURFACE_NOT_WIRED` · `NOTHING_BOOKED` · `CONTENT_TYPE_NOT_SOLD`
 · `PROPERTY_UNKNOWN` · `PLATFORM_UNKNOWN` · `CONTENT_UNKNOWN`. Each is final for this request; ask again
@@ -65,7 +69,21 @@ What the player does with it:
 4. **`exclusive_session: true` → no other ad in this session** — no break fill, no out-stream banner —
    for the **whole session** (confirmed by product, 1 Nov). Hiding the overlay while an ad plays is the
    player's own rule and stays separate from this flag.
-5. Reports each showing to Slike analytics (`ASK-SLIKE-ANALYTICS.md`), not to the console.
+5. Reports each showing to Slike analytics (`ASK-SLIKE-ANALYTICS.md`), not to the console. **A carousel
+   is one showing and one impression** — report the showing once, not once per turn.
+6. **A carousel** (8 Dec 2026): within the one showing, draw each entry of `carousel` for its `for_s`, in
+   order, swapping in place (no gap, no re-ask); `creative` is the first entry, for a player that cannot
+   draw more than one yet.
+
+### Cues — the moment trigger (8 Dec 2026)
+
+Live ops can show a campaign at a moment it chooses (a wicket, a timeout), on top of its timed schedule.
+While a live stream plays, the player polls `GET /v2/cues/now?property=…&live_kind=…` every `poll_s`
+seconds (5): `{ cue: { id, campaign_id, until, hold_s } | null }`. On a cue it has not taken yet, and only
+if no ad and no overlay is on screen, it asks `/v2/serve` with the usual facts plus `cue_id`; the answer
+is the cue's overlay (`trigger: 'cue'`) or `none` with a reason (`CUE_OVER`, `CUE_NOT_HERE`,
+`CUE_NOT_FOR_THIS_VIEWER`, `ZONE_HELD`, …). A cue is taken for its hold plus a 10-second pick-up window.
+Its showing does not move the timed schedule.
 
 ## 4. The renderer — facts we need from you
 
