@@ -24,7 +24,16 @@ every dimension above, and never blends them. Ids are the console's (`cmp_…`, 
 
 - Per campaign per day: showings, holds, clicks — the campaign page and the report engine.
 - Per campaign per day per property / platform / country / content: the same, for the splits.
-- Freshness: whatever the pipeline allows; the console labels every number with its "as of".
+- Freshness: whatever the pipeline allows; the console labels every number with its "as of" — so each
+  read must say the moment it is counted to. The console shows it as "Counted to 8 Dec, 14:00", and the
+  day it falls on as *so far* (8 Dec 2026, UAT S5).
+- **Taps by ad id — now needed before the pilot (8 Dec 2026, UAT S3).** `overlay_clicked`, and a spot's
+  click-through, per campaign id × creative id × day, split like the rest. A creative can carry a
+  website a tap opens, and the first question from a client who paid for that is the CTR: the console
+  now shows a counted **Taps** column and a derived **CTR** in Reports and on the campaign page, and the
+  mock stands in for these counts until yours arrive.
+- **Completes, named as such.** `overlay_held` (and a spot's `adfinished`) is reported as
+  **Completed** — never "views", which buyers read as viewable impressions (UAT S2).
 
 ## 3. The live filter — please confirm
 

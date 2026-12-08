@@ -1005,6 +1005,15 @@
 #delivBox .big { font-size:22px; font-weight:700; letter-spacing:-.01em; color:var(--ink); font-variant-numeric:tabular-nums; }
 .pbar.wide { width:100%; height:6px; margin:2px 0 4px; }
 .cp-report { align-self:flex-start; font-size:var(--t-xs); }
+/* the numbers under the bar (UAT S1, S3, S4): micro-label over value, side by side */
+.dfacts { display:flex; flex-wrap:wrap; gap:10px 28px; margin:2px 0; }
+.dfacts > div { display:flex; flex-direction:column; gap:3px; }
+.dfacts .dk { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); }
+.dfacts .dv { font-size:var(--t-sm); font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums; }
+/* today's bar is only so far (UAT S5) — pale, and marked over the end of the trend */
+.sparkbox { position:relative; }
+.sparkbox .sofar { position:absolute; right:0; top:-8px; font-size:10px; font-weight:600; color:var(--ink-faint); }
+.spark-foot { display:flex; justify-content:space-between; gap:12px; }
 
 /* the terms: micro-label and value, in two aligned columns */
 .downs { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:7px 18px; align-items:baseline; margin-top:4px; }
@@ -1484,3 +1493,36 @@ a.rowlink:focus-visible { outline:2px solid var(--accent); outline-offset:2px; b
 /* a button working on a request: still where it was, visibly busy, not pressable twice (P12) */
 .btn[aria-busy="true"] { opacity:.7; cursor:progress; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+/* a field near its limit counts down to it (UAT S15) */
+.lencnt { align-self:flex-end; font-size:11px; font-weight:600; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.lencnt.full { color:var(--warn); }
+
+/* ---------- 1024 px and 200% zoom (8 Dec 2026, UAT S13) ----------
+   1280 and wider were already clean. Below that: a name column gives way before any other (it cuts
+   with an ellipsis, and the whole name shows on hover — a11y.js), the editor keeps its rail beside the
+   form down to 900 px, and below 900 the band keeps only what it needs so the profile menu stays on
+   screen; a table that still cannot fit scrolls inside its own card, never the page. */
+#list-creatives td:first-child, #list-book td:first-child, #list-campaigns td:first-child, #list-deals td:first-child {
+  max-width:0; width:36%; }
+#list-creatives td:first-child b, #list-book td:first-child b, #list-campaigns td:first-child b, #list-deals td:first-child b {
+  display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:1240px) {
+  .builder { grid-template-columns:minmax(0,1fr) 320px; }
+  .builder .rule { grid-template-columns:128px minmax(0,1fr); }
+  .vday .seg i { display:none; }               /* the hours stay on the button's title */
+}
+@media (max-width:1120px) {
+  .builder .rail { position:sticky; max-height:calc(100vh - 152px); }
+}
+@media (max-width:900px) {
+  .builder { grid-template-columns:1fr; }
+  .builder .rail { position:static; max-height:none; }
+  .brand-t, .nav-ico { display:none; }
+  #list-creatives, #list-book, #list-campaigns, #list-deals, .tw { overflow-x:auto; }
+  .page-head, .ehead { flex-wrap:wrap; }
+  /* the room's four columns fit at 200%: the fix button drops under the reason instead of off the edge */
+  .booktbl { min-width:0; }
+  .attn { flex-wrap:wrap; gap:6px; }
+  .attn .w { flex-basis:100%; }
+}

@@ -55,6 +55,8 @@ const today = () => dayAt(Date.now());
 const addDays = (iso, d) => new Date(Date.parse(iso + 'T00:00:00Z') + d * 864e5).toISOString().slice(0, 10);
 
 const fmtDate = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+// when Slike's counts were last read, on the business clock — "8 Dec, 14:00" (UAT S5)
+const countedWords = ms => `${fmtDate(dayAt(ms))}, ${new Date(ms + 330 * 60000).toISOString().slice(11, 16)}`;
 
 const kb = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
 

@@ -35,7 +35,8 @@ async function viewReporting() {
 
 async function paintReportList() {
   const r = await API.reports.list();
-  RP.saved = r.ok ? r.body.reports : [];
+  // a saved report the room cannot read is left out, never allowed to blank the room (UAT S16)
+  RP.saved = (r.ok ? r.body.reports : []).filter(x => x.config?.dimensions?.length && x.config?.metrics?.length);
   S.reports = RP.saved; paintNav();
   const dimName = id => RP.schema.dimensions.find(d => d.id === id)?.name || id;
   const metName = id => RP.schema.metrics.find(m => m.id === id)?.name || id;
@@ -274,7 +275,8 @@ function paintResult() {
     box.innerHTML = `<div class="card"><div class="empty"><b>${RP.busy ? 'Running…' : 'Nothing run yet'}</b></div></div>`;
     return;
   }
-  const fmtv = (v, col) => v == null ? '—' : col?.unit === '%' ? v + '%' : num(v);
+  // a rate to the places it is worked out to: CTR to two (0.42%), the rest to one
+  const fmtv = (v, col) => v == null ? '—' : col?.unit === '%' ? `${v.toFixed(col.id === 'ctr' ? 2 : 1)}%` : num(v);
   const metCols = d.columns.filter(c => c.kind !== 'dimension');
   box.innerHTML = `
     <div class="card qresult">
@@ -295,7 +297,7 @@ function paintResult() {
         </tr></tfoot>` : ''}
       </table></div>
     </div>
-    <div class="smallnote" style="margin-top:12px">Counted by Slike analytics</div>`;
+    <div class="smallnote" style="margin-top:12px">Counted by Slike${d.counted_to ? ` to ${countedWords(d.counted_to)}` : ''}</div>`;
 }
 
 async function saveThisReport() {

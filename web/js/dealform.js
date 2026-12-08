@@ -37,18 +37,19 @@ function dealSheet(d) {
           ${d ? `<input value="${esc(d.advertiser)}" disabled title="A deal stays with its advertiser">`
             : selectHtml('agAdv', [...S.advertisers.map(a => ({ value: a.id, label: a.name, note: a.category || '' })),
               { value: '__new', label: '＋ New advertiser…' }],
-              { search: 'Search advertisers', onPick: agAdvChanged })}</div>
+              // nobody is chosen for you (UAT S8) — the upload screen makes you choose too
+              { search: 'Search advertisers', onPick: agAdvChanged, value: '', placeholder: 'Choose…' })}</div>
         <div class="field"><label>Buying through</label>
           ${selectHtml('agAgency', [{ value: '', label: 'Direct — no agency' }, ...agencies.map(a => ({ value: a, label: a }))],
             { search: 'Search agencies', value: d ? d.agency || '' : undefined })}</div>
       </div>
       <div class="cols" id="agNewAdvRow" hidden>
-        <div class="field"><label>New advertiser</label><input id="agAdvNew" placeholder="Advertiser name"></div>
+        <div class="field"><label>New advertiser</label><input id="agAdvNew" maxlength="80" placeholder="Advertiser name"></div>
         <div class="field"><label>Sector</label>
           ${selectHtml('agAdvCat', (inv.categories || []).map(c => ({ value: c, label: c })))}</div>
       </div>
       <div class="field"><label>Deal name</label>
-        <input id="agName" placeholder="Arena — year-end push" value="${esc(d?.name || '')}"></div>
+        <input id="agName" maxlength="120" value="${esc(d?.name || '')}"></div>
       <div class="field"><label>Dates</label>
         ${done ? `<input value="${fmtDate(d.starts)} – ${fmtDate(d.ends)}" disabled title="${d.status === 'cancelled' ? 'Cancelled' : 'Closed'} — its dates stay as they were">`
           : pickerHtml('pkDeal', `${fmtDate(AGD.range.starts)} – ${fmtDate(AGD.range.ends)}`, 0, null,
@@ -63,7 +64,7 @@ function dealSheet(d) {
       <button type="button" class="morelink" onclick="agMore()" id="agMoreBtn">${AGD.more ? '− Billing &amp; contact' : '＋ Billing &amp; contact'}</button>
       <div id="agMoreBox" ${AGD.more ? '' : 'hidden'}>
         <div class="cols">
-          <div class="field"><label>PO / IO number</label><input id="agPO" placeholder="MSIL/YE/4471" value="${esc(d?.po_number || '')}"></div>
+          <div class="field"><label>PO / IO number</label><input id="agPO" maxlength="80" value="${esc(d?.po_number || '')}"></div>
           <div class="field"><label>Payment terms</label>
             ${selectHtml('agTerms', [{ value: '', label: 'Not set' },
               ...(inv.payment_terms || []).map(t => ({ value: t, label: t,
@@ -71,8 +72,8 @@ function dealSheet(d) {
               { value: d ? d.payment_terms || '' : undefined })}</div>
         </div>
         <div class="cols">
-          <div class="field"><label>Client contact</label><input id="agContactName" placeholder="Name" value="${esc(d?.contact_name || '')}"></div>
-          <div class="field"><label>Their email</label><input id="agContact" type="email" placeholder="name@agency.com" value="${esc(d?.contact || '')}"></div>
+          <div class="field"><label>Client contact</label><input id="agContactName" maxlength="80" placeholder="Name" value="${esc(d?.contact_name || '')}"></div>
+          <div class="field"><label>Their email</label><input id="agContact" type="email" maxlength="120" placeholder="name@agency.com" value="${esc(d?.contact || '')}"></div>
         </div>
       </div>
       <div class="err" id="agErr" style="color:var(--red);font-size:var(--t-xs)"></div>
@@ -97,6 +98,7 @@ function agMore() {
 async function saveAgreement() {
   if (AGD.editing) return saveDealEdit();
   let advertiser_id = selValue('agAdv');
+  if (!advertiser_id) { $('agErr').textContent = 'Choose the advertiser'; return; }
   if (advertiser_id === '__new') {
     const name = $('agAdvNew').value.trim();
     if (!name) { $('agErr').textContent = 'Name the advertiser'; return; }

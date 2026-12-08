@@ -297,7 +297,7 @@ function footHtml(c, v, state) {
 /* ---------- the record ---------- */
 
 async function renameCreative() {
-  const name = await askName({ title: 'Rename this creative', label: 'Name', value: CM.c.name, confirm: 'Rename' });
+  const name = await askName({ title: 'Rename this creative', label: 'Name', value: CM.c.name, confirm: 'Rename', max: 60 });
   if (!name || name === CM.c.name) return;
   const r = await API.creatives.update(CM.c.id, { name });
   if (!r.ok) return toast(r.body?.hint || 'Could not rename it', true);

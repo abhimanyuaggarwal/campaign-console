@@ -68,6 +68,7 @@ function demo() {
 
   const banner = creativeRecord({ format: 'band', name: 'arena_banner', advertiser_id: maruti.id,
     trackers: [{ event: 'impression', url: 'https://tps.doubleverify.example/visit.jpg?ctx=1' }],
+    landing_url: 'https://marutisuzuki.example/arena/offers',   // a tap opens it, so its taps are counted (UAT S3)
     file: { name: 'arena_banner.png', type: 'image/png', bytes: 96_000, width: 1920, height: 320 },
     created_at: before(starts, 4, 16) });
   const ticker = creativeRecord({ format: 'ticker', name: 'Arena — 0% interest', advertiser_id: maruti.id,
@@ -92,6 +93,7 @@ function demo() {
      library's one "Needs a fix" (1 Dec 2026: saving is the approval, so nothing waits for a person).
      Allocated last, so every older id stays put. */
   const arenaSpot = w.creatives.find(c => c.format === 'spot' && c.advertiser_id === maruti.id);
+  arenaSpot.landing_url = 'https://marutisuzuki.example/arena/offers';
   const cmp3 = campaign({ agreement_id: ag2.id, name: 'Arena spot — before the news',
     format: 'spot', goal: 800000, placement: 'preroll', exposure: null,
     targeting: normaliseTargeting({ properties: ['toi', 'et', 'nbt'], streams: ['fast', 'loop'] }),
@@ -146,7 +148,8 @@ function demo() {
   book({ name: 'Arena spot — Maharashtra Times', format: 'spot', placement: 'preroll', exposure: null, goal: 300000,
     targeting: normaliseTargeting({ properties: ['mt'], streams: ['special'] }),
     flight: { starts: addDays(today(), -4), ends } }, arenaSpot);
-  book({ name: 'Arena banner — Times Now weekend', goal: 500000,
+  // sized to what Times Now's loop lives offer over its flight (≈2.2L counted) — it needs a creative, nothing more
+  book({ name: 'Arena banner — Times Now weekend', goal: 150000,
     targeting: normaliseTargeting({ properties: ['tn'], streams: ['loop'] }),
     flight: { starts: addDays(today(), 2), ends } });
   book({ name: 'Arena banner — Times Now evenings', goal: 200000,

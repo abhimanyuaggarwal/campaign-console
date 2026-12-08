@@ -238,13 +238,24 @@ edit record themselves. Delivery already counted is never altered by an edit.
 Choose **rows**, **columns** and **filters**, run it, and get a table you can save, re-run and export.
 No screen of someone else's opinions about which five numbers matter.
 
-- **Rows** — any of Date · Campaign · Deal · Advertiser · Ad type · Property · Platform · Section ·
-  What was playing · Country, in any order, as many as you like. Each becomes a column.
-- **Columns** — Impressions and Watched to the end are **counted**; Completion rate and Share are
-  **derived**, and the picker says which is which.
+- **Rows** — any of Date · Campaign · Deal · Advertiser · Ad type · Property · Event or channel ·
+  Distribution partner, in any order, as many as you like. Each becomes a column.
+- **Columns** (8 Dec 2026, UAT S2–S3) — **Impressions**, **Completed** (still on screen when its time
+  ran out — a spot watched to its end, an overlay held for its hold; never "Views", which this trade
+  reads as a viewable impression) and **Taps** (the viewer opened the creative's website — counted only
+  where a tap opens one, and blank, never 0, where nothing could be tapped) are **counted**; **Completion
+  rate** and **CTR** are **derived**, worked out from two counts in the same row (CTR over the impressions
+  that could be tapped; a total's from the totals, never an average of rows), and the picker says which
+  is which.
 - **Filters** — the same dimension list, so the two can never drift apart. Values are offered from the
   delivery that actually exists, not a hardcoded list.
-- **Saved reports** — name it, come back, re-run it. Two ship as examples.
+- **Saved reports** — name it, come back, re-run it. Two ship as examples. A saved report must be one
+  that can run — known rows and columns, at least one of each (`REPORT_INVALID`, UAT S16); the list
+  leaves out anything it cannot read rather than going blank.
+- **When it was counted** — the foot says "Counted by Slike to 8 Dec, 14:00" (UAT S5).
+- **The CSV** (UAT S11) carries an id column after every Campaign, Deal and Advertiser column, so two of
+  the same name stay apart, and a name that starts with `=` `+` `-` `@` is written with a leading quote so
+  a spreadsheet shows it rather than running it.
 
 **Running is explicit.** A real query costs something, so nothing fires on a click. Edits stage up,
 the primary button turns from *Up to date* into **Run report**, and a banner over the results says
@@ -266,6 +277,11 @@ morning belongs on the thing being checked; the thing you build once and re-run 
 
 **A campaign's `delivered` counter is set FROM the fact rows**, never maintained beside them, so the
 sheet, the deal and any report cannot disagree.
+
+**Counts say when they were taken** (8 Dec 2026, UAT S5). Slike's counts arrive through the day, so the
+delivery card's foot says "Counted to 8 Dec, 14:00", and the day they were read on is only so far: its
+bar is pale and marked **so far**. The mock reads its counts once, when the world is built — a server
+left running past midnight says yesterday's time instead of passing it off as today's.
 
 Every figure is counted or is arithmetic on counted figures. The one forecast — projected finish —
 says so on screen.
@@ -289,7 +305,9 @@ and its mark is where the goal × the share of the flight gone says it should be
 | **No creative** | Booked, and nothing attached can play — named before its first day |
 | **Not placed** | Booked, and no player on its properties carries its line (names them) |
 | **Creative processing** | Every creative it holds is still with Slike |
+| **Paused** | Paused while it still owes impressions in a flight not yet over — since when, and what it owes (8 Dec 2026, UAT S6: a pause is somebody's choice, the goal doesn't pause with it) |
 | **Behind** | Counted delivery at or under 95% of what is due by today — the campaign page's own pace |
+| **Oversold** | What it is still owed is more than its zone's counted viewing leaves free after what the others in it are owed — the fit card's arithmetic, run for the rest of its flight; owed next to ≈ free (UAT S7). No counted viewing, no flag |
 | **Creative runs out** | Every creative that can play ends before the flight does |
 | **Ended short** | (Ended tab) the impressions owed |
 
@@ -319,7 +337,11 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
 - **Terms** — Deal (a link), Goal, Frequency, Streams, Properties, Placed on, Position (strips only —
   an L-band's L is the L-band), Geo, Daypart.
 - **Delivery** — lakh with the exact figure on hover, the Campaigns room's bar with its due-by-today
-  mark, the daily trend, Build a report. **History** names what moved: `Creative A → B`,
+  mark, the daily trend, Build a report. Under the bar, each with its micro-label and only where it
+  says something (8 Dec 2026, UAT S1/S3/S4): when **Behind**, **Needs a day** (what is left over the
+  days left) next to **Averaging** (over the whole days counted — arithmetic, never a forecast); for a
+  spot, **Watched to the end** and its rate; where a creative opens a website, **Taps** and CTR. The
+  trend's foot says when the counts were read; today's bar is marked so far. **History** names what moved: `Creative A → B`,
   `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted`, flights as days.
 
 Every change saves at once through `PATCH /v2/campaigns/:id` — the editor's own rules (this ad type, this
@@ -329,6 +351,14 @@ one component shared with the editor's Creatives section (`pickCreatives`, `uplo
 ## Rules the code keeps
 
 - A refusal names the number we found next to the number we needed.
+- **Too long is refused, never cut** (8 Dec 2026, UAT S15): a campaign's name holds 80 characters, a
+  creative's 60, a deal's 120 (its PO and agency 80, its contact 80, the email 120), an advertiser's 80,
+  a report's 120 (`LIMITS` in `api/validate.js`); one over is `TEXT_TOO_LONG` with the field, the length
+  found and the most allowed. The console's fields carry the same limits and count down to them once
+  near ("72/80"); a name cut short by its column shows whole on hover.
+- **Pause and resume refuse moves that change nothing** (UAT S10): `ALREADY_PAUSED`, `NOT_PAUSED`, and on
+  a campaign that has run its course `FLIGHT_OVER` or `GOAL_REACHED` — so the history only says what
+  happened, and an ended campaign stays in Ended.
 - **One clock: Indian time** (8 Dec 2026, UAT P2). The server's `today()`, every screen's and serving's
   are the date in India — flights, offers and dayparts turn over at midnight IST, never at UTC's or at
   whatever zone a browser sits in.
@@ -356,7 +386,9 @@ one component shared with the editor's Creatives section (`pickCreatives`, `uplo
   owed. Never what the zone already delivered: a zone's delivery only measures what was sold into it,
   so a busy zone read "nothing fits" whatever its real room (UAT blocker B1, 8 Dec 2026). No counts,
   no card number: "No counted viewing here yet — no forecast." The mock writes the counts from the
-  same per-feed seats delivery draws on; production reads Slike's (docs/ASK-SLIKE-ANALYTICS.md).
+  same per-feed seats delivery draws on, and a campaign's seeded delivery takes only its own share of a
+  feed's day — its daypart's and its countries' — so nothing is counted delivering more than its zone
+  offered it (8 Dec 2026); production reads Slike's (docs/ASK-SLIKE-ANALYTICS.md).
 - Anything that has delivered stays on record: a campaign is ended, never removed; a creative is
   archived, never deleted or moved to another advertiser; a deal is closed or cancelled, never reopened.
 - Empty list means "all of it", on every targeting dimension.
@@ -440,6 +472,14 @@ control, tracked uppercase table heads, 36 px fields, `.btn` = the accent act an
 the pager past ten rows, settings as label-and-control rows — and a campaign is a page under its deal,
 not a drawer.
 
+Since 8 Dec 2026 (UAT S9, S13, S14): **every** state is a dot and a word — Paused, Not placed and No
+creative were filled badges, in tables and page heads alike; the colour says which way it leans (green
+airs, red can't, amber wants a look, blue is with Slike). The console fits **1024 px and 200% zoom**:
+a name column gives way first (ellipsis, the whole name on hover), the editor keeps its rail beside the
+form down to 900 px, below 900 the band drops its wordmark and icons so the profile menu stays on screen,
+and a table that still cannot fit scrolls inside its own card, never the page. A field reached with the
+keyboard is never left under the sticky heads (`scroll-padding-top`).
+
 ## Status — what each value means
 
 Three objects carry a status. They are **not** the same vocabulary, and nothing infers one from
@@ -456,7 +496,7 @@ Set by the platform, never typed by hand. `paused` and `ended` are the ones a pe
 | `creative processing` | Booked and holding its zone; every creative it holds is a spot Slike is still encoding. Airs the moment Slike answers. | Booked with a spot still with Slike | No — not yet |
 | `no creative` | Booked and holding its zone, but nothing attached can play — none attached, or every one needs a fix, is past its offer date or archived. | Last creative removed, or the last playable one stops being playable | No — the seat goes unfilled |
 | `not placed` | Booked and holding its zone, but no live player under its targeting carries the Campaign Console line, so nothing can ask for it. | Booked or edited onto properties whose live players are not wired (`surfaces.on` empty) | No — nothing asks |
-| `paused` | Deliberately stopped; keeps its zone and its counts. | `POST /v2/campaigns/:id/pause` | No |
+| `paused` | Deliberately stopped; keeps its zone and its counts. Still owing impressions, it stays in Needs attention. Once its flight is over it reads as ended. | `POST /v2/campaigns/:id/pause` | No |
 | `complete` | Reached the impressions it was sold. | `delivered >= goal` on an impressions campaign | No |
 | `ended` | Ended early by ad-ops: its flight was cut to the day, it frees its zone. Final. | `POST /v2/campaigns/:id/end` | No |
 | `cancelled` | Its deal was cancelled: a started flight cut to that day, its zone freed. Final. | `POST /v2/agreements/:id/cancel` | No |

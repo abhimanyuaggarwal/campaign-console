@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-156 cases across 11 journeys. 82 run over HTTP alone (about half a second for the lot); 74 drive the console in headless Chrome.
+177 cases across 13 journeys. 94 run over HTTP alone (about half a second for the lot); 83 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing, and how contested turns split by what each is owed. | BK-07, AV-04, AV-06, CAP-01, DEL-02, PIL-02 |
@@ -243,9 +243,40 @@ inherits what the one before it booked.
 | **SV-11** | An overlay carries the advertiser’s website when it has one | The Arena banner, with a website saved on it | The out-stream line asks | The creative in the answer carries it as click_url | `demo` | HTTP |
 | **SV-12** | Each daypart is answered in its own hours — late night runs 11 pm to 6 am | Freshfizz holds Speaking Tree loops exclusively at late night; Arena runs a banner there in the afternoon | The loop asks at 23:30, 02:30, 05:59, 06:00 and 14:00 | Freshfizz answers all night, Arena in the afternoon, and nobody at 6 am | `demo` | HTTP |
 
+## Soon — on screen
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **SUI-01** | A spot’s delivery card says how many were watched to the end, its taps, and when it was counted | The Arena spot before the news, whose creative opens a website | Its page is opened | Watched to the end and Taps sit under the bar with their rates; the foot says Counted to today; today’s bar is pale and marked so far | `demo` | Console |
+| **SUI-02** | Behind is followed by what it needs a day and what it has been averaging | The Arena banner on NBT Live, behind | Its page is opened | Needs a day and Averaging sit under the bar, in exact figures | `demo` | Console |
+| **SUI-03** | A report offers Completed and Taps as counted, Completion rate and CTR as derived, and says when it was counted | A new report | The columns are read, Completion rate and CTR are switched on, and it is run | No column says Views; the rates read as percentages; the foot says Counted by Slike to today | `demo` | Console |
+| **SUI-04** | Needs attention keeps a paused campaign that owes impressions, and flags an oversold one | The Arena banner on NBT Live paused, and a banner booked far past what its zone offers | The Campaigns room opens on Needs attention | One row reads Paused — since today, what it owes — and the other Oversold — owed next to ≈ free | `demo` | Console |
+| **SUI-05** | New deal chooses no advertiser for you and copies no deal’s name | The Deals room | New deal is opened and Create deal is pressed with a name but no advertiser | The advertiser reads Choose…, no field’s placeholder is an existing deal’s name or PO, and it asks for the advertiser | `demo` | Console |
+| **SUI-06** | Every status is a dot and a word — paused, not placed and no creative included | The Arena deal’s campaigns, one of them paused | The deal page and a not-placed campaign’s page are opened | Each status carries its dot and no filled badge, in the table and in the page head | `demo` | Console |
+| **SUI-07** | At 1024 px and at 200% zoom nothing falls off the page | The console at 1024×768, then at 720×450 (a 1440 screen at 200%) | Creatives, the editor with an evening daypart, the Campaigns room and a deal are opened | At 1024 the Creatives status column is whole and every daypart fits its card; at 720 no page scrolls sideways and the profile menu and Add creative are on screen | `demo` | Console |
+| **SUI-08** | A field reached with Shift+Tab is never hidden under the sticky head | The Arena banner in the editor, scrolled so its Name sits under the head | Shift+Tab moves back into Name | Name is scrolled clear of the head | `demo` | Console |
+| **SUI-09** | A long name shows whole on hover where it is cut, and a name field counts down to its limit | The Arena deal renamed to 110 characters | Its page head is hovered, the New campaign deal list is opened and hovered, and a campaign name is typed to 70 characters | Both carry the whole name as their title; the field shows 70/80 | `demo` | Console |
+
+## Soon — the 8 Dec UAT
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **SOON-01** | A spot’s delivery carries how many were watched to the end, counted beside the impressions | The Arena spot before the news, part-way through its flight | Its delivery is read | It names its seat (pre-roll) and carries completed views — fewer than its impressions, more than none | `demo` | HTTP |
+| **SOON-02** | Reports say Completed, not Views, and every rate is worked out from two counts and labelled so | The reporting schema, and a report by campaign with every column | The schema is read and the report is run | Impressions, Completed and Taps are counted; Completion rate and CTR are derived percentages that match the counts in the same row | `demo` | HTTP |
+| **SOON-03** | Taps are counted only where a tap opens something | The Arena banner (its creative opens a website) and the Freshfizz L-band (none of its creatives does) | Their deliveries are read | The banner has taps, fewer than its impressions; the L-band’s are blank, not zero — nothing could be tapped | `demo` | HTTP |
+| **SOON-04** | Behind says what it needs a day from here, next to what it has been doing | The Arena banner on NBT Live, behind | Its delivery is read | Its pace carries the impressions it needs a day for the days left, and its average over the complete days counted | `demo` | HTTP |
+| **SOON-05** | Counts say when they were taken, and today’s are marked as so far | A campaign mid-flight and a report over the last 14 days | Its delivery and the report are read | Both carry the moment the counts were taken (today, not in the future); only today’s day in the series is marked so far | `demo` | HTTP |
+| **SOON-06** | A paused campaign that still owes impressions stays in Needs attention, with the day it was paused | The Arena banner on NBT Live, behind | It is paused, then resumed | Paused, it is flagged paused with what it owes and when; resumed, it is flagged behind again | `demo` | HTTP |
+| **SOON-07** | A zone booked past what its viewing offers is flagged Oversold in the room | A banner booked into FAST on TOI for next week with a goal far beyond what that viewing offers | The Campaigns room is read | It is flagged oversold with what it is owed beside the ≈ free room the counted viewing leaves; a small booking elsewhere is not | `demo` | HTTP |
+| **SOON-08** | Pause and resume refuse moves that change nothing | A live campaign, a paused one, and one whose flight is over | The paused one is paused again, the live one is resumed, and the ended one is paused | ALREADY_PAUSED, NOT_PAUSED and FLIGHT_OVER — no history line for any of them, and the ended one stays ended | `demo` | HTTP |
+| **SOON-09** | The CSV tells two campaigns apart and never hands a spreadsheet a formula | Two campaigns renamed to the same name, one starting with “=” | A report by campaign is exported | Each row carries its campaign id; the name is written with a leading quote so a spreadsheet shows it as text | `demo` | HTTP |
+| **SOON-10** | A reset leaves nothing of the old world behind: no late answer from the stand-in Slike, and files kept per server | A spot whose bytes have just gone to the stand-in Slike | The world is reset before Slike answers, and a new spot takes the same id | The new spot is still processing after the old answer was due; the bytes landed in this server’s own uploads folder | `demo` | HTTP |
+| **SOON-11** | A name that is too long is refused by the numbers, never cut quietly | A campaign, a creative and a deal | Each is given a name one character over its limit, then one at the limit | TEXT_TOO_LONG naming the field, the length found and the most allowed; at the limit the name is kept whole | `demo` | HTTP |
+| **SOON-12** | A saved report must be one that can run | The saved reports | A report is saved with no setup, with a row that does not exist, with no columns, then a good one | REPORT_INVALID naming what is wrong each time; the good one saves and the list still reads | `demo` | HTTP |
+
 ## The smoke set
 
-66 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+77 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — One page: every section open, the act in the head, targeting is properties then viewing
@@ -313,3 +344,14 @@ inherits what the one before it booked.
 - **SV-01** — A wired live surface gets one creative, with its schedule and how long the answer took
 - **SV-09** — The pre-roll break gets the video spot in the player’s own language, with every copy Slike made
 - **SV-12** — Each daypart is answered in its own hours — late night runs 11 pm to 6 am
+- **SUI-01** — A spot’s delivery card says how many were watched to the end, its taps, and when it was counted
+- **SUI-02** — Behind is followed by what it needs a day and what it has been averaging
+- **SUI-04** — Needs attention keeps a paused campaign that owes impressions, and flags an oversold one
+- **SUI-07** — At 1024 px and at 200% zoom nothing falls off the page
+- **SOON-01** — A spot’s delivery carries how many were watched to the end, counted beside the impressions
+- **SOON-02** — Reports say Completed, not Views, and every rate is worked out from two counts and labelled so
+- **SOON-04** — Behind says what it needs a day from here, next to what it has been doing
+- **SOON-05** — Counts say when they were taken, and today’s are marked as so far
+- **SOON-06** — A paused campaign that still owes impressions stays in Needs attention, with the day it was paused
+- **SOON-07** — A zone booked past what its viewing offers is flagged Oversold in the room
+- **SOON-08** — Pause and resume refuse moves that change nothing

@@ -39,6 +39,30 @@ export function rupeesOf(v) {
 }
 
 /* Text a person types: a string (a number is read as its digits), trimmed and capped. */
+/* TOO LONG IS REFUSED, NEVER CUT (8 Dec 2026, UAT S15). The server used to trim a campaign name to 80
+   and a creative's to 60 without a word, so what was saved was not what was typed. Each record's words
+   have a limit; one over it is refused naming the field, the length found and the most allowed, and
+   the console's fields count down to the same limits. `textOf` still trims and caps — it is only ever
+   handed text that has been through this check first. */
+export const LIMITS = {
+  campaign: { name: 80, note: 600 },
+  creative: { name: 60, notes: 600 },
+  deal: { name: 120, agency: 80, po_number: 80, contact_name: 80, contact: 120, payment_terms: 80 },
+  advertiser: { name: 80 },
+  report: { name: 120 },
+};
+const FIELD_WORDS = { name: 'The name', note: 'The note', notes: 'The note', agency: 'The agency',
+  po_number: 'The PO number', contact_name: 'The contact', contact: 'The email', payment_terms: 'The payment terms' };
+export function lengthRefusal(b, limits) {
+  for (const [field, max] of Object.entries(limits)) {
+    const v = b?.[field];
+    if (typeof v !== 'string') continue;
+    const n = [...v.trim()].length;
+    if (n > max) return ['TEXT_TOO_LONG', `${FIELD_WORDS[field] || field} is ${n} characters — ${max} at most`, { field, found: n, max }];
+  }
+  return null;
+}
+
 export const textOf = (v, max = 200) => (v == null ? '' : typeof v === 'string' || typeof v === 'number' ? String(v) : '').trim().slice(0, max);
 
 const STREAM_IDS = STREAMS.map(s => s.id);

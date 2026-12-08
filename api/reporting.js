@@ -33,13 +33,33 @@ export const DIMENSIONS = [
 ];
 const dimById = id => DIMENSIONS.find(d => d.id === id);
 
-/* Two numbers, both counted. An impression is that the ad was put on screen; a view is that it was
-   still there when its booked time ran out. Nothing derived, nothing blended — a rate can be worked
-   out from the two by anyone who wants it, and cannot then be argued with. */
+/* Three counts and two rates. An impression is that the ad was put on screen; Completed is that it was
+   still there when its booked time ran out — a spot watched to its end, an overlay held for its hold
+   (8 Dec 2026, UAT S2: never "Views", which this trade reads as a viewable impression); a tap is that
+   the viewer opened the creative's website (UAT S3). The rates are arithmetic on two counts in the same
+   row — worked out, never estimated, labelled `derived`, and a total's rate comes from the totals,
+   never from averaging the rows. */
 export const METRICS = [
   { id: 'imps', name: 'Impressions', kind: 'counted', what: 'The ad was put on screen' },
-  { id: 'completes', name: 'Views', kind: 'counted', what: 'It was still there when its time ran out' },
+  { id: 'completes', name: 'Completed', kind: 'counted', what: 'Still on screen when its time ran out' },
+  { id: 'completion_rate', name: 'Completion rate', kind: 'derived', unit: '%', what: 'Completed ÷ impressions' },
+  { id: 'taps', name: 'Taps', kind: 'counted', what: 'The viewer opened the website' },
+  { id: 'ctr', name: 'CTR', kind: 'derived', unit: '%', what: 'Taps ÷ impressions that could be tapped' },
 ];
+// a rate to the places it is read at: completion to one decimal, CTR to two (0.42%)
+const pctOf = (a, b, places) => (b ? Math.round((a / b) * 100 * 10 ** places) / 10 ** places : null);
+/* Taps are only counted where a tap opens something, so a row with nothing that could be tapped reads
+   blank — never "0 taps, 0.00% CTR", which says nobody tapped — and CTR is over the impressions that
+   could have been tapped. */
+const metricValue = (g, id) => id === 'imps' ? g.imps : id === 'completes' ? g.completes
+  : id === 'taps' ? (g.tapImps ? g.taps : null)
+  : id === 'completion_rate' ? pctOf(g.completes, g.imps, 1) : id === 'ctr' ? pctOf(g.taps, g.tapImps, 2) : null;
+const addFact = (g, f) => {
+  g.imps += f.imps; g.completes += f.completes;
+  if (f.taps != null) { g.taps += f.taps; g.tapImps += f.imps; }
+  return g;
+};
+const blank = () => ({ imps: 0, completes: 0, taps: 0, tapImps: 0 });
 
 /* The values a filter can offer, taken from the facts that exist rather than a hardcoded list. */
 export function dimensionValues(id) {
@@ -122,7 +142,7 @@ const dow = d => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(d + 
    the UAE counts only that viewing. In production this is Slike's count of sessions in the zone times
    the turns the strip allows them (docs/ASK-SLIKE-ANALYTICS.md); the mock writes it from the same
    per-feed, per-day seat counts the seeded delivery draws from, so a feed's day never delivers more
-   than it offered. (The seeded delivery does not split by daypart or country; the viewing does.)
+   than it offered — a campaign's share of it, by its daypart and countries, never more.
    Complete days only — the last 14 before today. A world without counts (the `empty` scenario) has
    none, and the card says so instead of guessing. */
 export const viewing = [];
@@ -194,8 +214,23 @@ export function countedSpan(campaignId) {
   return first ? { first, last } : null;
 }
 
+/* WHEN THE COUNTS WERE TAKEN (UAT S5). Slike's counts arrive through the day; whatever the console
+   shows is "counted to" the last time they were read, and today's day is only so far. The mock reads
+   them once, when the world is built — so a server left running past midnight says so, instead of
+   passing yesterday's evening off as today. */
+let countedAt = Date.now();
+export const countedTo = () => countedAt;
+
+/* A tap is counted only where a tap opens something — a creative that carries a website. The share
+   is a stable hash of the fact (never the campaign's dice), so counting taps moved no other number. */
+const tapsOf = (creativeId, imps, key) => {
+  if (!creative(creativeId)?.landing_url) return null;     // nothing to tap — not "no taps"
+  return Math.round(imps * (0.002 + (hash(`tap|${key}`) % 1000) / 1000 * 0.006));
+};
+
 export function seedDelivery() {
   facts.length = 0;
+  countedAt = Date.now();
   const end = today();
   const windowStart = addDays(end, -29);
 
@@ -221,7 +256,14 @@ export function seedDelivery() {
           .filter(d => !t.days?.length || t.days.includes(dow(d))).length)
       : 1;
     const base = c.deal_type === 'impressions' ? (c.goal || 0) / runDays : 2400 + rng() * 1800;
-    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng, slot: slotOf(c.format),
+    /* A campaign draws only on the viewing it bought (8 Dec 2026): an India-only ask takes India's share
+       of a feed's turns, an evening ask the evening's — the same split the counted viewing makes, so
+       no campaign is ever counted delivering more than its zone offered it (UAT S7 found the seed
+       did, and the room's Oversold flag read the difference). */
+    const countryShare = t.countries.length ? t.countries.reduce((a, k) => a + (COUNTRY_SHARE[k] || 0), 0) : 1;
+    const windowOf = st => t.daypart_by[st] || t.daypart || 'all';
+    const shareOf = f => countryShare * (windowOf(f.stream) === 'all' ? 1 : DAYPART_SHARE[windowOf(f.stream)] ?? 1);
+    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng, slot: slotOf(c.format), shareOf,
       delivered: 0, expected: 0,
       hold: c.exposure?.hold_s || 10, created: c.created_at || 0 });
   }
@@ -248,7 +290,7 @@ export function seedDelivery() {
       const order = [...m.feeds].sort(() => m.rng() - 0.5);
       for (const f of order) {
         if (want <= 0) break;
-        const room = capLeft.get(seat(m, f)) || 0;
+        const room = Math.min(capLeft.get(seat(m, f)) || 0, Math.round(capOf(f.id, day, f.stream, m.slot) * m.shareOf(f)));
         if (room <= 0) continue;
         const take = Math.min(want, room);
         capLeft.set(seat(m, f), room - take);
@@ -263,13 +305,15 @@ export function seedDelivery() {
           left -= imps;
           const holdRate = m.slot === 'preroll' ? (SPOT_VTR[f.stream] || 0.77)
             : Math.max(0.55, (VTR[f.stream] || 0.94) - (m.hold - 10) * 0.011);
+          const aired = whichAired(m.c, day, `${f.id}|${i}`);
           facts.push({
             day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format, slot: m.slot,
-            creative: whichAired(m.c, day, `${f.id}|${i}`),
+            creative: aired,
             property: f.property, feed: f.id, stream: f.stream,
             partner: pickPartner(m.rng),
             imps,
             completes: Math.round(imps * holdRate * (0.97 + m.rng() * 0.05)),
+            taps: tapsOf(aired, imps, `${m.c.id}|${day}|${f.id}|${i}`),
           });
         }
       }
@@ -310,22 +354,16 @@ export function runReport(cfg = {}) {
   for (const f of rows) {
     const key = dims.map(d => d.of(f)).join(SEP);
     let g = groups.get(key);
-    if (!g) { g = { keys: dims.map(d => d.of(f)), imps: 0, completes: 0 }; groups.set(key, g); }
-    g.imps += f.imps; g.completes += f.completes;
+    if (!g) { g = { keys: dims.map(d => d.of(f)), ...blank() }; groups.set(key, g); }
+    addFact(g, f);
   }
 
-  const totalImps = rows.reduce((a, f) => a + f.imps, 0);
-  const totalCompletes = rows.reduce((a, f) => a + f.completes, 0);
-
-  const value = (g, m) => {
-    if (m.id === 'imps') return g.imps;
-    if (m.id === 'completes') return g.completes;
-    return null;
-  };
+  const total = rows.reduce(addFact, blank());
 
   const out = [...groups.values()].map(g => ({
     keys: g.keys.map((v, i) => dims[i].label(v)),
-    values: mets.map(m => value(g, m)),
+    ids: g.keys,                       // what each key is, for telling two of the same name apart
+    values: mets.map(m => metricValue(g, m.id)),
   })).sort((a, b) => {
     if (dims[0]?.id === 'day') return a.keys[0] < b.keys[0] ? -1 : 1;
     const i = mets.findIndex(m => m.id === 'imps');
@@ -334,26 +372,39 @@ export function runReport(cfg = {}) {
 
   return {
     ran_at: Date.now(),
+    counted_to: countedAt,
     range: { from, to },
     columns: [...dims.map(d => ({ id: d.id, name: d.name, kind: 'dimension' })),
       ...mets.map(m => ({ id: m.id, name: m.name, kind: m.kind, unit: m.unit }))],
     rows: out,
     row_count: out.length,
-    totals: mets.map(m => {
-      if (m.id === 'imps') return totalImps;
-      if (m.id === 'completes') return totalCompletes;
-      return null;
-    }),
+    totals: mets.map(m => metricValue(total, m.id)),
   };
 }
 
+/* THE CSV (UAT S11). A record's name is not its identity — two campaigns may share one — so each
+   campaign, deal and advertiser column is followed by its id. And a name is text: one that starts
+   with = + - @ (or a tab or a return) is written with a leading quote, so a spreadsheet shows it
+   rather than running it. */
+const ID_COLUMNS = ['campaign', 'agreement', 'advertiser'];
+const asText = v => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+const cell = v => {
+  if (v == null) return '';
+  const s = String(asText(v));
+  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+};
+
 export function reportCsv(cfg) {
   const r = runReport(cfg);
-  const cell = v => v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v);
+  const dims = r.columns.filter(c => c.kind === 'dimension');
+  const mets = r.columns.filter(c => c.kind !== 'dimension');
+  const head = [...dims.flatMap(d => ID_COLUMNS.includes(d.id) ? [d.name, `${d.name} id`] : [d.name]), ...mets.map(m => m.name)];
+  const keysOf = row => dims.flatMap((d, i) => ID_COLUMNS.includes(d.id) ? [row.keys[i], row.ids[i]] : [row.keys[i]]);
+  const blanks = head.length - mets.length - 1;
   return [
-    r.columns.map(c => c.name).join(','),
-    ...r.rows.map(row => [...row.keys, ...row.values].map(cell).join(',')),
-    ['Total', ...Array(r.columns.filter(c => c.kind === 'dimension').length - 1).fill(''), ...r.totals].map(cell).join(','),
+    head.map(cell).join(','),
+    ...r.rows.map(row => [...keysOf(row), ...row.values].map(cell).join(',')),
+    ['Total', ...Array(blanks).fill(''), ...r.totals].map(cell).join(','),
   ].join('\n');
 }
 
@@ -365,10 +416,18 @@ export function campaignDelivery(id) {
   const byDay = {};
   for (const d of dayList(c.flight.starts, c.flight.ends < today() ? c.flight.ends : today())) byDay[d] = 0;
   rows.forEach(f => { if (byDay[f.day] != null) byDay[f.day] += f.imps; });
-  const series = Object.entries(byDay).map(([day, imps]) => ({ day, imps }));
+  // the day the counts were taken on is only so far (UAT S5)
+  const partDay = dayAt(countedAt);
+  const series = Object.entries(byDay).map(([day, imps]) => (day === partDay ? { day, imps, so_far: true } : { day, imps }));
 
   const delivered = rows.reduce((a, f) => a + f.imps, 0);
-  if (c.deal_type !== 'impressions' || !c.goal) return { series, delivered, pace: null };
+  const counts = {
+    series, delivered, slot: slotOf(c.format), counted_to: countedAt,
+    completes: rows.reduce((a, f) => a + f.completes, 0),
+    // null when nothing it ran opens a website — nothing to tap is not "no taps"
+    taps: rows.some(f => f.taps != null) ? rows.reduce((a, f) => a + (f.taps || 0), 0) : null,
+  };
+  if (c.deal_type !== 'impressions' || !c.goal) return { ...counts, pace: null };
 
   /* What is due by today runs from the first day it could count — a campaign booked today owes nothing
      yet, so it reads `not started`, never `behind`. The goal is spread over the days it can run. */
@@ -379,10 +438,19 @@ export function campaignDelivery(id) {
   const expected = Math.round(c.goal * (gone / total));
   const daysLeft = today() > c.flight.ends ? 0 : Math.max(0, nDays(today(), c.flight.ends) - 1);
   const perDay = gone ? delivered / gone : 0;
+  /* BEHIND, WITH THE NEXT NUMBER (UAT S4) — arithmetic on counts, nothing projected: what is left over
+     the days left, next to what it has averaged on the whole days counted (today is only so far). */
+  const whole = series.filter(s => !s.so_far);
+  const fromFirst = whole.slice(Math.max(0, whole.findIndex(s => s.imps > 0)));
+  const averaged = whole.some(s => s.imps > 0) && fromFirst.length
+    ? Math.round(fromFirst.reduce((a, s) => a + s.imps, 0) / fromFirst.length) : null;
+  const left = Math.max(0, c.goal - delivered);
+  const need = left && today() <= c.flight.ends ? Math.ceil(left / Math.max(1, daysLeft)) : null;
   return {
-    series, delivered,
+    ...counts,
     pace: {
       goal: c.goal, expected, days_left: daysLeft,
+      need_per_day: need, per_day: averaged,
       pct: +((delivered / c.goal) * 100).toFixed(1),
       state: delivered >= c.goal ? 'complete' : !expected ? 'not started'
         : delivered / expected >= 1.05 ? 'ahead' : delivered / expected <= 0.95 ? 'behind' : 'on track',

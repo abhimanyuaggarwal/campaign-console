@@ -66,7 +66,8 @@ async function upAdd(id, files) {
 }
 
 const newRow = (u, file) => ({ key: `r${++u.seq}`, raw: file, url: null, meta: { name: file.name, bytes: file.size },
-  name: u.mode === 'replace' ? u.creative.name : file.name.replace(/\.[a-z0-9]+$/i, ''),
+  // a long file name is cut to the 60 a creative's name may hold — shown in its field, with its count
+  name: u.mode === 'replace' ? u.creative.name : file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60),
   state: 'reading', format: null, fits: null, checks: null, trackers: [], progress: 0, details: blankDetails() });
 
 // Replace on a failing row: the new file takes its place and keeps whatever was already said about it

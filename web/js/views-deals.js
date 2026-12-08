@@ -130,7 +130,7 @@ function paintCampaignList() {
             <td>${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</td>
             <td>${c.deal_type === 'impressions'
               ? `<span title="${num(c.goal)}">${lk(c.goal)} impressions</span>`
-              : '<span class="pill teal">Exclusive</span>'}</td>
+              : 'Exclusive'}</td>
             <td class="num"><span title="${num(c.delivered)}">${lk(c.delivered)}</span>${c.goal ? `<div class="smallnote">${Math.round((c.delivered / c.goal) * 100)}%</div>` : ''}</td>
             <td>${campPill(c)}</td>
             <td class="num" style="color:var(--faint)">›</td>

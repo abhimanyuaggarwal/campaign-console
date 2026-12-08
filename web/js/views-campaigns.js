@@ -19,8 +19,8 @@ const BOOK_TABS = [
   { id: 'ended', name: 'Ended', has: c => c.phase === 'ended' },
 ];
 
-// worst first: what cannot air, then what airs nowhere, then what is waiting, slipping, running out
-const ATT_RANK = ['no_creative', 'not_placed', 'creative_processing', 'behind', 'runs_out', 'ended_short'];
+// worst first: what cannot air, then what airs nowhere, what is waiting or stopped, slipping, oversold, running out
+const ATT_RANK = ['no_creative', 'not_placed', 'creative_processing', 'paused', 'behind', 'oversold', 'runs_out', 'ended_short'];
 const byDay = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const BOOK_SORT = {
   attention: (a, b) => ATT_RANK.indexOf(a.attention.kind) - ATT_RANK.indexOf(b.attention.kind) || byDay(a.flight.starts, b.flight.starts),
@@ -132,7 +132,11 @@ const ATT_WORDS = {
   no_creative: a => ['No creative', a.starts ? `Starts ${fmtDate(a.starts)}` : 'Nothing attached can air', 'bad'],
   not_placed: a => ['Not placed', `No ${a.slot === 'preroll' ? 'pre-roll' : 'overlay'} line on ${listOf(a.properties)}`, ''],
   creative_processing: () => ['Creative processing', 'With Slike', ''],
+  // a pause is somebody's choice, but the goal does not pause with it (UAT S6)
+  paused: a => ['Paused', `${a.paused_at ? `Since ${fmtDate(dayAt(a.paused_at))} · owes` : 'Owes'} ${lk(a.owed)}`, ''],
   behind: a => ['Behind', `${a.delivered_pct}% delivered at ${a.flight_pct}% of flight`, ''],
+  // the fit card's arithmetic, run for the rest of its flight on counted viewing (UAT S7)
+  oversold: a => ['Oversold', `${lk(a.owed)} owed · ~${lk(a.free)} free`, ''],
   runs_out: a => ['Creative runs out',
     `${a.creatives === 1 ? 'Only creative ends' : 'Creatives end'} ${fmtDate(a.creative_ends)} · flight to ${fmtDate(a.flight_ends)}`, ''],
   ended_short: a => ['Ended short', `${num(a.owed)} under goal`, ''],

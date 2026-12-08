@@ -22,7 +22,7 @@ import { answerFor, vastFor } from './serve.js';
 import { theBook } from './book.js';
 import { runReport, reportCsv, campaignDelivery, saveReport, coverage,
   zoneCapacity, DIMENSIONS, METRICS, dimensionValues, hasAired, countedSpan } from './reporting.js';
-import { isDay, dayRefusal, goalOf, rupeesOf, textOf, targetingRefusal, flightRefusal,
+import { isDay, dayRefusal, goalOf, rupeesOf, textOf, LIMITS, lengthRefusal, targetingRefusal, flightRefusal,
   attachmentRefusal } from './validate.js';
 
 const app = express();
@@ -58,7 +58,9 @@ app.use(express.static(path.join(here, '..', 'web')));
 
 /* We host the files, so we keep them. Every screen can then show a creative in place,
    not just the browser session that happened to upload it. */
-const UPLOADS = path.join(here, '..', 'uploads');
+// each server keeps its own files (UAT S12): two servers on one machine — the console and a test run —
+// never hand each other's uploads out under the same re-issued ids
+const UPLOADS = path.join(here, '..', 'uploads', String(process.env.PORT || 4100));
 fs.mkdirSync(UPLOADS, { recursive: true });
 app.use('/uploads', express.static(UPLOADS, { maxAge: '1h' }));
 // the packaged demo creatives (one of every format × media kind), served so the seed can point at them
@@ -305,6 +307,8 @@ function startVersion(c, fields, what, by) {
 
 app.post('/v2/creatives', (req, res) => {
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.creative);
+  if (long) return bad(res, ...long);
   const fmt = formatById(b.format);
   if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Choose the ad type');
   /* A ticker arrives as a strip the client drew. It used to take a typed line too; that path is
@@ -331,7 +335,8 @@ app.post('/v2/creatives', (req, res) => {
   const at = Date.now(), by = user(req);
   const cr = {
     id: nextId('cr'), format: b.format,
-    name: (b.name || file.name || 'untitled').replace(/\.[a-z0-9]+$/i, '').trim().slice(0, 60) || 'untitled',
+    // no name given: the file's, cut to the limit — the console shows it in a field before saving
+    name: textOf(b.name) || file.name?.replace(/\.[a-z0-9]+$/i, '').trim().slice(0, LIMITS.creative.name) || 'untitled',
     advertiser_id: b.advertiser_id,
     language: [], labels: [], notes: '', ends_on: null,
     ...normaliseDetails(b, LANGUAGE_IDS),
@@ -417,6 +422,8 @@ app.patch('/v2/creatives/:id', (req, res) => {
   const c = creative(req.params.id);
   if (!c) return res.status(404).json({ error: 'CREATIVE_UNKNOWN' });
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.creative);
+  if (long) return bad(res, ...long);
   const by = user(req);
   const { errs, meta } = creativeMeta(pick(b, ['landing_url', 'trackers']), c.format);
   if (errs.length) return bad(res, 'CREATIVE_DETAILS_INVALID', errs.join(' · '));
@@ -439,7 +446,7 @@ app.patch('/v2/creatives/:id', (req, res) => {
   // what never needs a second look: the creative's own words about itself
   const said = [];
   if (b.name !== undefined) {
-    const nm = String(b.name).trim().slice(0, 60);
+    const nm = textOf(b.name);
     if (nm && nm !== c.name) { said.push(`Renamed “${c.name}” → “${nm}”`); c.name = nm; }
   }
   const d = normaliseDetails(b, LANGUAGE_IDS);
@@ -517,7 +524,9 @@ app.delete('/v2/creatives/:id', (req, res) => {
 /* ---------- advertisers ---------- */
 app.get('/v2/advertisers', (_req, res) => res.json({ advertisers: db.advertisers }));
 app.post('/v2/advertisers', (req, res) => {
-  const name = (req.body?.name || '').trim();
+  const long = lengthRefusal(req.body, LIMITS.advertiser);
+  if (long) return bad(res, ...long);
+  const name = textOf(req.body?.name);
   if (!name) return bad(res, 'NAME_REQUIRED');
   const found = db.advertisers.find(a => a.name.toLowerCase() === name.toLowerCase());
   if (found) return res.json(found);
@@ -579,6 +588,8 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 app.post('/v2/agreements', (req, res) => {
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.deal);
+  if (long) return bad(res, ...long);
   const { advertiser_id, name, starts, ends, value, contact } = b;
   if (!advertiser(advertiser_id)) return bad(res, 'ADVERTISER_REQUIRED', 'Pick or add the advertiser');
   if (!textOf(name, 120)) return bad(res, 'NAME_REQUIRED', 'Name the deal');
@@ -634,6 +645,8 @@ app.patch('/v2/agreements/:id', (req, res) => {
   const ag = agreement(req.params.id);
   if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.deal);
+  if (long) return bad(res, ...long);
   if (b.status !== undefined && b.status !== ag.status) {
     return bad(res, 'STATUS_NOT_EDITABLE', 'A deal only moves forward — close it or cancel it');
   }
@@ -760,6 +773,8 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   if (!ag) return res.status(404).json({ error: 'AGREEMENT_UNKNOWN' });
   if (DEAL_DONE.includes(ag.status)) return bad(res, 'DEAL_CLOSED', `${closedWords(ag)} — nothing more can be booked on it`);
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.campaign);
+  if (long) return bad(res, ...long);
   const draft = !!b.draft;
   const fmt = formatById(b.format);
   if (!fmt) return bad(res, 'FORMAT_REQUIRED', 'Choose the ad type');
@@ -947,6 +962,8 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
   const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.campaign);
+  if (long) return bad(res, ...long);
   if (b.format && b.format !== c.format)
     return bad(res, 'FORMAT_LOCKED', 'Ad type is locked once booked — book a new campaign');
   if (b.deal_type && b.deal_type !== c.deal_type)
@@ -1060,6 +1077,12 @@ app.post('/v2/campaigns/:id/:action(pause|resume)', (req, res) => {
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   if (STOPPED.includes(c.status)) return bad(res, 'CAMPAIGN_STOPPED', stoppedWords(c));
   if (c.status === 'draft') return bad(res, 'IS_A_DRAFT', 'A draft isn’t delivering');
+  /* A move that changes nothing is refused, so the history only says what happened (UAT S10): pausing
+     what is paused, resuming what is not, and either on a campaign that has run its course. */
+  if (c.status === 'complete') return bad(res, 'GOAL_REACHED', 'It reached its goal — there is nothing left to pause');
+  if (c.flight.ends < today()) return bad(res, 'FLIGHT_OVER', `Its flight ended ${c.flight.ends}`);
+  if (req.params.action === 'pause' && c.status === 'paused') return bad(res, 'ALREADY_PAUSED', 'It is already paused');
+  if (req.params.action === 'resume' && c.status !== 'paused') return bad(res, 'NOT_PAUSED', 'It isn’t paused');
   if (req.params.action === 'pause') {
     c.status = 'paused';
     (c.history ||= []).push({ at: Date.now(), by: user(req), changes: ['Paused'] });
@@ -1110,8 +1133,39 @@ app.get('/v2/reporting/export', (req, res) => {
 });
 
 app.get('/v2/reports', (_req, res) => res.json({ reports: db.reports.sort((a, b) => b.updated_at - a.updated_at) }));
+/* A SAVED REPORT MUST BE ONE THAT CAN RUN (UAT S16). One saved with no setup used to blank the whole
+   Reports room. The setup is checked like any other body: known rows (at least one), known columns (at
+   least one), a range the room can read, filters by known rows. */
+const RANGE_PRESETS = ['7', '14', '30', '90'];
+function reportRefusal(cfg) {
+  const no = (field, hint) => ['REPORT_INVALID', hint, { field }];
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return no('config', 'Choose rows and columns for the report');
+  const dims = cfg.dimensions, mets = cfg.metrics;
+  if (!Array.isArray(dims) || !dims.length || dims.some(d => !DIMENSIONS.some(x => x.id === d)))
+    return no('dimensions', `Rows are any of ${DIMENSIONS.map(d => d.id).join(', ')} — at least one`);
+  if (new Set(dims).size !== dims.length) return no('dimensions', 'A row is used once');
+  if (!Array.isArray(mets) || !mets.length || mets.some(m => !METRICS.some(x => x.id === m)))
+    return no('metrics', `Columns are any of ${METRICS.map(m => m.id).join(', ')} — at least one`);
+  const r = cfg.range;
+  const rangeOk = r == null || RANGE_PRESETS.includes(String(r))
+    || (typeof r === 'object' && (RANGE_PRESETS.includes(String(r.preset)) || (isDay(r.from) && isDay(r.to) && r.from <= r.to)));
+  if (!rangeOk) return no('range', 'A range is the last 7, 14, 30 or 90 days, or two dates in order');
+  const f = cfg.filters;
+  if (f != null && (typeof f !== 'object' || Array.isArray(f)
+    || Object.entries(f).some(([k, v]) => !DIMENSIONS.some(x => x.id === k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'))))
+    return no('filters', 'Filters are rows, each with a list of values');
+  return null;
+}
+
 app.post('/v2/reports', (req, res) => {
-  const r = saveReport({ id: req.body?.id, name: req.body?.name, config: req.body?.config, by: user(req) });
+  const b = req.body || {};
+  const long = lengthRefusal(b, LIMITS.report);
+  if (long) return bad(res, ...long);
+  if (!b.id || b.config !== undefined) {
+    const wrong = reportRefusal(b.config);
+    if (wrong) return bad(res, ...wrong);
+  }
+  const r = saveReport({ id: b.id, name: b.name == null ? undefined : textOf(b.name), config: b.config, by: user(req) });
   return r ? res.json(r) : res.status(404).json({ error: 'REPORT_UNKNOWN' });
 });
 app.delete('/v2/reports/:id', (req, res) => {

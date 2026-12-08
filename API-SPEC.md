@@ -17,7 +17,10 @@ stored — `DATE_INVALID` (not a real `YYYY-MM-DD`), `GOAL_INVALID` / `GOAL_TOO_
 whole number of impressions, 1 to 100 crore), `TARGETING_INVALID`, `STREAM_REQUIRED` (`streams: []`),
 `STREAM_UNKNOWN` (on-demand included), `PROPERTY_UNKNOWN`, `COUNTRY_UNKNOWN`, `DAY_UNKNOWN`,
 `DAYPART_UNKNOWN`, `DAYPART_NOT_ON_SPECIAL` (Special Live never takes a daypart), `ATTACHMENT_INVALID`
-(a creative's own platforms, properties or window that can never match), `VALUE_INVALID`.
+(a creative's own platforms, properties or window that can never match), `VALUE_INVALID`,
+`TEXT_TOO_LONG` (a name or note over its limit — `field`, `found`, `max`; never cut quietly: campaign
+name 80 · note 600, creative name 60, deal name 120 · PO/agency/contact 80 · email 120, advertiser 80,
+report 120 — `LIMITS` in `api/validate.js`), `REPORT_INVALID` (a saved report with `field`).
 
 **The same request twice is one booking** (8 Dec 2026): an identical `POST` to `/v2/agreements`,
 `/v2/agreements/:id/campaigns`, `/v2/creatives` or `/v2/advertisers` from the same `x-user` within
@@ -91,10 +94,10 @@ A closed or cancelled deal takes no bookings and no activations: `422 DEAL_CLOSE
 | `GET /v2/campaigns/:id` | Record with creatives hydrated, `coverage`, `layout` (the player's display slot it is drawn in), and `surfaces` `{ on, off }` — the property × platform live surfaces whose Player Console setup carries this console's line, and the ones that do not |
 | `PATCH /v2/campaigns/:id` | Edit; format/deal-type locked; re-runs the clash check, the by-name refusal, `FLIGHT_OUTSIDE_DEAL` and — like booking — `CREATIVE_WRONG_ADVERTISER`, naming both advertisers (8 Dec 2026); refused `CAMPAIGN_STOPPED` once ended or cancelled; appends to `history`; re-derives status. Since 8 Dec 2026: only creatives the edit **adds** must be bookable (`CREATIVE_NOT_CLEARED`) — one already on it whose offer has ended never blocks the edit; a flight may not move off a day with counted delivery (`FLIGHT_CUTS_DELIVERY`, with `first_counted` or `last_counted`); no goal on an exclusive (`GOAL_NOT_FOR_EXCLUSIVE`); `FLIGHT_OVER` for a booked campaign moved wholly into the past; `ROTATION_UNKNOWN`. The campaign page sends `{ creatives }` or `{ rotation }` alone to add, swap or remove in place (30 Nov 2026); `changes` then names them — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even → Weighted` — and flights read as days (`Flight 19 Nov – 16 Dec → …`) |
 | `POST /v2/campaigns/:id/activate` | Draft → live; **re-runs the clash check** (drafts reserve nothing); stamps `booked_on`. Refused `DEAL_CLOSED` under a closed or cancelled deal, `FLIGHT_OVER` once its flight has ended |
-| `POST /v2/campaigns/:id/pause` · `/resume` | A person's choice. Refused `CAMPAIGN_STOPPED` once ended or cancelled |
+| `POST /v2/campaigns/:id/pause` · `/resume` | A person's choice. Refused `CAMPAIGN_STOPPED` once ended or cancelled, and (8 Dec 2026) any move that changes nothing: `ALREADY_PAUSED`, `NOT_PAUSED`, `FLIGHT_OVER` (its flight has ended), `GOAL_REACHED` — so `history` only records what happened. A paused campaign past its flight reads phase `ended` |
 | `POST /v2/campaigns/:id/end` | End it today (8 Dec 2026): the flight is cut to today, status `ended`, it stops serving and frees its zone; history says so. Refused `IS_A_DRAFT` / `NOT_STARTED` (remove it instead), `ALREADY_ENDED`, `CAMPAIGN_STOPPED` |
 | `DELETE /v2/campaigns/:id` | Remove — only what never delivered (a draft, a booking made in error). One with counted delivery is refused `CAMPAIGN_HAS_DELIVERY` (end it instead): its delivery, its deal's total and its history point at it (8 Dec 2026) |
-| `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast). What is due runs from the first day it could count — its flight's first day, or the day after `booked_on` — so a campaign booked today reads `not started`, never `behind` |
+| `GET /v2/campaigns/:id/delivery` | Daily series + pace (goal, expected, `projected` — labelled forecast). What is due runs from the first day it could count — its flight's first day, or the day after `booked_on` — so a campaign booked today reads `not started`, never `behind`. Since 8 Dec 2026 also: `slot` (`outstream` / `preroll`), `completes` and `taps` (counted; `taps` is `null` when nothing it ran opens a website), `counted_to` (ms — when Slike's counts were read; the series day it falls on carries `so_far: true`), and on the pace `need_per_day` (what is left ÷ the days left, rounded up; null once met or over) and `per_day` (the average over the whole days counted, from the first day with delivery — today excluded) |
 
 **A book row** (`api/book.js`) carries `id, name, agreement_id, deal, advertiser_id, advertiser, format,
 deal_type, goal, delivered, expected, pace, flight, flight_pct, days_left, starts_in, status, phase,
@@ -108,11 +111,13 @@ first, that needs ad-ops, or `null`:
 | `no_creative` | Booked, nothing attached can play | `starts` (its first day, while upcoming) |
 | `not_placed` | Booked, no player on its properties carries its line | `properties` (names), `slot` |
 | `creative_processing` | Every creative it holds is still with Slike | — |
-| `behind` | Live, counted delivery ≤ 95% of goal × the share of the flight gone | `delivered_pct`, `flight_pct` |
+| `paused` | Paused while it still owes impressions, flight not over (8 Dec 2026) | `owed`, `paused_at` |
+| `behind` | Live, counted delivery ≤ 95% of goal × the share of the flight gone | `delivered_pct`, `flight_pct`, `need_per_day`, `per_day` |
+| `oversold` | Live or upcoming; what it is still owed doesn't fit what its zone's counted viewing leaves free after what the others in it are owed, from today to its last day — `zoneCapacity`'s `short` (8 Dec 2026). No counted viewing, no flag | `owed`, `free`, `history_days` |
 | `runs_out` | Every playable creative ends before the flight does | `creative_ends`, `flight_ends`, `creatives` |
 | `ended_short` | Ended under its goal — an outcome, not a to-do | `owed` (goal − delivered) |
 
-Drafts, paused campaigns and campaigns somebody stopped (`ended`, `cancelled`) carry none.
+Drafts and campaigns somebody stopped (`ended`, `cancelled`) carry none; a paused one only `paused`.
 
 Statuses (documented fully in `README.md`): campaign `draft | live | creative processing | no creative |
 not placed | paused | complete | ended | cancelled`, creative `processing | ready | needs fix | ended | archived`, deal `draft | live | complete | cancelled`. Derived statuses are re-derived before every
@@ -170,8 +175,8 @@ left); capacity shortfall warns but never blocks; every number is counted or ari
 | Route | What |
 |---|---|
 | `GET /v2/reporting/schema` · `GET /v2/reporting/values/:dim` | Dimensions/metrics · filter values |
-| `POST /v2/reporting/run` · `GET /v2/reporting/export` | Run a table (counted + derived columns, labelled) · CSV |
-| `GET/POST /v2/reports` · `DELETE /v2/reports/:id` | Saved report configs |
+| `POST /v2/reporting/run` · `GET /v2/reporting/export` | Run a table (counted + derived columns, labelled) · CSV. Metrics (8 Dec 2026): `imps` Impressions, `completes` **Completed** (never "Views"), `taps` Taps — counted, and `null` (never 0) where nothing that ran opens a website; `completion_rate` and `ctr` — derived, `unit: '%'`, from two counts in the same row (completion to one place; CTR to two, over the impressions that could be tapped; a total's rate from the totals). A run carries `counted_to`, and each row its raw `ids` beside the `keys` labels. The CSV follows each campaign, deal and advertiser column with its id, and writes a value that starts `=` `+` `-` `@` (or a tab or return) with a leading quote |
+| `GET/POST /v2/reports` · `DELETE /v2/reports/:id` | Saved report configs. A save must be able to run (8 Dec 2026): `config.dimensions` and `config.metrics` known and non-empty, `range` a preset (7/14/30/90) or `{ from, to }` in order, `filters` a map of known rows to string lists — else `422 REPORT_INVALID` with `field` |
 
 Delivery facts are seeded deterministically (RNG seeded from the campaign id) so counted history
 never shifts when the world is reset. Since 2 Dec 2026 they are seeded **once, when the world is built**:
@@ -188,7 +193,7 @@ Present only while `STREAMADS_MOCK !== '0'`, so a build pointed at a real backen
 |---|---|
 | `GET /v2/mock/scenarios` | The named worlds, and which one is loaded |
 | `GET /v2/mock/state` | Current scenario + record counts |
-| `POST /v2/mock/reset` | `{ scenario }` → clear, rebuild, re-issue ids, reseed delivery and counted viewing. Milliseconds. Unknown name → `422 SCENARIO_UNKNOWN` with the real ones in the hint |
+| `POST /v2/mock/reset` | `{ scenario }` → clear, rebuild, re-issue ids, reseed delivery and counted viewing. Milliseconds. Unknown name → `422 SCENARIO_UNKNOWN` with the real ones in the hint. Drops every answer the stand-in Slike still owes the old world (8 Dec 2026), so none lands on a new creative that took the same id. Each server keeps its uploads in `uploads/<port>/` |
 
 Scenarios: `demo` (what the console opens on) · `empty` (nothing sold, no counted viewing yet) · `exclusive-hold` (a zone
 already promised, plus a deal that wants it) · `contended` (two campaigns sharing, both on track) ·

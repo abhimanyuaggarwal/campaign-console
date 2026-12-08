@@ -134,7 +134,7 @@ document.addEventListener('keydown', e => {
 
 /* Same idea for a name: one field, titled, with the action named after what it does. */
 
-function askName({ title, label, value = '', confirm = 'Save' }) {
+function askName({ title, label, value = '', confirm = 'Save', max = 120 }) {
   return new Promise(res => {
     askResolve = res;
     let el = $('askbox');
@@ -142,7 +142,7 @@ function askName({ title, label, value = '', confirm = 'Save' }) {
     el.innerHTML = `<div class="askcard" role="dialog" aria-modal="true">
       <h3>${esc(title)}</h3>
       <label class="asklbl" for="askInput">${esc(label)}</label>
-      <input id="askInput" value="${esc(value)}" autocomplete="off"
+      <input id="askInput" value="${esc(value)}" maxlength="${max}" autocomplete="off"
         onkeydown="if(event.key==='Enter'){event.preventDefault();askDone(document.getElementById('askInput').value.trim()||null)}">
       <div class="askways">
         <button class="btn ghost" onclick="askDone(null)">Cancel</button>

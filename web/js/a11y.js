@@ -8,6 +8,8 @@
      · a toggle — a segment, a day, a preset — says whether it is pressed;
      · a repaint that throws away the focused control puts focus back on its successor (the same
        control, found by what it does), so a choice in the editor no longer drops you to the page.
+   And two things about long names (UAT S15): the whole name on hover where a column cuts it, and a
+   count on a field near its limit.
 
    It reads the DOM and adds attributes; it never changes what a screen shows or does.              */
 
@@ -47,6 +49,31 @@ function refocus() {
     .find(n => focusKey(n) === lastFocus.key && n.offsetParent !== null);
   if (next) next.focus({ preventScroll: true });
 }
+
+/* LONG NAMES (UAT S15). A name cut short by its column shows whole on hover — only when it IS cut, so
+   nothing that fits grows a tooltip (the tooltip policy: an exact value, never an explainer). And a
+   field with a limit counts down to it once it is near: "72/80", so nothing is ever cut without a word. */
+const isCut = el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis';
+document.addEventListener('mouseover', e => {
+  for (let el = e.target, i = 0; el && el !== document.body && i < 4; el = el.parentElement, i++) {
+    if (!(el instanceof HTMLElement) || el.matches('input, textarea, button.pickbtn')) continue;
+    if (el.hasAttribute('title') && !el.dataset.cut) return;
+    if (isCut(el)) { el.title = el.textContent.trim(); el.dataset.cut = '1'; return; }
+    if (el.dataset.cut) { el.removeAttribute('title'); delete el.dataset.cut; }
+  }
+});
+
+function lenCount(el) {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || !(el.maxLength > 0)) return;
+  let c = el.nextElementSibling?.classList.contains('lencnt') ? el.nextElementSibling : null;
+  const n = [...el.value].length;
+  if (n < el.maxLength * 0.8) { c?.remove(); return; }
+  if (!c) { c = document.createElement('span'); c.className = 'lencnt'; c.setAttribute('aria-live', 'polite'); el.after(c); }
+  c.textContent = `${n}/${el.maxLength}`;
+  c.classList.toggle('full', n >= el.maxLength);
+}
+document.addEventListener('input', e => lenCount(e.target));
+document.addEventListener('focusin', e => lenCount(e.target));
 
 const A11Y = new MutationObserver(() => {
   if (A11Y.raf) return;

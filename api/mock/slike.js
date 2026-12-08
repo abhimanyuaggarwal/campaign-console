@@ -19,11 +19,24 @@ const LADDER = [
 
 export const ENCODE_MS = Number(process.env.MOCK_ENCODE_MS || 2500);
 
+/* Its answers wait on timers, and a timer outlives the world it was set in — after a reset the ids are
+   re-issued, so a late answer would land on a NEW world's creative (UAT S12). A reset drops them all. */
+const waiting = new Set();
+
 export function mockSlike(job) {
-  setTimeout(() => finishEncoding(job.creative_id, job.version, {
-    ok: true, stand_in: true, loudness_out: -24,
-    renditions: LADDER.map(r => ({ ...r, url: job.url, type: 'video/mp4' })),
-  }), ENCODE_MS);
+  const t = setTimeout(() => {
+    waiting.delete(t);
+    finishEncoding(job.creative_id, job.version, {
+      ok: true, stand_in: true, loudness_out: -24,
+      renditions: LADDER.map(r => ({ ...r, url: job.url, type: 'video/mp4' })),
+    });
+  }, ENCODE_MS);
+  waiting.add(t);
+}
+
+export function forgetSlike() {
+  for (const t of waiting) clearTimeout(t);
+  waiting.clear();
 }
 
 /* For a seeded spot: already through the pipeline. */

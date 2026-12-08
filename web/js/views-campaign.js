@@ -40,7 +40,7 @@ async function viewCampaign() {
   const act = campStopped(c) ? [] : [`<button class="btn ghost" onclick="editCampaign('${c.id}', ${from})">Edit</button>`];
   if (['live', 'no creative', 'not placed', 'creative processing'].includes(c.status) && !ended)
     act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','pause')">Pause</button>`);
-  if (c.status === 'paused') act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
+  if (c.status === 'paused' && !ended) act.push(`<button class="btn ghost" onclick="pauseCampaign('${c.id}','resume')">Resume</button>`);
   if (c.status === 'draft') act.push(`<button class="btn" onclick="activateCampaign('${c.id}')">Activate</button>`);
   act.push(`<span class="cp-more">${pickerHtml('cpMore', '⋯', 0, null,
     `${ag.ends < today()
@@ -290,11 +290,12 @@ async function paintDelivery(c) {
   const { series, delivered, pace } = r.body;
   const ended = campEnded(c);
   const report = `<button class="link cp-report" onclick="openReport({agreement:'${c.agreement_id}',campaign:'${c.id}'})">Build a report →</button>`;
+  const facts = delivFactsHtml(r.body, ended);
   if (!pace) {
     $('delivBox').innerHTML = `
       <div class="cp-dline"><span class="big" title="${num(delivered)} delivered">${lk(delivered)}</span>
         <span class="smallnote grow">delivered</span></div>
-      ${spark(series)}${report}`;
+      ${facts}${spark(series, r.body.counted_to)}${report}`;
     return;
   }
   const due = !ended && pace.expected ? ` · ${num(pace.expected)} due by today` : '';
@@ -309,24 +310,49 @@ async function paintDelivery(c) {
       ${paceWord(pace, ended)}
     </div>
     <div class="pbar wide ${bar}"><b style="width:${Math.min(100, pace.pct)}%"></b>${mark}</div>
-    ${spark(series)}${report}`;
+    ${facts}${spark(series, r.body.counted_to)}${report}`;
 }
+
+/* The numbers under the bar, each with its micro-label, only where they say something (UAT S1, S3, S4):
+   behind, what it needs a day from here next to what it has averaged on whole days — arithmetic on
+   counts, never a forecast; a spot, how many were watched to the end; a creative that opens a website,
+   its taps. A rate is shown beside the two counts it is worked out from. */
+function delivFactsHtml(d, ended) {
+  const p = d.pace;
+  const pct = (a, b, places) => (b ? `${(Math.round((a / b) * 100 * 10 ** places) / 10 ** places).toFixed(places)}%` : '');
+  const out = [];
+  if (p && p.state === 'behind' && !ended && p.need_per_day) {
+    out.push(['Needs a day', `<span title="${num(d.pace.goal - d.delivered)} left over ${dayWord(Math.max(1, p.days_left))}">${num(p.need_per_day)}</span>`]);
+    if (p.per_day != null) out.push(['Averaging', num(p.per_day)]);
+  }
+  if (d.slot === 'preroll' && d.delivered) {
+    out.push(['Watched to the end', `<span title="${num(d.completes)} of ${num(d.delivered)}">${lk(d.completes)}</span> <span class="smallnote">${pct(d.completes, d.delivered, 0)}</span>`]);
+  }
+  if (d.taps) out.push(['Taps', `<span title="${num(d.taps)} of ${num(d.delivered)}">${lk(d.taps)}</span> <span class="smallnote">${pct(d.taps, d.delivered, 2)} CTR</span>`]);
+  return out.length ? `<div class="dfacts">${out.map(([k, v]) => `<div><span class="dk">${k}</span><span class="dv">${v}</span></div>`).join('')}</div>` : '';
+}
+
 
 /* A plain daily trend. No axes, no legend — it is a shape, not a chart. */
 
-function spark(series) {
+/* The day the counts were read on is only so far (UAT S5): its bar is drawn pale and marked, and the
+   foot says when they were read. */
+function spark(series, countedTo) {
   if (!series?.length) return '';
   const max = Math.max(1, ...series.map(s => s.imps));
   // bars nearly as wide as they are tall read as blocks, not as a trend
   const W = 520, H = 54, bw = Math.max(2, (W / series.length) * 0.42);
-  return `<svg viewBox="0 0 ${W} ${H}" class="spark" role="img" aria-label="impressions a day">
+  const part = series[series.length - 1].so_far;
+  return `<div class="sparkbox">${part ? '<span class="sofar">so far</span>' : ''}
+    <svg viewBox="0 0 ${W} ${H}" class="spark" role="img" aria-label="impressions a day">
     ${series.map((s, i) => {
       const slot = W / series.length;
       const x = i * slot + (slot - bw) / 2, h = Math.max(1, (s.imps / max) * (H - 4));
       return `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"
-        rx="1.5" fill="var(--accent)" opacity="${s.imps ? .85 : .18}"><title>${fmtDate(s.day)} — ${num(s.imps)}</title></rect>`;
-    }).join('')}</svg>
-    <div class="smallnote">${fmtDate(series[0].day)} – ${fmtDate(series[series.length - 1].day)}</div>`;
+        rx="1.5" fill="var(--accent)" opacity="${!s.imps ? .18 : s.so_far ? .38 : .85}" ${s.so_far ? 'class="so-far"' : ''}><title>${fmtDate(s.day)}${s.so_far ? ' so far' : ''} — ${num(s.imps)}</title></rect>`;
+    }).join('')}</svg></div>
+    <div class="spark-foot smallnote"><span>${fmtDate(series[0].day)} – ${fmtDate(series[series.length - 1].day)}</span>
+      ${countedTo ? `<span class="counted">Counted to ${countedWords(countedTo)}</span>` : ''}</div>`;
 }
 
 function historyHtml(list) {

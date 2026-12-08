@@ -12,7 +12,7 @@
 import { db, resetIds, normaliseTargeting, normaliseCreatives, normaliseExposure, deriveStatus,
   creativeStatus } from '../store.js';
 import { useEncoder } from '../encode.js';
-import { mockSlike } from './slike.js';
+import { mockSlike, forgetSlike } from './slike.js';
 import { describeCampaign } from '../describe.js';
 import { check } from '../formats.js';
 import { seedDelivery, seedViewing } from '../reporting.js';
@@ -32,6 +32,7 @@ export function loadScenario(id = 'demo', { uploads } = {}) {
   const s = scenarioById(id);
   if (!s) return null;
 
+  forgetSlike();                       // nothing the old world sent to Slike answers into this one
   for (const k of Object.keys(db)) db[k].length = 0;
   resetIds();
 
