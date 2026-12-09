@@ -67,8 +67,10 @@ async function upAdd(id, files) {
 }
 
 const newRow = (u, file) => ({ key: `r${++u.seq}`, raw: file, url: null, meta: { name: file.name, bytes: file.size },
-  // a long file name is cut to the 60 a creative's name may hold — shown in its field, with its count
-  name: u.mode === 'replace' ? u.creative.name : file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 60),
+  // a long file name is cut to the 60 a creative's name may hold — shown in its field, with its count;
+  // a strip the console drew from a typed line is named by the line
+  name: u.mode === 'replace' ? u.creative.name : (file.tickerText || file.name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 60),
+  text: file.tickerText || null,
   state: 'reading', format: null, fits: null, checks: null, trackers: [], progress: 0, details: blankDetails() });
 
 // Replace on a failing row: the new file takes its place and keeps whatever was already said about it
@@ -86,6 +88,7 @@ async function upRead(u, r) {
   try {
     const { meta, url } = await probeFile(r.raw);
     r.meta = meta; r.url = url;
+    if (r.text) r.meta.text = r.text;   // the line the strip was drawn from rides the record (9 Dec 2026)
   } catch { r.state = 'unreadable'; upAfterRead(u, r); return; }
   const res = await API.creatives.preview(u.lockFormat || undefined, r.meta);
   if (!res.ok) { r.state = 'unreadable'; r.error = res.body?.hint; upAfterRead(u, r); return; }
@@ -170,7 +173,8 @@ function upPaint(u) {
         <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
         <b>${esc(drop)}</b>
         ${u.mode === 'page' ? '<span>L-band · banner · ticker · video spot</span>' : ''}
-        <span class="btn ghost small">${u.mode === 'replace' ? 'Choose file' : 'Choose files'}</span>
+        <span class="ul-dropacts"><span class="btn ghost small">${u.mode === 'replace' ? 'Choose file' : 'Choose files'}</span>
+          ${u.mode !== 'replace' && (!u.lockFormat || u.lockFormat === 'ticker') ? `<button class="btn ghost small" onclick="event.stopPropagation();upTypeTicker('${u.id}')">Type a ticker</button>` : ''}</span>
       </div>`}
   </div>`;
   upWire(u);
@@ -206,6 +210,92 @@ function upWire(u) {
 }
 
 function upPick(id) { UPLOADERS[id].replacing = null; $(`fi-${id}`)?.click(); }
+
+/* ---------- a typed ticker (9 Dec 2026, user call: the console draws the strip) ----------
+   The player draws no type (1 Nov 2026), so a ticker is always a strip on the wire. Ad-ops types the
+   line here and the console draws it into the band's 120-px strip in the house font — the system's
+   Devanagari and Tamil faces included — repeated to fill one frame so the loop never shows a gap, with
+   the clear ends the strip check asks for. The PNG then goes through the same checks, the same save
+   and the same Slike hand-off as a strip an agency drew; the record keeps the line beside it. */
+const TICKER_FONT = '600 64px "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", "Kohinoor Devanagari", "Devanagari MT", "Tamil MN", "Nirmala UI", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const TK = { id: null, text: '', url: null, canvas: null, t: null };
+const tickerSpec = () => {
+  const f = (S.formats || []).find(x => x.id === 'ticker');
+  return { min_chars: f?.min_chars || 8, max_chars: f?.max_chars || 90,
+    height: 120, min_width: 1920, max_width: 7680, clear_ends: 40, speed_px_s: 200, ...(f?.artwork || {}) };
+};
+function tickerStrip(text) {
+  const a = tickerSpec();
+  const GAP = 120, H = a.height, PAD = a.clear_ends;
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = TICKER_FONT;
+  const tw = Math.ceil(m.measureText(text).width);
+  // the line, a gap, again — until one frame is filled, so the seam of the loop reads as more of the line
+  const unit = tw + GAP;
+  const copies = Math.max(1, Math.ceil((a.min_width - PAD * 2 + GAP) / unit));
+  const W = Math.min(a.max_width, PAD * 2 + copies * unit - GAP);
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.font = TICKER_FONT; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  for (let i = 0; i < copies; i++) ctx.fillText(text, PAD + i * unit, H / 2 + 2);
+  return { canvas: c, width: W, height: H, copies };
+}
+const tkLine = v => String(v || '').replace(/\s+/g, ' ').trim();
+function upTypeTicker(id) {
+  const a = tickerSpec();
+  TK.id = id; TK.text = ''; TK.canvas = null;
+  if (TK.url) { URL.revokeObjectURL(TK.url); TK.url = null; }
+  openSheet(`
+    <div class="sh"><h2>Type a ticker</h2><button class="x" onclick="closeSheet()" aria-label="Close">✕</button></div>
+    <div class="sb">
+      <div class="field"><label>The line <span class="hint" id="tkCount">${a.min_chars}–${a.max_chars} characters</span></label>
+        <textarea id="tkText" rows="2" maxlength="${a.max_chars}" aria-label="The line" oninput="tkType(this.value)"></textarea></div>
+      <div class="ul-stage tk-stage" id="tkStage"></div>
+      <div class="smallnote" id="tkFact"></div>
+    </div>
+    <div class="sf"><button class="btn ghost" onclick="closeSheet()">Cancel</button>
+      <button class="btn" id="tkAdd" disabled onclick="tkAdd()">Add</button></div>`);
+  $('tkText').focus();
+  tkType('');
+}
+function tkType(v) {
+  const a = tickerSpec(), text = tkLine(v), n = text.length;
+  TK.text = text;
+  const ok = n >= a.min_chars && n <= a.max_chars;
+  const count = $('tkCount'), add = $('tkAdd');
+  if (count) { count.textContent = n ? `${n} of ${a.max_chars}${n < a.min_chars ? ` — at least ${a.min_chars}` : ''}` : `${a.min_chars}–${a.max_chars} characters`; count.classList.toggle('warn', n > 0 && !ok); }
+  if (add) add.disabled = !ok;
+  clearTimeout(TK.t);
+  TK.t = setTimeout(() => tkDraw(text), 120);
+}
+function tkDraw(text) {
+  const stage = $('tkStage'), fact = $('tkFact');
+  if (!stage) return;
+  if (!text) { TK.canvas = null; renderStage(stage, 'ticker', null, null, { bare: true }); if (fact) fact.textContent = ''; return; }
+  const strip = tickerStrip(text);
+  TK.canvas = strip.canvas;
+  strip.canvas.toBlob(blob => {
+    if (TK.text !== text || !$('tkStage')) return;
+    if (TK.url) URL.revokeObjectURL(TK.url);
+    TK.url = URL.createObjectURL(blob);
+    renderStage($('tkStage'), 'ticker', TK.url, { type: 'image/png', kind: 'image', width: strip.width, height: strip.height, text }, { bare: true });
+    const a = tickerSpec();
+    if ($('tkFact')) $('tkFact').textContent = `${strip.width} × ${strip.height} · one pass ${Math.round((strip.width / a.speed_px_s) * 10) / 10} s`;
+  }, 'image/png');
+}
+function tkAdd() {
+  const text = TK.text, id = TK.id;
+  if (!text || !TK.canvas || !UPLOADERS[id]) return;
+  const slug = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ticker';
+  TK.canvas.toBlob(blob => {
+    const file = new File([blob], `${slug}.png`, { type: 'image/png' });
+    file.tickerText = text;
+    closeSheet();
+    upAdd(id, [file]);
+  }, 'image/png');
+}
 function upReplaceRow(id, key) { UPLOADERS[id].replacing = key; $(`fi-${id}`)?.click(); }
 
 /* THE HEADING ROW — Name · Language · Website · Offer ends. With two or more files that pass, each of

@@ -9,6 +9,18 @@ schedule and no configuration available?". Everything marked built was checked i
 
 Legend in the tables: **●** built · **◐** partly · **○** not built · **—** does not apply.
 
+## Built on 9 Dec 2026 (after the walkthrough's calls)
+
+The calls on the Creative Settings Walkthrough artifact were taken and built the same day: **V1**
+skippable as a campaign setting (`skip_after_s` 0 │ 5, house default not skippable, `skipoffset` in the
+VAST); **V4** mid-roll and post-roll **only on the stream's own markers** (`midroll` · `postroll` dials,
+`/v2/serve/midroll` and `/v2/serve/postroll` lines wired per surface, post-roll refused off Special Live);
+**V8** the codec is a note, not a refusal (HEVC / ProRes pass `warn: true`, Slike re-encodes; unnamed
+codecs still refused); the ticker's typed line is **drawn into a strip by the console** at upload (Type a
+ticker); the crawl-speed measurement is asked of the player team; the Pre-roll card became **Breaks**;
+the README seat table is fixed. Kept as decided: the 30 s ceiling house-wide (V5), no companion banner
+(reaffirmed), no per-viewer cap (V2 stays scoped). The rest of this page is the analysis as written.
+
 ## The short of it
 
 1. **The card is thin because a spot has no clock of its own.** The three dials of the Schedule

@@ -11,7 +11,7 @@
 import { db, campaign, agreement, advertiser, creative, addDays, today, dayAt, nextId, normaliseTargeting,
   reservesNothing } from './store.js';
 import { PROPERTIES, PARTNERS, FEEDS, feedsOf, DAYPARTS, countryList } from './inventory.js';
-import { byId as formatById, slotOf } from './formats.js';
+import { byId as formatById, slotOf, slotsOf } from './formats.js';
 import { zonesOverlap } from './availability.js';
 
 export const facts = [];
@@ -109,11 +109,20 @@ const makeRng = n => () => (n = (Math.imul(n, 1103515245) + 12345) & 0x7fffffff)
 // what a feed can carry in a day — overlay seats are finite, and livelier feeds carry more
 const CAP_RANGE = { fast: [18000, 30000], special: [50000, 90000], loop: [10000, 20000] };
 /* The pre-roll is a different seat: one per viewer who starts the stream, so a feed carries fewer of
-   them than overlay turns, and spots never draw from the overlay strip's pool (or it from theirs). */
-const PREROLL_RANGE = { fast: [6000, 12000], special: [20000, 40000], loop: [4000, 9000] };
+   them than overlay turns, and spots never draw from the overlay strip's pool (or it from theirs).
+   The stream's own breaks (9 Dec 2026) are seats of their own again: a mid-roll fires on the markers
+   the stream carries (a FAST channel many an hour, an event a few), a post-roll only when a Special
+   Live event ends — FAST and loop lives never end, so that seat holds nothing there. */
+const SEAT_RANGE = {
+  outstream: CAP_RANGE,
+  preroll: { fast: [6000, 12000], special: [20000, 40000], loop: [4000, 9000] },
+  midroll: { fast: [9000, 16000], special: [12000, 24000], loop: [2000, 5000] },
+  postroll: { fast: [0, 0], special: [7000, 14000], loop: [0, 0] },
+};
+export const SEATS = Object.keys(SEAT_RANGE);
 const capOf = (feedId, day, stream, slot = 'outstream') => {
-  const [lo, hi] = (slot === 'preroll' ? PREROLL_RANGE : CAP_RANGE)[stream] || CAP_RANGE.fast;
-  return Math.round(lo + makeRng(hash(slot + feedId + day))() * (hi - lo));
+  const [lo, hi] = (SEAT_RANGE[slot] || CAP_RANGE)[stream] || CAP_RANGE.fast;
+  return hi ? Math.round(lo + makeRng(hash(slot + feedId + day))() * (hi - lo)) : 0;
 };
 
 const pickPartner = rng => {
@@ -161,8 +170,9 @@ export function seedViewing(on = true) {
   if (!on) return;
   for (let n = VIEWING_DAYS; n >= 1; n--) {
     const day = addDays(today(), -n);
-    for (const f of FEEDS) for (const slot of ['outstream', 'preroll']) {
+    for (const f of FEEDS) for (const slot of SEATS) {
       const turns = capOf(f.id, day, f.stream, slot);
+      if (!turns) continue;   // a seat this kind of stream never offers (a post-roll on a channel that never ends)
       const rng = makeRng(hash(`viewing|${slot}|${f.id}|${day}`));
       for (const dp of DAYPARTS.filter(d => d.id !== 'all')) {
         const opps = Math.round(turns * DAYPART_SHARE[dp.id] * (0.9 + rng() * 0.2));
@@ -263,7 +273,7 @@ export function seedDelivery() {
     const countryShare = t.countries.length ? t.countries.reduce((a, k) => a + (COUNTRY_SHARE[k] || 0), 0) : 1;
     const windowOf = st => t.daypart_by[st] || t.daypart || 'all';
     const shareOf = f => countryShare * (windowOf(f.stream) === 'all' ? 1 : DAYPART_SHARE[windowOf(f.stream)] ?? 1);
-    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng, slot: slotOf(c.format), shareOf,
+    metas.push({ c, feeds, days: new Set(days), first: days[0], base, rng, slot: slotOf(c.format), slots: slotsOf(c), shareOf,
       delivered: 0, expected: 0,
       hold: c.exposure?.hold_s || 10, created: c.created_at || 0 });
   }
@@ -278,22 +288,22 @@ export function seedDelivery() {
       return ax - bx || a.created - b.created;
     });
     const capLeft = new Map();
-    const seat = (m, f) => `${m.slot}|${f.id}`;
-    for (const m of active) for (const f of m.feeds) {
-      if (!capLeft.has(seat(m, f))) capLeft.set(seat(m, f), capOf(f.id, day, f.stream, m.slot));
+    const seat = (s, f) => `${s}|${f.id}`;
+    for (const m of active) for (const f of m.feeds) for (const s of m.slots) {
+      if (!capLeft.has(seat(s, f))) capLeft.set(seat(s, f), capOf(f.id, day, f.stream, s));
     }
     for (const m of active) {
       const shape = m.c.pacing === 'front' ? 1.5 - 0.5 * (m.delivered / Math.max(1, m.c.goal || 1)) : 1;
       let want = Math.round(m.base * shape * (0.78 + m.rng() * 0.44));
       m.expected += m.base;
-      // its feeds, shuffled by its own dice, drained as far as the day allows
-      const order = [...m.feeds].sort(() => m.rng() - 0.5);
-      for (const f of order) {
+      // its feeds, shuffled by its own dice, drained as far as the day allows — every seat it took, in turn
+      const order = [...m.feeds].sort(() => m.rng() - 0.5).flatMap(f => m.slots.map(s => [s, f]));
+      for (const [s, f] of order) {
         if (want <= 0) break;
-        const room = Math.min(capLeft.get(seat(m, f)) || 0, Math.round(capOf(f.id, day, f.stream, m.slot) * m.shareOf(f)));
+        const room = Math.min(capLeft.get(seat(s, f)) || 0, Math.round(capOf(f.id, day, f.stream, s) * m.shareOf(f)));
         if (room <= 0) continue;
         const take = Math.min(want, room);
-        capLeft.set(seat(m, f), room - take);
+        capLeft.set(seat(s, f), room - take);
         want -= take;
         m.delivered += take;
         // a handful of fact rows per feed-day, split across the partners that carried it
@@ -303,11 +313,11 @@ export function seedDelivery() {
           const part = i === slices - 1 ? left : Math.max(1, Math.round(take * (0.2 + m.rng() * 0.4)));
           const imps = Math.min(part, left);
           left -= imps;
-          const holdRate = m.slot === 'preroll' ? (SPOT_VTR[f.stream] || 0.77)
+          const holdRate = s !== 'outstream' ? (SPOT_VTR[f.stream] || 0.77)
             : Math.max(0.55, (VTR[f.stream] || 0.94) - (m.hold - 10) * 0.011);
-          const aired = whichAired(m.c, day, `${f.id}|${i}`);
+          const aired = whichAired(m.c, day, `${s}|${f.id}|${i}`);
           facts.push({
-            day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format, slot: m.slot,
+            day, campaign: m.c.id, agreement: m.c.agreement_id, format: m.c.format, slot: s,
             creative: aired,
             property: f.property, feed: f.id, stream: f.stream,
             partner: pickPartner(m.rng),
@@ -476,7 +486,8 @@ const dateOverlapDays = (a, b) => {
   return to < from ? 0 : nDays(from, to);
 };
 
-export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot = 'outstream' }) {
+export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot = 'outstream', slots }) {
+  const seats = slots?.length ? slots : [slot];
   const t = normaliseTargeting(targeting);
   const props = t.properties.length ? t.properties : PROPERTIES.map(p => p.id);
   // the window a kind of live is bought in — the same reading serve and the clash check make
@@ -484,7 +495,7 @@ export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot =
   const onDay = d => !t.days.length || t.days.includes(dow(d));
 
   // counted: the turns this zone's viewing offered IN THIS SEAT, in the asked hours, days and countries
-  const rows = viewing.filter(v => v.slot === slot && t.streams.includes(v.stream) && props.includes(v.property)
+  const rows = viewing.filter(v => seats.includes(v.slot) && t.streams.includes(v.stream) && props.includes(v.property)
     && (windowOf(v.stream) === 'all' || windowOf(v.stream) === v.daypart) && onDay(v.day));
   const offered = v => t.countries.length ? t.countries.reduce((a, k) => a + (v.by_country[k] || 0), 0) : v.opps;
   const history_days = new Set(rows.map(v => v.day)).size;
@@ -494,7 +505,7 @@ export function zoneCapacity({ targeting, flight, goal, exclude_campaign, slot =
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
     !reservesNothing(c) &&
-    c.deal_type === 'impressions' && c.goal && slotOf(c.format) === slot &&
+    c.deal_type === 'impressions' && c.goal && slotsOf(c).some(s => seats.includes(s)) &&
     dateOverlapDays(flight, c.flight) > 0 &&
     zonesOverlap(targeting, c.targeting));
   const detail = others.map(c => {

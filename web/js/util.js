@@ -172,8 +172,11 @@ const everyWords = s => s % 60 === 0
 
 function scheduleLine(c) {
   const e = c.exposure;
-  // a spot has no clock of its own: it plays once, as a viewer arrives (30 Nov 2026)
-  if (c.format === 'spot' || c.placement === 'preroll') return 'Pre-roll · once per session';
+  // a spot has no clock of its own: the breaks it takes (9 Dec 2026), and whether it can be skipped
+  if (c.format === 'spot' || c.placement === 'preroll') {
+    return ['Pre-roll', e?.midroll ? 'mid-roll' : '', e?.postroll ? 'post-roll' : '',
+      Number(e?.skip_after_s) > 0 ? `skippable after ${e.skip_after_s} s` : ''].filter(Boolean).join(' · ');
+  }
   if (!e) return '—';
   const move = e.motion ? ` · ${e.motion === 'flip' ? 'flip' : 'crawl'}` : '';
   const first = e.first_at_s ? ` · first at ${everyWords(e.first_at_s)}` : '';
@@ -191,6 +194,12 @@ const screenName = p => invName('platforms', p);
 function surfacesWords(s) {
   if (!s) return '';
   const line = s.slot === 'preroll' ? 'pre-roll line' : 'overlay line';
+  // a break the campaign took that some of its surfaces carry no line for (9 Dec 2026): named, per break
+  const also = Object.entries(s.also || {}).filter(([, x]) => x.off.length).map(([slot, x]) => {
+    const name = (S.breaks || []).find(b => b.id === slot)?.name || slot;
+    const where = [...new Set(x.off.map(y => y.property))].map(p => esc(invName('properties', p)));
+    return `<br><span class="warn">${esc(name)} ${x.on.length ? 'not on' : 'nowhere —'} ${where.join(', ')} — no ${esc(name.toLowerCase())} line</span>`;
+  }).join('');
   if (!s.on.length) {
     const where = [...new Set(s.off.map(x => x.property))].map(p => esc(invName('properties', p)));
     return `<span class="warn">Nowhere — no ${line} on ${where.join(', ') || 'these properties'}</span>`;
@@ -198,13 +207,13 @@ function surfacesWords(s) {
   const props = [...new Set(s.on.map(x => x.property))];
   const plats = [...new Set(s.on.map(x => x.platform))].map(screenName);
   const head = `${props.length === 1 ? esc(invName('properties', props[0])) : `${props.length} properties`} · ${plats.join(', ')}`;
-  if (!s.off.length) return head;
+  if (!s.off.length) return head + also;
   const byProp = {};
   for (const x of s.off) (byProp[x.property] ||= []).push(x.platform);
   const gaps = Object.entries(byProp).map(([p, ps]) => s.on.some(x => x.property === p)
     ? `${esc(invName('properties', p))} ${ps.map(screenName).join(', ')}`
     : esc(invName('properties', p)));
-  return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — no ${line}</span>`;
+  return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — no ${line}</span>${also}`;
 }
 
 /* What a campaign owns, as rows you can scan. The generated sentence is still the right form for
@@ -233,15 +242,17 @@ function termsRows(c) {
 }
 
 function thumb(c, size = 44) {
-  if (c.file?.text) {
+  if (c.file?.text && !c.url) {
     return `<span class="thumb txt" style="width:${size}px;height:${Math.round(size * 0.62)}px"
       title="${esc(c.file.text)}"><i></i><i></i></span>`;
   }
   const box = `width:${size}px;height:${Math.round(size * 0.62)}px;border-radius:4px;flex:0 0 auto;`;
   // a still thumbnail: a video shows its captured poster frame, never its raw file in an <img>
   const still = c.file?.kind === 'video' ? c.file?.poster : c.url;
+  // a ticker strip is white type on a clear ground (9 Dec 2026): shown on the band's dark backing, as the player draws it
+  const ground = c.format === 'ticker' ? 'var(--ink)' : '#F2F4F6';
   return still
-    ? `<img src="${still}" alt="" style="${box}object-fit:contain;background:#F2F4F6;border:1px solid var(--line2)">`
+    ? `<img src="${still}" alt="" style="${box}object-fit:contain;background:${ground};border:1px solid var(--line2)"${c.file?.text ? ` title="${esc(c.file.text)}"` : ''}>`
     : `<span style="${box}background:var(--line2);display:grid;place-items:center;font-size:9px;color:var(--faint)">${esc((formatName(c.format) || '?').slice(0, 3))}</span>`;
 }
 

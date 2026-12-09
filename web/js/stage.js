@@ -78,7 +78,7 @@ function renderStage(mount, format, objectUrl, file, opts = {}) {
     caption = `The programme is resized into ${cw}% × ${ch}% and keeps playing. We cut that window out of your frame — anything you put behind it is never seen.`;
 
   } else if (kind === 'ticker') {
-    const art = url && !file?.text;
+    const art = !!url;   // a drawn strip (typed or uploaded) is shown as the strip; the words only stand in before one exists
     const words = art ? `<img src="${url}" alt="">`
       : file?.text ? esc(file.text) : 'your line of text goes here';
     const move = geom.motion === 'flip' ? 'flip' : 'crawl';

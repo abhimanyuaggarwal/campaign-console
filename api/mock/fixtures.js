@@ -124,6 +124,14 @@ export function placements() {
   for (const property of ['toi', 'et', 'nbt', 'cb', 'tn']) for (const platform of [...WEB, ...APPS]) {
     out.push({ property, platform, slot: 'preroll', setup: `${SHORT[property]} · live pre-roll`, since: addDays(today(), -6) });
   }
+  /* The stream's own breaks (9 Dec 2026): the mid-roll line fires on the stream's markers and the
+     post-roll line when a Special Live event ends — each its own line, wired after the pre-roll's.
+     TOI, ET, Cricbuzz and Times Now carry both on every platform; NBT takes pre-roll only so far, so a
+     spot that took mid-roll there says so on its campaign. */
+  for (const property of ['toi', 'et', 'cb', 'tn']) for (const platform of [...WEB, ...APPS]) {
+    out.push({ property, platform, slot: 'midroll', setup: `${SHORT[property]} · live mid-roll`, since: addDays(today(), -2) });
+    out.push({ property, platform, slot: 'postroll', setup: `${SHORT[property]} · live post-roll`, since: addDays(today(), -2) });
+  }
   return out;
 }
 

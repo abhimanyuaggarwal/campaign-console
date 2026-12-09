@@ -59,7 +59,8 @@ function upDropHtml(u) {
   return `<div class="ul-drop" id="dz-${u.id}" tabindex="0" role="button">
       <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
       <b>Drop the creatives</b>
-      <span class="btn ghost small">Choose files</span>
+      <span class="ul-dropacts"><span class="btn ghost small">Choose files</span>
+        <button class="btn ghost small" onclick="event.stopPropagation();upTypeTicker('${u.id}')">Type a ticker</button></span>
       <span class="ul-max">Up to ${MAX_FILES} at a time</span>
     </div>
     <div class="ul-specs">${S.formats.map(spec).join('')}</div>`;
@@ -123,6 +124,7 @@ function upPaintBar(u, force) {
       ${pass ? `<span class="pill green"><i class="dot"></i>${pass} ready to save</span>` : ''}
       ${fix ? `<span class="pill red"><i class="dot"></i>${fix} to fix</span>` : ''}
       <span class="grow"></span>
+      <button class="btn ghost small" onclick="upTypeTicker('${u.id}')">Type a ticker</button>
       <button class="btn ghost small" onclick="upPick('${u.id}')">Add files</button>`;
     return;
   }
@@ -230,7 +232,7 @@ function upPaintPageRow(u, r) {
   const on = u.ticked.has(r.key);
   const ck = busy ? '<span></span>' : `<span>${ckbHtml(String(on), `upTick('${u.id}','${r.key}')`, `Select ${r.name}`)}</span>`;
   const still = r.meta.kind === 'video' ? r.meta.poster : r.url;
-  const thumb = `<span class="ul-thumb">${still ? `<img src="${still}" alt="">` : ''}</span>`;
+  const thumb = `<span class="ul-thumb ${r.format === 'ticker' ? 'strip' : ''}">${still ? `<img src="${still}" alt="">` : ''}</span>`;
   /* the row's acts in words, like the campaign page's rows (walkthrough, 8 Dec 2026: a bare × and a
      clickable row hid that a file opens) — Open shows its checks and details in the side sheet */
   const x = busy ? '<span></span>'
@@ -253,12 +255,15 @@ function upPaintPageRow(u, r) {
       { value: r.format, onPick: v => upSetType(u.id, r.key, v) })
     : `<span class="ul-type">${esc(f?.name || '—')}</span>`;
   const bad = (r.checks || []).filter(c => !c.ok).length;
+  // a check that passed with a note (a codec Slike re-encodes) is said on the row, in the warning colour
+  const notes = (r.checks || []).filter(c => c.ok && c.warn);
   const checks = r.state === 'saving'
     ? `<span class="upbar"><i id="pg-${u.id}-${r.key}" style="width:${Math.round(r.progress * 100)}%"></i></span>`
     : r.state === 'saved' ? '<span class="pill green"><i class="dot"></i>Saved</span>'
     : r.state === 'unreadable' ? '<span class="pill red"><i class="dot"></i>Unreadable</span>'
     : r.state === 'failed' ? '<span class="pill red"><i class="dot"></i>Not saved</span>'
     : p ? `<span class="pill red"><i class="dot"></i>${bad > 1 ? `${bad} to fix` : 'To fix'}</span>`
+    : notes.length ? `<span class="pill amber" title="${esc(notes.map(c => c.detail).join(' · '))}"><i class="dot"></i>Passed · ${esc(notes.map(c => c.label).join(', '))}</span>`
     : '<span class="pill green"><i class="dot"></i>Passed</span>';
   const lead = `${ck}${thumb}<div class="ul-name">${name}${dims ? `<div class="ul-meta">${esc(dims)}</div>` : ''}${dup}</div>
     <div class="ul-c">${p && r.state !== 'checked' ? '' : type}</div><div class="ul-c">${checks}</div>`;
@@ -307,7 +312,7 @@ function upPaintSide(u) {
       ${fact('File', r.meta.bytes ? (r.meta.bytes > 1048576 ? `${(r.meta.bytes / 1048576).toFixed(1)} MB` : `${Math.round(r.meta.bytes / 1024)} KB`) : '')}
     </div>`;
   const checks = (r.checks || []).length ? `<section class="ul-sec"><h4>Checks</h4><ul class="ul-checks">${r.checks.map(c => `
-      <li class="${c.ok ? 'ok' : 'no'}"><i>${c.ok ? I_TICK : I_X}</i><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></li>`).join('')}</ul></section>` : '';
+      <li class="${c.ok ? (c.warn ? 'warn' : 'ok') : 'no'}"><i>${c.ok ? I_TICK : I_X}</i><b>${esc(c.label)}</b><span>${esc(c.detail)}</span></li>`).join('')}</ul></section>` : '';
   if (p) {
     const still = r.meta.kind === 'video' ? r.meta.poster : r.url;
     const sample = SAMPLES[`${r.format}:${r.meta.kind}`] || SAMPLES[`${r.format}:image`];

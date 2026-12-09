@@ -191,6 +191,58 @@ test({
 });
 
 test({
+  id: 'TRF-12', journey: J,
+  title: 'A spot’s card is Breaks — pre-roll as the fact, mid-roll and post-roll as the choice, Skippable — edited where it sits, and the editor draws the same',
+  given: 'The Arena spot (mid-roll on, skippable after 5 s), bought on FAST and loop lives',
+  when: 'The campaign is opened; post-roll is read; the skip is switched off on the page; the editor is opened and Special Live added',
+  then: 'The card reads Pre-roll · Mid-roll · Post-roll · Skippable with no clock and no Show now; post-roll is greyed “Only Special Live ends”; the skip saves with a receipt in the control’s words; the editor shows the same four and ungreys post-roll once Special Live is bought',
+  async run({ ev, expect, wait, api }) {
+    await ev(() => openCampaign('cmp_1024'));
+    await wait(1500);
+    const card = () => ev(() => ({
+      eyebrow: document.querySelector('#campOnScreen .eyebrow')?.textContent,
+      ks: [...document.querySelectorAll('#campOnScreen .os-dial .k')].map(k => k.textContent),
+      pre: document.querySelector('#campOnScreen .os-dial b')?.textContent,
+      on: [...document.querySelectorAll('#campOnScreen .seg button.on')].map(b => b.textContent.trim()),
+      post: [...document.querySelectorAll('#campOnScreen .os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll'),
+      postWhy: [...document.querySelectorAll('#campOnScreen .os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll')?.querySelector('.cp-why')?.textContent,
+      postOff: [...document.querySelectorAll('#campOnScreen .os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll')?.querySelectorAll('button:disabled').length,
+      clock: !!document.querySelector('#campOnScreen .tline'), show: !!document.querySelector('#campOnScreen button.btn'),
+      terms: [...document.querySelectorAll('.cside .card')].map(c => c.textContent).join(' '),
+    }));
+    const one = await card();
+    expect(one.eyebrow, 'the card').toBe('Breaks');
+    expect(one.ks, 'the controls').toEqual(['Pre-roll', 'Mid-roll', 'Post-roll', 'Skippable']);
+    expect(one.pre, 'the fact').toBe('As the viewer arrives');
+    expect(one.on, 'as booked').toEqual(['On the stream’s markers', 'No', 'After 5 s']);
+    expect([one.postWhy, one.postOff], 'post-roll greyed with the reason where it sits').toEqual(['Only Special Live ends', 1]);
+    expect([one.clock, one.show], 'no clock, no Show now').toEqual([false, false]);
+    expect(one.terms.includes('Plays'), 'the terms do not repeat the card').toBeFalsy();
+    await ev(() => [...document.querySelectorAll('#campOnScreen .seg button')].find(b => b.textContent.trim() === 'Not skippable').click());
+    await wait(1200);
+    expect((await api.get('/v2/campaigns/cmp_1024')).body.exposure.skip_after_s, 'saved').toBe(0);
+    expect(await ev(() => document.querySelector('.toast')?.textContent || ''), 'the receipt').toBe('Saved — Skippable After 5 s → Not skippable');
+    await ev(() => editCampaign('cmp_1024'));
+    await wait(1800);
+    const ed = () => ev(() => ({
+      h2: $('secDelivery')?.querySelector('h2')?.textContent,
+      ks: [...$('secDelivery').querySelectorAll('.os-dial .k')].map(k => k.textContent),
+      postOff: [...$('secDelivery').querySelectorAll('.os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll')?.querySelectorAll('button:disabled').length,
+    }));
+    expect((await ed()).h2, 'the editor’s section').toBe('Breaks');
+    expect((await ed()).ks, 'the same four').toEqual(['Pre-roll', 'Mid-roll', 'Post-roll', 'Skippable']);
+    expect((await ed()).postOff, 'greyed until Special Live is bought').toBe(1);
+    await ev(() => toggleStream('special'));
+    await wait(400);
+    expect((await ed()).postOff, 'open once it is').toBe(0);
+    await ev(() => setDial('postroll', true));
+    await wait(300);
+    expect(await ev(() => [...document.querySelectorAll('#railDiff .difflist li')].map(l => l.textContent)), 'listed before Save, in the history’s words')
+      .toEqual(['Streams + Special Live', 'Post-roll No → When the event ends']);
+  },
+});
+
+test({
   id: 'TRF-07', journey: J,
   title: 'Two creatives rotate on their rows — letters and arrows for a sequence, a carousel greyed until two turns fit, a weight edited on the row',
   given: 'The Arena banner with its spare animated banner beside it, in sequence, 5 s on screen',

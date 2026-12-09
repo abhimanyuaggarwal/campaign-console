@@ -99,6 +99,10 @@ Its showing does not move the timed schedule.
 - **AMP.** Whether an overlay can be drawn over the player on an AMP page at all, and by which build.
 - **Ticker crawl.** Whether a bitmap crawl is in reach for phase 1 on every surface, or a strip that
   sits still is the honest first step.
+- **Crawl speed, measured (added 9 Dec 2026).** The console quotes a strip's pass as width ÷ 200 px/s on
+  a 1920 frame ("one pass takes 12.8 s") and now draws typed lines into strips at that assumption. Please
+  measure the real crawl on one web, one app and one CTV build and tell us the px/s per surface, so the
+  seconds on the campaign are counted, not assumed — and whether the speed scales with the frame.
 - The live surfaces in the Player Console today: which integrations are live players, so the console's
   seeded placements (six properties on five platforms; two on the web only) can be replaced by the real
   list.
@@ -124,8 +128,19 @@ same way it plays any pre-roll today.
    quartile and click pixels. **Always a 200** — an empty `<VAST version="4.2"/>` means "nothing from
    us": fall through to the next line as you would on any no-fill. The reason is in the
    `x-console-answer` header for debugging, never in the body.
-3. **Skipping is your break's setting**, never the file's. Tell us what the live pre-roll break is set
-   to today, so the console can say it as a fact on the campaign.
+3. **Skipping is the campaign's setting now (changed 9 Dec 2026)**, never the file's. The VAST carries
+   `<Linear skipoffset="00:00:05.000">` when the campaign is skippable after 5 s and no `skipoffset` when
+   it is not (the house default); the JSON answer says the same as `skip_after_s`. Please honour the
+   offset as your ad library normally would, and tell us what the break does when the VAST carries none —
+   the console assumes "not skippable", and a break that skips anyway would be selling a term we cannot
+   keep.
+6. **Two more lines, on the stream's own breaks (added 9 Dec 2026).** A **mid-roll** line pointing at
+   `GET {console}/v2/serve/midroll?…`, asked only when the stream itself carries a break marker (SCTE-35
+   or your equivalent) — the console never times a break — and a **post-roll** line pointing at
+   `GET {console}/v2/serve/postroll?…`, asked when a Special Live event ends. Same facts as the pre-roll
+   line, same VAST, same empty answer on no-fill. Each is wired per surface, separately: a surface can
+   take pre-roll before it takes the others. Please say which surfaces carry markers today and which
+   events end with a break. Until then the console seeds both lines on TOI, ET, Cricbuzz and Times Now.
 4. **Exclusive.** An answer for an exclusivity campaign is one whose advertiser holds the zone; the
    console never answers a rival there. If an exclusive overlay holds the session, it is the same
    advertiser's or nobody's.

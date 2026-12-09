@@ -22,12 +22,16 @@
 import { db, agreement, advertiser, creative, normaliseTargeting, wiredAt } from './store.js';
 import { PROPERTIES, PLATFORMS, FEEDS, STREAMS } from './inventory.js';
 import { paceRatio, owedPerDay } from './availability.js';
-import { layoutPayload, slotOf } from './formats.js';
+import { layoutPayload, slotsOf } from './formats.js';
 
 export const REQUEST_FIELDS = ['session_id', 'property', 'platform', 'country', 'content_type', 'ad_playing'];
 /* The pre-roll is asked for when the stream starts, before anything is on screen — so whether an ad
-   is playing is not a question it has to answer (30 Nov 2026). */
-const FIELDS_FOR = { outstream: REQUEST_FIELDS, preroll: REQUEST_FIELDS.filter(k => k !== 'ad_playing') };
+   is playing is not a question it has to answer (30 Nov 2026). A break the stream marks (mid-roll on
+   its SCTE-35 marker, post-roll when the event ends — 9 Dec 2026) is asked the same way: the stream
+   has stopped for it, so nothing is playing over it. */
+const BREAK_FIELDS = REQUEST_FIELDS.filter(k => k !== 'ad_playing');
+const FIELDS_FOR = { outstream: REQUEST_FIELDS, preroll: BREAK_FIELDS, midroll: BREAK_FIELDS, postroll: BREAK_FIELDS };
+const isBreak = slot => slot !== 'outstream';
 
 // the player's own spelling of a platform maps onto the catalogue's
 const PLATFORM_ALIAS = { web: 'desktop', mobile_web: 'mweb', mobileweb: 'mweb', m: 'mweb' };
@@ -118,10 +122,12 @@ const creativePayload = f => ({
   click_url: f.landing_url || null,
 });
 
-/* Two of the player's moments ask this console (30 Nov 2026): the out-stream slot of a live surface
-   asks for an overlay, and the pre-roll break asks for a video spot. Same facts, same targeting, same
-   contested-turn order — each slot only ever answered with its own kind of campaign, and each wired
-   separately in the Player Console. `slot` defaults to the out-stream, which is all there was. */
+/* The player's moments ask this console (30 Nov 2026): the out-stream slot of a live surface asks for
+   an overlay, and the pre-roll break asks for a video spot — since 9 Dec 2026 so do the stream's own
+   mid-roll markers and a Special Live event's end, for the spot campaigns that took those breaks. Same
+   facts, same targeting, same contested-turn order — each slot only ever answered with the campaigns
+   that play in it, and each wired separately in the Player Console. `slot` defaults to the out-stream,
+   which is all there was. */
 export function answerFor(q = {}, slotAsked) {
   const t0 = performance.now();
   const slot = slotAsked || q.slot || 'outstream';
@@ -179,7 +185,7 @@ export function answerFor(q = {}, slotAsked) {
   const skipped = [];
   const eligible = db.campaigns.filter(c => {
     if (c.status !== 'live') return false;                                 // draft, paused, done, unplaced: no
-    if (slotOf(c.format) !== slot) return false;                           // each slot answers its own kind
+    if (!slotsOf(c).includes(slot)) return false;                          // each slot answers the campaigns that took it
     if (clock.day < c.flight.starts || clock.day > c.flight.ends) return false;
     const t = normaliseTargeting(c.targeting);
     if (t.properties.length && !t.properties.includes(property.id)) return false;
@@ -240,7 +246,7 @@ export function answerFor(q = {}, slotAsked) {
   const carousel = slot === 'outstream' && c.rotation === 'carousel' ? carouselOf(c, files, q.session_id, showing) : null;
   const f = creative((carousel ? carousel[0].a : chooseCreative(c, files, q.session_id, showing)).creative_id);
   const ag = agreement(c.agreement_id);
-  if (slot === 'preroll') return { status: 200, body: done(spotAnswer(c, f, ag, { property, platform, surface, skipped })) };
+  if (isBreak(slot)) return { status: 200, body: done(spotAnswer(c, f, ag, { slot, property, platform, surface, skipped })) };
   // a rotation that moves along a viewer's showings cannot move without the count — said, not hidden
   const moving = c.rotation === 'order' || c.rotation === 'carousel' || c.rotation === 'even' || c.rotation === 'share';
   return { status: 200, body: done({
@@ -264,12 +270,15 @@ export function answerFor(q = {}, slotAsked) {
 
 /* THE SPOT. Everything a player's ad library needs to play it: the copies Slike made (the player picks
    the one its connection can carry), the length, the website, the agency's pixels — and who it is, so
-   Slike's counting can say which campaign a start or a complete belonged to. */
-function spotAnswer(c, f, ag, { property, platform, surface, skipped }) {
+   Slike's counting can say which campaign a start or a complete belonged to. `break` is the moment
+   this answer is for; `skip_after_s` is the campaign's skip (0 = not skippable), the same number the
+   VAST carries as skipoffset. */
+function spotAnswer(c, f, ag, { slot, property, platform, surface, skipped }) {
   const media = f.encoding?.renditions?.length ? f.encoding.renditions
     : [{ width: f.file?.width, height: f.file?.height, kbps: null, url: f.url, type: f.file?.type || 'video/mp4' }];
   return {
     answer: 'spot',
+    break: slot, breaks: slotsOf(c), skip_after_s: Number(c.exposure?.skip_after_s) || 0,
     campaign_id: c.id, agreement_id: c.agreement_id, advertiser_id: ag?.advertiser_id || null,
     advertiser: advertiser(ag?.advertiser_id)?.name || null,
     format: c.format, placement: c.placement,
@@ -327,7 +336,7 @@ ${px('impression').map(t => `      <Impression>${cdata(t.url)}</Impression>`).jo
       <Creatives>
         <Creative id="${xml(cr.id)}-v${cr.version}" adId="${xml(body.campaign_id)}">
           <UniversalAdId idRegistry="campaign-console">${xml(cr.id)}</UniversalAdId>
-          <Linear>
+          <Linear${body.skip_after_s > 0 ? ` skipoffset="${clock(body.skip_after_s)}"` : ''}>
             <Duration>${clock(cr.duration_s)}</Duration>
 ${tracking ? `            <TrackingEvents>\n${tracking.replace(/^ {12}/gm, '              ')}\n            </TrackingEvents>` : ''}
 ${clicks ? `            <VideoClicks>\n${clicks.replace(/^ {12}/gm, '              ')}\n            </VideoClicks>` : ''}

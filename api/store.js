@@ -4,7 +4,7 @@
    Nothing invented lives here — the demo records are in mock/, and this file only holds the shape
    they go into and the rules for normalising one. */
 
-import { defaultExposure, EXPOSURE, dialsFor, slotOf } from './formats.js';
+import { defaultExposure, EXPOSURE, dialsFor, slotOf, slotsOf } from './formats.js';
 import { PROPERTIES, OVERLAY_PLATFORMS } from './inventory.js';
 
 export const db = {
@@ -60,6 +60,15 @@ export function surfacesOf(t = {}, slot = 'outstream') {
     }
   }
   return { on, off, slot };
+}
+/* A campaign's surfaces: its own slot's, and — a spot that took mid-roll or post-roll (9 Dec 2026) — each
+   extra break's under `also`, since every break is wired as its own line. Placed means the slot it
+   always plays in is wired somewhere; a break with no line is said on the campaign, never a quiet zero. */
+export function surfacesFor(c) {
+  const [base, ...more] = slotsOf(c);
+  const out = surfacesOf(c.targeting, base);
+  if (more.length) out.also = Object.fromEntries(more.map(s => [s, surfacesOf(c.targeting, s)]));
+  return out;
 }
 
 /* Targeting is properties, then the kinds of live viewing on them (FAST · Special Live · loop

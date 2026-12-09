@@ -201,7 +201,7 @@ function paintCreative() {
           <div class="cmsec">
             <h4>${(v.checks || []).some(x => !x.ok) ? 'Needs fixing' : 'Checks'}</h4>
             <div class="cmchecks">${(v.checks || []).map(x =>
-              `<i class="chk ${x.ok ? 'ok' : 'no'}" title="${esc(x.label)}">${x.ok ? '✓' : '✗'} ${esc(x.detail)}</i>`).join('')}</div>
+              `<i class="chk ${x.ok ? (x.warn ? 'warn' : 'ok') : 'no'}" title="${esc(x.label)}">${x.ok ? '✓' : '✗'} ${esc(x.detail)}</i>`).join('')}</div>
           </div>
 
           ${isSpot ? spotSectionHtml(v) : ''}

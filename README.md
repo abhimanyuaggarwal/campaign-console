@@ -28,8 +28,8 @@ and count as one impression.
 | Screens | Web, mobile web, AMP, app and connected TV — measured, never sold; overlays render on all but TV |
 | Deal types | Both — a number of impressions, and exclusivity |
 | Creative | We host the files. No partner VAST tags. The agency may add its own pixels on a video spot (30 Nov 2026) |
-| What we accept | Inside the player only: the overlays (L-band · banner · ticker strip) and, since 30 Nov 2026, the **video spot** — a film with sound on the live pre-roll. The full-screen still (pause, end card) is decided, not built |
-| Placement | A property of the campaign, not the file — in a break (seat + which break) · around the picture · over the picture · on pause · when the video ends |
+| What we accept | Inside the player only: the overlays (L-band · banner · ticker strip — typed into a strip by the console since 9 Dec 2026) and, since 30 Nov 2026, the **video spot** — a film with sound on the live pre-roll and, since 9 Dec 2026, in the stream's own breaks. The full-screen still (pause, end card) is decided, not built |
+| Placement | A property of the campaign, not the file — around the picture · over the picture · the crawl · the pre-roll, plus the stream's own mid-roll markers and a Special Live event's end when the campaign takes them |
 | Page display | Out. It belongs to the display stack; two systems booking one slot makes availability a lie. |
 | Bundling | Agreement → Campaign → Creative, one format per campaign |
 | Clash | An exclusivity clash is a hard stop. No override in phase one. |
@@ -123,19 +123,35 @@ creatives** with Save in its head, then:
 The same component sits inside the builder and the campaign page (Upload new: advertiser and ad type
 fixed, "Add N" attaches) and inside a creative's sheet (Replace file: one file, "Save as version N").
 
-## The video spot (30 Nov 2026)
+## The video spot (30 Nov 2026 · breaks and skip 9 Dec 2026)
 
 A film with sound that plays once as a viewer arrives, before the live stream — the player's pre-roll
 break, whose Special line points at this console (`GET /v2/serve/preroll`, answered in VAST 4.2). Any
-length from 5 to 30 s, no companion (page display stays out), no fixed cuts. We host the master; the
-agency may add its own pixels. **Slike's video pipeline** makes the copies a player picks from and
-evens the loudness to −24 (user call) — the console never encodes: a spot reads `processing` until
-Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, then `ready` with no other step — or
-`needs fix`, with Slike's reason, when it could not encode the file.
-Pre-roll is its own seat: capacity is counted from pre-roll viewing only, spots never draw on the
-overlay strip's turns (or it on theirs), and the pre-roll line is wired per surface separately from the
-out-stream one. Exclusivity stays zone-wide, every format, both directions. Skipping is the break's
-setting in the Player Console, never the file's.
+length from 5 to 30 s, no companion (page display stays out — reaffirmed 9 Dec 2026), no fixed cuts. We
+host the master; the agency may add its own pixels. **Slike's video pipeline** makes the copies a player
+picks from and evens the loudness to −24 (user call) — the console never encodes: a spot reads
+`processing` until Slike's callback (`POST /v2/creatives/:id/encoded`) arrives, then `ready` with no
+other step — or `needs fix`, with Slike's reason, when it could not encode the file. A master in HEVC
+or ProRes passes with a **note** on its Codec check (`warn: true` — Slike re-encodes it); a codec
+nobody has named is still refused (9 Dec 2026).
+
+**The breaks it takes (9 Dec 2026, user call: only on the stream's own markers).** Pre-roll is what a spot
+is. A campaign may also take **mid-roll** — the player asks `GET /v2/serve/midroll` on a break marker
+the stream itself carries (SCTE-35) — and **post-roll** — `GET /v2/serve/postroll` when a Special Live
+event ends. The console never times a break. Post-roll is refused by name (`BREAK_NOT_POSSIBLE`) on a
+campaign not bought on Special Live, because FAST channels and loop lives never end; the editor greys it
+where it sits with the same words. Each break is its own line in the Player Console, wired per surface;
+a break with no line on some of the campaign's surfaces is named on the campaign (`surfaces.also`).
+**Skippable** is the campaign's setting (ad-ops is the only user, so it sits where the campaign is set):
+not skippable by house default, or skippable after 5 s — then the VAST carries `skipoffset="00:00:05"`
+and the JSON `skip_after_s: 5`. These three are the spot's schedule dials (`midroll` · `postroll` ·
+`skip_after_s`), on the **Breaks** card of the campaign page and the editor's Breaks section — the spot
+has no clock, no cue and no 30-minute view.
+
+Each break is its own seat: capacity is counted from that break's viewing only (pre-roll, mid-roll and
+post-roll apart — a post-roll seat holds nothing on a stream that never ends), spots never draw on the
+overlay strip's turns (or it on theirs), and every line is wired per surface separately from the
+out-stream one. Exclusivity stays zone-wide, every format, both directions.
 
 We keep the uploaded bytes (`uploads/`, served at `/uploads`), so every screen can show a creative
 in place — the list, the editor's tiles and its player — not only the session that uploaded it.
@@ -151,11 +167,11 @@ typed. An exclusivity on the last seat no longer collides with one on the first.
 
 | The file | Can show |
 |---|---|
-| Video film | In a break — any seat / first / last, and any / pre / mid / post |
 | L-band | Squeeze-back |
 | Band | Overlay |
+| Ticker strip (uploaded, or typed and drawn by the console) | Crawl |
+| Video spot | Pre-roll, as the viewer arrives — plus the stream's own mid-roll markers and a Special Live event's end when the campaign takes them |
 | Full-screen image | On pause · When the video ends (decided, not built) |
-| Video spot | Pre-roll — once per session, with sound |
 
 ## Previews
 
@@ -207,7 +223,8 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
   8 Dec 2026, walkthrough: the editor said "Delivery", "30 seconds" and a Frequency line where the page
   drew the view in `30 s`): First at · On screen · Repeats every · Motion (ticker) · On cue ·
   **Position** (a fact), then the view (`6 showings in a 30-minute view`). A spot's section is
-  **Pre-roll** with its facts instead.
+  **Breaks** instead (9 Dec 2026): Pre-roll as the fact, Mid-roll and Post-roll as the choice (post-roll
+  greyed `Only Special Live ends` where it cannot be given), Skippable — the same card the campaign page draws.
 - **Creatives** — the campaign page's rows: a letter each, the picture, the facts that bound it, the
   weight edited on the row (Weighted), ↑↓ (Sequential, Carousel), and **Open · Limits · Swap · Remove**
   (Swap keeps the place's weight and limits, as on the page — 9 Dec 2026); the
@@ -533,7 +550,12 @@ truth, in a world whose clock never reaches tomorrow (2 Dec 2026).
 
 Exposure gained its anchor the same day: `first_at_s` ("First at", default 30 s, a dial ad-ops
 sets) leads the schedule, and the gap counts from it. The ticker takes **strips only** — a typed line is
-refused by name (`TYPED_TEXT_NOT_YET`) until the player can draw type on every surface. Surfaces are
+refused by name (`TYPED_TEXT_NOT_YET`) — the player draws no type on any surface. Since 9 Dec 2026 (user
+call: the console draws the strip) ad-ops may **type the line** in Upload › Type a ticker: the console
+draws it into the band's 120-px strip in the house font (the system's Devanagari and Tamil faces
+included), repeated to fill one frame so the loop never shows a gap, and that PNG goes through the strip
+checks, the save and the record like any strip an agency drew — the line rides the record as `file.text`
+beside it. Surfaces are
 web, mobile web, AMP, Android and iOS; connected TV is measured, never a surface.
 
 ## The pre-roll seam (30 Nov 2026)

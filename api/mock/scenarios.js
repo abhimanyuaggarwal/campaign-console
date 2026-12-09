@@ -73,7 +73,7 @@ function demo() {
     file: { name: 'arena_banner.png', type: 'image/png', bytes: 96_000, width: 1920, height: 320 },
     created_at: before(starts, 4, 16) });
   const ticker = creativeRecord({ format: 'ticker', name: 'Arena — 0% interest', advertiser_id: maruti.id,
-    file: { text: 'Maruti Arena. 0% interest till 31 December. Book at your nearest showroom.' },
+    file: { text: 'Maruti Arena. 0% interest till 31 December. Book at your nearest showroom.' },   // typed before the console drew strips — no strip, so it needs a fix
     created_at: Date.now() - 2 * 864e5 });
   const lband = creativeRecord({ format: 'lband', name: 'freshfizz_lband', advertiser_id: fresh.id,
     file: { name: 'freshfizz_lband.png', type: 'image/png', bytes: 218_000, width: 1920, height: 1080 },
@@ -96,7 +96,7 @@ function demo() {
   const arenaSpot = w.creatives.find(c => c.format === 'spot' && c.advertiser_id === maruti.id);
   arenaSpot.landing_url = 'https://marutisuzuki.example/arena/offers';
   const cmp3 = campaign({ agreement_id: ag2.id, name: 'Arena spot — before the news',
-    format: 'spot', goal: 800000, placement: 'preroll', exposure: null,
+    format: 'spot', goal: 800000, placement: 'preroll', exposure: { midroll: true, postroll: false, skip_after_s: 5 },
     targeting: normaliseTargeting({ properties: ['toi', 'et', 'nbt'], streams: ['fast', 'loop'] }),
     flight: { starts, ends }, status: 'live', created_at: before(starts, 3, 14) });
   cmp3.history = [{ at: cmp3.created_at, by: OWNER, changes: ['Campaign booked'] }];
@@ -146,7 +146,7 @@ function demo() {
   book({ name: 'Arena banner — NBT Live', goal: 1000000,
     targeting: normaliseTargeting({ properties: ['nbt'], streams: ['fast'] }),
     flight: { starts: addDays(today(), -5), ends } }, banner);
-  book({ name: 'Arena spot — Maharashtra Times', format: 'spot', placement: 'preroll', exposure: null, goal: 300000,
+  book({ name: 'Arena spot — Maharashtra Times', format: 'spot', placement: 'preroll', exposure: { midroll: false, postroll: false, skip_after_s: 0 }, goal: 300000,
     targeting: normaliseTargeting({ properties: ['mt'], streams: ['special'] }),
     flight: { starts: addDays(today(), -4), ends } }, arenaSpot);
   // sized to what Times Now's loop lives offer over its flight (≈2.2L counted) — it needs a creative, nothing more

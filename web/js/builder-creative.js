@@ -12,7 +12,7 @@ const H_EDIT = {
     <button class="link danger" onclick="dropAttach('${a.creative_id}')">Remove</button>`,
 };
 // the campaign as the editor holds it, and its rows carrying their library record — what run.js draws from
-const bCamp = () => ({ format: B.format, rotation: B.rotation, exposure: B.exposure, flight: B.flight });
+const bCamp = () => ({ format: B.format, rotation: B.rotation, exposure: B.exposure, flight: B.flight, targeting: B.t });
 const bRows = () => B.creatives.map(a => ({ ...a, file: S.creatives.find(c => c.id === a.creative_id) })).filter(a => a.file);
 
 function setDial(k, v) {
@@ -142,16 +142,14 @@ function paintHero() {
 /* ---------- Schedule ----------
    An overlay has no natural start, so somebody says when it appears and how often it comes back. The
    campaign page's controls and 30-minute view, with the editor's acts. A spot has no clock of its own:
-   it plays once, as the viewer arrives. */
+   it plays when the stream gives it a moment — so its section is Breaks (9 Dec 2026), the same card the
+   campaign page draws: pre-roll as the fact, mid-roll and post-roll as the campaign's choice, Skippable. */
 function paintDeliverySec() {
   const el = $('secDelivery');
   if (!el || !fmt()) return;
   if (fmt().slot === 'preroll') {
-    el.innerHTML = `<div class="bsh"><h2>Pre-roll</h2></div>
-      <div class="rules">
-        ${ruleRow('Plays', 'Once per session, with sound', 'fact')}
-        ${ruleRow('Skippable', 'Set on the player’s pre-roll break', 'fact')}
-      </div>`;
+    el.innerHTML = `<div class="bsh"><h2>Breaks</h2></div>
+      ${B.exposure ? onScreenDialsHtml(bCamp(), false, H_EDIT) : ''}`;
     return;
   }
   el.innerHTML = `<div class="bsh"><h2>Schedule</h2></div>

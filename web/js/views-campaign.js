@@ -62,7 +62,7 @@ async function viewCampaign() {
     <div class="cpage">
       <div class="cp-main">
         <div class="card csec" id="campCreatives">${creativesCardHtml(c, list, ended)}</div>
-        ${isOverlay(c) && c.exposure ? `<div class="card csec" id="campOnScreen">${onScreenCardHtml(c, list, ended)}</div>` : ''}
+        ${c.exposure ? `<div class="card csec" id="campOnScreen">${onScreenCardHtml(c, list, ended)}</div>` : ''}
       </div>
       <div class="cside">
         <div class="card csec">
@@ -239,6 +239,8 @@ function campLimits(id) {
    only a live campaign has — Show now, and what is on air. */
 function onScreenCardHtml(c, list, ended) {
   if (!c.exposure) return '';
+  // a spot has no clock and takes no cue: its card is the breaks it takes and whether it can be skipped (9 Dec 2026)
+  if (!isOverlay(c)) return `<div class="cp-head"><div class="eyebrow">Breaks</div></div>${onScreenDialsHtml(c, ended, H_PAGE)}`;
   const live = c.status === 'live' && !ended;
   return `<div class="cp-head"><div class="eyebrow">Schedule</div>${live ? onAirHtml(c) : ''}<span class="grow"></span>
       ${live ? showNowHtml(c) : ''}</div>
@@ -311,7 +313,8 @@ function campTerms(c, ag) {
   return [
     ['Deal', `<button class="link" onclick="go('agreement',{id:'${c.agreement_id}'})">${esc(ag.name || '—')}</button>`, true],
     goal,
-    ...termsRows(c).filter(([k]) => !((k === 'Frequency' || k === 'Position') && isOverlay(c) && c.exposure)),
+    // the card above says the schedule, and a spot's breaks — the terms say them only when there is no card
+    ...termsRows(c).filter(([k]) => !((k === 'Frequency' || k === 'Position' || k === 'Plays') && c.exposure)),
   ];
 }
 

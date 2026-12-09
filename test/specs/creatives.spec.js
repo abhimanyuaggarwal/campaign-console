@@ -229,14 +229,23 @@ test({
 
 test({
   id: 'CV-12', journey: J, surface: 'api',
-  title: 'A typed ticker is refused by name until the player can draw type; a seeded one needs a fix',
-  given: 'The demo world, whose library holds a typed Arena ticker',
-  when: 'A line of text is posted as a ticker, and the seeded one is read',
-  then: '422 TYPED_TEXT_NOT_YET for the post; the seeded record needs a fix, on the Typed text check',
+  title: 'A ticker is always a strip: a typed line the console drew passes as the strip it became and keeps its words; a line with no strip is refused by name',
+  given: 'The demo world, whose library holds a typed Arena ticker from before the console drew strips',
+  when: 'A 120-px strip carrying the line it was drawn from is previewed and saved; a bare line is posted; the seeded one is read',
+  then: 'The strip passes the strip checks and the record carries the line; 422 TYPED_TEXT_NOT_YET for the bare line; the seeded record needs a fix, on the Typed text check',
   async run({ api, expect }) {
+    const drawn = { name: 'maruti-arena.png', type: 'image/png', kind: 'image', bytes: 48_000, width: 2560, height: 120,
+      text: 'Maruti Arena. 0% interest till September.' };
+    const p = await api.post('/v2/creatives/preview', { format: 'ticker', file: drawn });
+    expect(p.body.checks.every(c => c.ok), 'the strip the console drew passes the strip checks').toBe(true);
+    expect(p.body.checks.map(c => c.label), 'checked as a strip').toEqual(['File type', 'File size', 'Height', 'Width', 'Colour']);
+    const saved = await api.post('/v2/creatives', { format: 'ticker', name: 'Arena typed', advertiser_id: 'adv_1001', file: drawn });
+    expect(saved.status, 'saved').toBe(201);
+    expect(saved.body.file.text, 'the line rides the record').toBe(drawn.text);
+    expect(saved.body.status, 'ready — saving is the approval').toBe('ready');
     const r = await api.post('/v2/creatives', { format: 'ticker', name: 'typed', advertiser_id: 'adv_1001',
       text: 'Maruti Arena. 0% interest till September.' });
-    expect(r.status, 'status').toBe(422);
+    expect(r.status, 'a bare line').toBe(422);
     expect(r.body.error, 'error').toBe('TYPED_TEXT_NOT_YET');
     const seeded = await api.get('/v2/creatives/cr_1012');
     expect(seeded.body.status, 'seeded status').toBe('needs fix');
@@ -414,17 +423,24 @@ test({
 
 test({
   id: 'CV-20', journey: J, surface: 'api',
-  title: 'A video spot is refused for what it is, with the number found beside the number needed',
+  title: 'A video spot is refused for what it is, with the number found beside the number needed; a codec Slike re-encodes is a note, not a refusal',
   given: 'A 1080p H.264 spot with sound',
-  when: 'It is offered silent, at 34 seconds, in HEVC, at 640 × 480 and at 12 fps',
-  then: 'Each is refused on its own check; loudness is shown as measured and never refused',
+  when: 'It is offered silent, at 34 seconds, in HEVC, in ProRes, in a codec nobody has named, at 640 × 480 and at 12 fps',
+  then: 'Silent, long, small and odd-rate are refused on their own check; HEVC and ProRes pass with a note (Slike re-encodes) and the file saves; an unnamed codec is refused; loudness is shown as measured and never refused',
   async run({ api, expect }) {
     const failing = async (file, label) => (await api.post('/v2/creatives/preview', { format: 'spot', file }))
       .body.checks.find(c => c.label === label);
     expect((await failing(SPOT({ audio: false }), 'Sound')).detail, 'silent').toContain('no sound track');
     expect((await failing(SPOT({ loudness_lufs: -99 }), 'Sound')).detail, 'a silent track').toContain('silent');
     expect((await failing(SPOT({ duration_s: 34.2 }), 'Length')).detail, 'too long').toContain('34.2s — a spot runs 5 to 30 seconds');
-    expect((await failing(SPOT({ codec: 'hvc1' }), 'Codec')).detail, 'codec').toContain('HEVC — a spot must be H.264');
+    const hevc = await failing(SPOT({ codec: 'hvc1' }), 'Codec');
+    expect([hevc.ok, hevc.warn, hevc.detail], 'HEVC is a note').toEqual([true, true, 'HEVC — Slike re-encodes it to H.264']);
+    expect((await failing(SPOT({ codec: 'apch' }), 'Codec')).detail, 'ProRes is a note').toContain('ProRes — Slike re-encodes');
+    const saved = await api.post('/v2/creatives', { format: 'spot', name: 'QA HEVC', advertiser_id: 'adv_1001', file: SPOT({ codec: 'hvc1' }) });
+    expect(saved.status, 'and it saves').toBe(201);
+    expect(saved.body.status, 'off to Slike').toBe('processing');
+    expect((await failing(SPOT({ codec: 'xyz1' }), 'Codec')).ok, 'a codec nobody named is refused').toBe(false);
+    expect((await failing(SPOT({ codec: '' }), 'Codec')).detail, 'unread is refused').toContain('could not read');
     expect((await failing(SPOT({ width: 640, height: 480 }), 'Size')).detail, 'shape').toContain('16:9');
     expect((await failing(SPOT({ fps: 12 }), 'Frame rate')).detail, 'frame rate').toContain('12 fps — we take');
     const loud = await failing(SPOT({ loudness_lufs: -9.5 }), 'Sound');
@@ -690,6 +706,43 @@ test({
     await ev(() => upSideLang('page', UPLOADERS.page.rows[0].key, 'hi'));
     await ev(() => closeSheet());
     expect(await ev(() => document.querySelector('.ul-row .ul-c.unset, .ul-row [id^="lc-"]')?.textContent || ''), 'on the row').toContain('Hindi');
+  },
+});
+
+test({
+  id: 'CV-33', journey: J, tags: ['smoke'],
+  title: 'Type a ticker: the console draws the line into a 120-px strip, checks it as a strip, keeps the words, and saves it like any other',
+  given: 'The upload page, empty',
+  when: 'Type a ticker is opened, a Hindi-and-English line typed, Add pressed, the advertiser chosen and Save pressed',
+  then: 'Add is greyed until eight characters; the row arrives as a ticker strip that passes every check, 120 px tall and at least one frame wide, named by the line; the saved record carries the line beside the strip and is ready',
+  async run({ ev, expect, wait, api }) {
+    await ev(() => { go('creatives'); uploadCreative(); });
+    await wait(600);
+    expect(await ev(() => !!document.querySelector('.ul-drop button') && document.querySelector('.ul-drop button').textContent), 'the way in').toBe('Type a ticker');
+    await ev(() => upTypeTicker('page'));
+    await wait(300);
+    await ev(() => tkType('मारुति'));
+    expect(await ev(() => $('tkAdd').disabled), 'too short').toBe(true);
+    const line = 'मारुति Arena · 0% ब्याज 31 दिसंबर तक · Book at your nearest showroom';
+    await ev(l => { $('tkText').value = l; tkType(l); }, line);
+    await wait(500);
+    expect(await ev(() => [$('tkAdd').disabled, !!document.querySelector('#tkStage .tick img'), /^\d+ × 120 · one pass [\d.]+ s$/.test($('tkFact').textContent)]), 'drawn in the player, with its facts')
+      .toEqual([false, true, true]);
+    await ev(() => tkAdd());
+    await wait(1800);
+    const row = await ev(() => { const r = UPLOADERS.page.rows[0]; return r && { state: r.state, format: r.format, name: r.name, text: r.meta.text,
+      w: r.meta.width, h: r.meta.height, type: r.meta.type, ok: r.checks?.every(c => c.ok), labels: r.checks?.map(c => c.label) }; });
+    expect(row.state, 'read and checked').toBe('checked');
+    expect([row.format, row.type, row.h, row.w >= 1920, row.ok], 'a strip, as a strip').toEqual(['ticker', 'image/png', 120, true, true]);
+    expect(row.labels, 'the strip checks').toEqual(['File type', 'File size', 'Height', 'Width', 'Colour']);
+    expect([row.name, row.text], 'named by the line, which it keeps').toEqual([line.slice(0, 60), line]);
+    await ev(() => upSetAdvertiser('page', 'adv_1001'));
+    await ev(() => upSave('page'));
+    await wait(2500);
+    const saved = await ev(() => UPLOADERS.page.saved?.[0]?.id);
+    expect(saved, 'saved').toBeTruthy();
+    const rec = (await api.get(`/v2/creatives/${saved}`)).body;
+    expect([rec.format, rec.status, rec.file.text, rec.file.height, rec.checks.every(c => c.ok)], 'the record').toEqual(['ticker', 'ready', line, 120, true]);
   },
 });
 

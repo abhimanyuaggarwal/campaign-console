@@ -163,6 +163,7 @@ async function boot() {
   S.inv = inv.body; S.formats = fmts.body.formats; S.placements = fmts.body.placements || [];
   S.rotations = fmts.body.rotations || [];
   S.exposure = fmts.body.exposure || {};
+  S.breaks = fmts.body.breaks || [];
   S.dials = fmts.body.dials || [];
   S.layouts = fmts.body.layouts || [];
   S.dialGroups = fmts.body.dial_groups || [];

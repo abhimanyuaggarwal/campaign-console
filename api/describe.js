@@ -5,7 +5,7 @@
    client's campaign that nothing in the system was keeping. */
 
 import { PROPERTIES, STREAMS, DAYPARTS } from './inventory.js';
-import { placementById } from './formats.js';
+import { placementById, BREAKS } from './formats.js';
 
 const nameOf = (list, id) => list.find(x => x.id === id)?.name || id;
 const names = (list, ids) => (ids || []).map(i => nameOf(list, i));
@@ -23,8 +23,12 @@ const STREAM_WORD = { fast: 'FAST streams', special: 'special live', loop: 'live
    be a paragraph about breaks is now a sentence about the clock. */
 function whatShows(c) {
   const pl = placementById(c.placement);
-  return { around: 'The L-band', over: 'The banner', crawl: 'The ticker',
-    preroll: 'The video spot, before the stream' }[pl?.id] || 'The ad';
+  if (pl?.id === 'preroll') {
+    // the breaks it took, on the stream's own markers (9 Dec 2026): "before the stream, at its break markers and when the event ends"
+    const took = BREAKS.filter(b => b.dial && c.exposure?.[b.dial]).map(b => b.id === 'midroll' ? 'at its break markers' : 'when the event ends');
+    return `The video spot, ${joinWords(['before the stream', ...took])}`;
+  }
+  return { around: 'The L-band', over: 'The banner', crawl: 'The ticker' }[pl?.id] || 'The ad';
 }
 
 /* The schedule, read back as a client would hear it in a call. */
@@ -34,7 +38,7 @@ export const everyWords = s => s % 60 === 0
   : s > 60 ? `${Math.floor(s / 60)} minutes ${s % 60} seconds` : `${s} seconds`;
 
 function howOften(e) {
-  if (!e) return '';
+  if (!e || e.hold_s == null) return '';   // a spot's schedule has no clock
   const move = e.motion ? `, ${e.motion === 'flip' ? 'holding and flipping' : 'sliding across'}` : '';
   const first = e.first_at_s ? `first at ${everyWords(e.first_at_s)}, then ` : '';
   return `${first}showing for ${e.hold_s} seconds every ${everyWords(e.gap_s)}${move}`;
@@ -77,5 +81,6 @@ export function describeCampaign(c) {
   }
   const clock = howOften(c.exposure);
   if (clock) parts.push(clock);
+  if (Number(c.exposure?.skip_after_s) > 0) parts.push(`skippable after ${c.exposure.skip_after_s} seconds`);
   return parts.join(', ');
 }

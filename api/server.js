@@ -7,12 +7,12 @@ import fs from 'node:fs';
 import { ALL, PROPERTIES, PLATFORMS, REGIONS, STREAMS, DAYPARTS,
   CATEGORIES, RATE_TYPES, PAYMENT_TERMS } from './inventory.js';
 import { FORMATS, PLACEMENTS, placementById, placementsFor, byId as formatById, check, reachOf,
-  TRACK_EVENTS, trackEventsFor, LANGUAGES, SLOTS, slotOf, guessFormat,
+  TRACK_EVENTS, trackEventsFor, LANGUAGES, SLOTS, BREAKS, slotOf, slotsOf, breakRefusal, guessFormat,
   EXPOSURE, EXPOSURE_DIALS, DIAL_GROUPS, dialsFor, defaultExposure, checkExposure,
   LAYOUTS, layoutPayload, formatsPayload } from './formats.js';
 import { db, nextId, today, addDays, agreement, advertiser, campaign, creative, campaignsOf,
   EMPTY_TARGETING, normaliseTargeting, normaliseCreatives, ROTATIONS, normaliseExposure,
-  deriveStatus, surfacesOf, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
+  deriveStatus, surfacesOf, surfacesFor, namedFeedsIn, versionState, creativeStatus, normaliseDetails,
   WAITING, rederive, VERSION_KEYS, STOPPED } from './store.js';
 import { versionOf, finishEncoding, submitForEncoding } from './encode.js';
 import { checkAvailability, sharingTheStrip } from './availability.js';
@@ -105,7 +105,7 @@ app.use('/v2', (_req, _res, next) => { rederive(); next(); });
 app.get('/v2/inventory', (_req, res) => res.json(ALL));
 app.get('/v2/formats', (_req, res) => res.json({ formats: formatsPayload(), placements: PLACEMENTS, rotations: ROTATIONS,
   exposure: EXPOSURE, dials: EXPOSURE_DIALS, dial_groups: DIAL_GROUPS, layouts: LAYOUTS,
-  track_events: TRACK_EVENTS, languages: LANGUAGES, slots: SLOTS }));
+  track_events: TRACK_EVENTS, languages: LANGUAGES, slots: SLOTS, breaks: BREAKS }));
 /* An artwork template, so an agency designs against our geometry instead of discovering it through
    a failed check. SVG rather than PNG on purpose: it opens in Illustrator, Figma, XD and Photoshop,
    it carries the measurements as text, and the designer can place it as a guide layer at any scale. */
@@ -326,10 +326,11 @@ app.post('/v2/creatives', (req, res) => {
   if (long) return bad(res, ...long);
   const fmt = formatById(b.format);
   if (!fmt) return bad(res, 'FORMAT_UNKNOWN', 'Choose the ad type');
-  /* A ticker arrives as a strip the client drew. It used to take a typed line too; that path is
-     refused by name until the player can draw type on every surface (user call, 1 Nov 2026). */
+  /* A ticker arrives as a strip: one the client drew, or one the console drew from a typed line at
+     upload (9 Dec 2026, user call) — the record then carries the line beside the strip. A line with no
+     strip is refused by name: the player draws no type (1 Nov 2026), so nothing could air. */
   const asText = fmt.asset === 'text' && !b.file?.width;
-  if (asText) return bad(res, 'TYPED_TEXT_NOT_YET', 'The player cannot draw typed text yet — upload a strip 120 px tall instead');
+  if (asText) return bad(res, 'TYPED_TEXT_NOT_YET', 'No strip — type the line in Upload › Type a ticker and the console draws it, or upload a strip 120 px tall');
   const file = b.file;
   if (!file) return bad(res, 'FILE_REQUIRED', 'Drop a file first');
   const checks = check(b.format, file);
@@ -834,6 +835,9 @@ app.post('/v2/agreements/:id/campaigns', (req, res) => {
   const badStream = (targeting.streams || []).find(s => !fmt.streams.includes(s));
   if (badStream) return bad(res, 'STREAM_NOT_POSSIBLE', `${aType(fmt.name)} cannot run on ${badStream}`);
   if (!draft && !targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
+  // a spot's post-roll needs a stream that ends (9 Dec 2026) — refused by name, never quietly dropped
+  const wrongBreak = breakRefusal(b.format, exposure, targeting);
+  if (wrongBreak) return bad(res, ...wrongBreak);
 
   const flight = { starts: b.flight?.starts || ag.starts, ends: b.flight?.ends || ag.ends };
   const wrongFlight = flightRefusal(flight);
@@ -884,7 +888,7 @@ app.get('/v2/campaigns', (_req, res) => res.json({ campaigns: theBook(), today: 
 app.get('/v2/campaigns/:id', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
-  res.json({ ...c, coverage: coverage(c), surfaces: surfacesOf(c.targeting, slotOf(c.format)), layout: layoutPayload(c.format),
+  res.json({ ...c, coverage: coverage(c), surfaces: surfacesFor(c), layout: layoutPayload(c.format),
     creatives: (c.creatives || []).map(a => ({ ...a, file: creative(a.creative_id) })), on_air: onAirFor(c) });
 });
 
@@ -917,6 +921,10 @@ const DIAL_LINE = {
   first_at_s: ['First at', secWords], hold_s: ['On screen', secWords], gap_s: ['Repeats every', secWords],
   on_cue: ['On cue', v => (v ? 'Also on cue' : 'Timed only')], flip_s: ['Each for', secWords],
   motion: ['Motion', v => (v === 'flip' ? 'Flip' : 'Crawl')],
+  // a spot's breaks and skip (9 Dec 2026)
+  midroll: ['Mid-roll', v => (v ? 'On the stream’s markers' : 'No')],
+  postroll: ['Post-roll', v => (v ? 'When the event ends' : 'No')],
+  skip_after_s: ['Skippable', v => (Number(v) > 0 ? `After ${v} s` : 'Not skippable')],
   part: ['Part', v => ({ any: 'anywhere in the programme', first: 'first half only', second: 'second half only' })[v]],
   align: ['Align', v => `${v}`], width_pct: ['Width', v => `${v}%`], inset_pct: ['Inset', v => `${v}%`],
   band_h: ['Band', v => `${v} px`], speed_px_s: ['Speed', v => `${v} px/s`],
@@ -1126,6 +1134,8 @@ app.patch('/v2/campaigns/:id', (req, res) => {
   next.exposure = normaliseExposure(next);
   const wrongRotation = rotationRefusal(formatById(c.format), next.rotation, next.exposure);
   if (wrongRotation) return bad(res, ...wrongRotation);
+  const wrongBreak = breakRefusal(c.format, next.exposure, next.targeting);
+  if (wrongBreak) return bad(res, ...wrongBreak);
 
   if (c.status !== 'draft' && !next.targeting.streams.length) return bad(res, 'STREAM_REQUIRED', 'Choose the streams');
   if (next.flight.ends < next.flight.starts) {
@@ -1324,6 +1334,7 @@ app.post('/v2/campaigns/:id/cue', (req, res) => {
   const c = campaign(req.params.id);
   if (!c) return res.status(404).json({ error: 'CAMPAIGN_UNKNOWN' });
   if (c.status !== 'live') return bad(res, 'CAMPAIGN_NOT_LIVE', `${c.name} is ${c.status} — only a live campaign can be shown`);
+  if (isSpot(c)) return bad(res, 'CUE_NOT_ON', `${c.name} is a video spot — it plays when the stream gives it a break, never on cue`);
   if (!c.exposure?.on_cue) return bad(res, 'CUE_NOT_ON', `${c.name} is timed only — switch on Also on cue first`);
   const b = req.body || {};
   const t = normaliseTargeting(c.targeting);
@@ -1375,9 +1386,11 @@ app.get('/v2/cues/now', (req, res) => {
 app.get('/v2/serve', (req, res) => { const { status, body } = answerFor(req.query || {}); res.status(status).json(body); });
 /* The pre-roll break's Special line points here (30 Nov 2026): the player's ad library asks a URL and
    reads XML. Always a 200 — an empty answer is how "none" is said, so the player falls through to the
-   next line of its setup — with the decision in a header for whoever is debugging. */
-app.get('/v2/serve/preroll', (req, res) => {
-  const { body } = answerFor(req.query || {}, 'preroll');
+   next line of its setup — with the decision in a header for whoever is debugging. Since 9 Dec 2026 the
+   stream's own breaks ask the same way: `/midroll` on a marker the stream carries, `/postroll` when a
+   Special Live event ends — each its own line, answered only with the spot campaigns that took it. */
+app.get('/v2/serve/:brk(preroll|midroll|postroll)', (req, res) => {
+  const { body } = answerFor(req.query || {}, req.params.brk);
   res.set('x-console-answer', body.answer === 'spot'
     ? `spot; campaign=${body.campaign_id}; creative=${body.creative.id}; serving=${body.serving_id}` : `none; reason=${body.reason}`);
   res.set('x-answered-in-ms', String(body.answered_in_ms));
@@ -1412,12 +1425,14 @@ app.post('/v2/availability', (req, res) => {
      and an overlay shares the strip with other overlays — so capacity is counted per slot, and the
      strip's queue means nothing to a spot. Exclusivity above stays zone-wide, every format. */
   const slot = b.format ? slotOf(b.format) : askedPl?.accepts?.includes('spot') ? 'preroll' : 'outstream';
+  // a spot that takes mid-roll or post-roll draws on those seats too (9 Dec 2026) — counted together
+  const slots = b.format ? slotsOf({ format: b.format, exposure: normaliseExposure({ format: b.format, exposure: b.exposure }) }) : [slot];
   // the SAME defaulted flight as the block check — two answers about two windows would disagree
   out.sharing = slot === 'outstream' ? sharingTheStrip({ targeting, flight, deal_type: b.deal_type, goal: Number(b.goal) || null,
     exclude_campaign: b.exclude_campaign, exposure: b.exposure }) : null;
   if (out.verdict === 'clear') {
     out.capacity = zoneCapacity({ targeting, flight, goal: Number(b.goal) || null,
-      exclude_campaign: b.exclude_campaign, slot });
+      exclude_campaign: b.exclude_campaign, slot, slots });
   }
   res.json(out);
 });

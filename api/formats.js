@@ -11,8 +11,10 @@ export const PLACEMENTS = [
   { id: 'around', name: 'Squeeze-back', what: 'The picture shrinks; the ad fills the L', accepts: ['lband'] },
   { id: 'over', name: 'Overlay', what: 'A strip across the bottom while it plays', accepts: ['band'] },
   { id: 'crawl', name: 'Crawl', what: 'A line of moving text under the picture', accepts: ['ticker'] },
-  /* 30 Nov 2026, user call: video spots are bookable on pre-roll now. Mid-roll on live needs break
-     markers and post-roll does not exist on a stream that never ends — so pre-roll is the one moment. */
+  /* 30 Nov 2026, user call: video spots are bookable on pre-roll now. 9 Dec 2026 (user call): a campaign
+     may also take the stream's OWN break markers — mid-roll where the stream carries one (SCTE-35),
+     post-roll when a Special Live event ends (FAST and loop lives never end). The console never invents
+     a break: the player asks when the stream says so (BREAKS below). */
   { id: 'preroll', name: 'Pre-roll', what: 'Plays once, with sound, as a viewer arrives', accepts: ['spot'] },
 ];
 export const placementById = id => PLACEMENTS.find(p => p.id === id);
@@ -107,7 +109,7 @@ export const FORMATS = [
     streams: ['fast', 'special', 'loop'],
     preview: { kind: 'ticker', band_h: 11.11 },
     requirements: [
-      'Upload a strip 120 px tall — typed text comes when the player can draw it',
+      'A strip 120 px tall — or type the line and the console draws it',
       'PNG or JPG, RGB — no GIF, no CMYK',
       '1920 to 7680 px wide, under 350 KB',
     ],
@@ -142,7 +144,7 @@ export const FORMATS = [
     streams: ['fast', 'special', 'loop'],
     preview: { kind: 'video' },
     requirements: [
-      'MP4 or MOV, H.264 with sound',
+      'MP4 or MOV with sound — H.264 (HEVC or ProRes is re-encoded by Slike)',
       '16:9 — 1920 × 1080 (1280 × 720 at least)',
       'Any length from 5 to 30 seconds',
       '23.976, 24, 25, 29.97 or 30 frames a second',
@@ -156,8 +158,25 @@ export const FORMATS = [
 export const SLOTS = [
   { id: 'outstream', name: 'Overlay' },
   { id: 'preroll', name: 'Pre-roll' },
+  { id: 'midroll', name: 'Mid-roll' },
+  { id: 'postroll', name: 'Post-roll' },
 ];
 export const slotOf = formatId => byId(formatId)?.slot || 'outstream';
+/* THE BREAKS A SPOT MAY TAKE (9 Dec 2026, user call: "only on the stream's own markers"). Pre-roll is
+   always on — it is what a spot is. Mid-roll and post-roll are the campaign's choice (its schedule
+   dials `midroll` · `postroll`), each wired as its own line in the Player Console, and each answered
+   only when the stream itself carries the marker: the console never times a break. */
+export const BREAKS = [
+  { id: 'preroll', name: 'Pre-roll', when: 'As the viewer arrives', always: true },
+  { id: 'midroll', name: 'Mid-roll', when: 'On the stream’s markers', dial: 'midroll' },
+  { id: 'postroll', name: 'Post-roll', when: 'When the event ends', dial: 'postroll', streams: ['special'] },
+];
+/* Every slot a campaign is answered in: an overlay's one slot, or a spot's pre-roll plus the breaks it took. */
+export const slotsOf = c => {
+  const base = slotOf(c.format);
+  if (base !== 'preroll') return [base];
+  return BREAKS.filter(b => b.always || c.exposure?.[b.dial]).map(b => b.id);
+};
 
 /* WHAT A CREATIVE CARRIES BEYOND ITS FILE (30 Nov 2026, user call): the language it speaks, free
    labels, a note for whoever traffics it, and the date an offer in it ends. None of these change what
@@ -213,7 +232,7 @@ export function formatsPayload() {
     } else if (f.id === 'ticker') {
       out.preview = { ...f.preview, edge: L.edge, band_h: +(L.band_h / 1080 * 100).toFixed(2) };
       out.artwork = { ...f.artwork, height: L.band_h, speed_px_s: L.speed_px_s };
-      out.requirements = [`Upload a strip ${L.band_h} px tall — typed text comes when the player can draw it`,
+      out.requirements = [`A strip ${L.band_h} px tall — or type the line and the console draws it`,
         'PNG or JPG, RGB — no GIF, no CMYK',
         `${f.artwork.min_width} to ${f.artwork.max_width} px wide, under 350 KB`];
     } else {
@@ -262,6 +281,22 @@ export const EXPOSURE_DIALS = [
   { id: 'motion', group: 'how', name: 'Motion', kind: 'choice', only: ['ticker'],
     labels: { crawl: 'Crawl', flip: 'Flip' },
     what: 'A line that holds still is easier to read.' },
+
+  /* ---- a spot's breaks and skip (9 Dec 2026, user call) ----
+     Mid-roll and post-roll are taken on the stream's own markers, never timed by the console; post-roll
+     exists only where a stream ends (Special Live). Skippable is a setting of the campaign, not of the
+     file or the player's break (Ad Manager keeps it on the creative; here ad-ops is the only user and
+     sets it where the campaign is set): the house default is not skippable, and the VAST carries
+     `skipoffset` when it is. */
+  { id: 'midroll', group: 'when', name: 'Mid-roll', kind: 'choice', only: ['spot'],
+    labels: { false: 'No', true: 'On the stream’s markers' },
+    what: 'Where the stream carries a break marker, the player asks and the spot plays.' },
+  { id: 'postroll', group: 'when', name: 'Post-roll', kind: 'choice', only: ['spot'],
+    labels: { false: 'No', true: 'When the event ends' },
+    what: 'Only a Special Live event ends; FAST and loop lives never do.' },
+  { id: 'skip_after_s', group: 'how', name: 'Skippable', kind: 'choice', only: ['spot'],
+    labels: { 0: 'Not skippable', 5: 'After 5 s' },
+    what: 'A viewer may skip it after five seconds; the start still counts.' },
 ];
 
 export const DIAL_GROUPS = [
@@ -304,6 +339,14 @@ export const EXPOSURE = {
     motion: { def: 'crawl', options: ['crawl', 'flip'] },
     direction: { def: 'rtl', options: ['rtl', 'ltr'] },
   },
+  /* A spot has no clock — it plays when the stream gives it a moment — so its schedule is which moments
+     it takes and whether it can be skipped. Discrete, like the rest: a skip at 5 s is the one every
+     player and every viewer knows; another number would be ours to defend. */
+  spot: {
+    midroll: { def: false, options: [false, true] },
+    postroll: { def: false, options: [false, true] },
+    skip_after_s: { def: 0, options: [0, 5] },
+  },
 };
 
 export const dialsFor = format => EXPOSURE_DIALS.filter(d =>
@@ -339,6 +382,20 @@ export function checkExposure(format, e = {}) {
     }
   }
   return bad;
+}
+
+/* A break the stream cannot give (9 Dec 2026): post-roll plays when an event ends, so a campaign bought
+   on no Special Live has nowhere to play one. Refused by name, with the way out; the editor greys the
+   option where it sits with the same words. */
+export function breakRefusal(format, e = {}, targeting = {}) {
+  if (slotOf(format) !== 'preroll') return null;
+  const streams = targeting.streams || [];
+  for (const b of BREAKS) {
+    if (b.dial && e[b.dial] && b.streams && !b.streams.some(s => streams.includes(s))) {
+      return ['BREAK_NOT_POSSIBLE', `${b.name} plays ${b.when.toLowerCase()} — only Special Live ends, and this campaign is not bought on it`];
+    }
+  }
+  return null;
 }
 
 /* Rules a campaign does not get to set, because they belong to the screen rather than to a deal,
@@ -387,17 +444,15 @@ export function check(format, file) {
 
   if (f.slot === 'preroll') return checkSpot(f, file || {});
 
-  if (f.asset === 'text' && file && file.text == null && (file.name || file.width)) {
-    return checkArtwork(f, file);
-  }
+  /* A ticker is always a strip on the wire (1 Nov 2026: strips only — the player draws no type). Since
+     9 Dec 2026 (user call) a typed line is drawn INTO a strip by the console at upload, in the house
+     font, so the record carries the line (`text`, for reading and search) beside the strip it became —
+     and is checked as the strip it is. A line with no strip is still refused by name: nothing can air. */
+  if (f.asset === 'text' && file && (file.name || file.width)) return checkArtwork(f, file);
 
   if (f.asset === 'text') {
-    /* Typed text waits for the player to draw it (1 Nov 2026, user call: strips only in phase 1). A
-       line typed here would render in whatever font five platforms happen to have — Devanagari and a
-       brand face among the casualties — so a typed ticker is refused by name, and a strip the client
-       drew is the way in. The length / one-line / plain-text checks come back with the renderer. */
     return [{ ok: false, label: 'Typed text',
-      detail: 'the player cannot draw typed text yet — upload a strip instead' }];
+      detail: 'no strip — type the line in Upload › Type a ticker, and the console draws it' }];
   }
 
   const type = (file.type || '').toLowerCase();
@@ -475,12 +530,18 @@ function checkSpot(f, file) {
     ? { ok: true, label: 'File size', detail: mb(size) }
     : { ok: false, label: 'File size', detail: `${mb(size)} — the limit is ${mb(m.max_bytes)}` });
 
+  /* THE CODEC (9 Dec 2026, user call: warn, do not refuse). Slike re-encodes every copy a player gets,
+     so a master in HEVC or ProRes is one it can work from — said as a note on the check, never a
+     refusal that starts an email thread over a file that would have played. A codec nobody has named
+     is still refused: "it will probably work" is not a check. */
   const codec = String(file.codec || '').toLowerCase();
   out.push(f.codecs[codec]
     ? { ok: true, label: 'Codec', detail: 'H.264' }
-    : { ok: false, label: 'Codec', detail: codec
-        ? `${CODEC_NAMES[codec] || codec} — a spot must be H.264`
-        : 'could not read the video codec — send an H.264 MP4' });
+    : CODEC_NAMES[codec]
+      ? { ok: true, warn: true, label: 'Codec', detail: `${CODEC_NAMES[codec]} — Slike re-encodes it to H.264` }
+      : { ok: false, label: 'Codec', detail: codec
+          ? `${codec} — not a codec Slike can work from; send H.264`
+          : 'could not read the video codec — send an H.264 MP4' });
 
   // half a second of slack: encoders pad a 30-second cut to 30.04 more often than not
   const d = Number(file.duration_s) || 0;

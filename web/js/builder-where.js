@@ -215,7 +215,11 @@ function paintTargeting() {
 }
 
 // a targeting change moves the zone (recheck) and what every creative may cover (the gaps line)
-function afterTargeting() { paintTargeting(); paintAttached(); runAvailability(); }
+function afterTargeting() {
+  // post-roll plays when a Special Live event ends: bought off Special Live, it comes off too (the change list says so)
+  if (B.exposure?.postroll && !B.t.streams.includes('special')) B.exposure = { ...B.exposure, postroll: false };
+  paintTargeting(); paintDeliverySec(); paintAttached(); runAvailability();
+}
 
 /* A property picked or dropped repaints the section — chips, the picker (it stays open, its search
    kept by restorePickers) and the viewing cards whose counts follow the properties. */

@@ -137,10 +137,10 @@ test({
 
 /* ---------- 30 Nov 2026: the pre-roll break asks too ---------- */
 
-const pre = (over = {}) => {
+const pre = (over = {}, brk = 'preroll') => {
   const q = { session_id: 'sess-1', property: 'toi', platform: 'web', country: 'India',
     content_type: 'live', content_id: 'toi24', at: at(15), ...over };
-  return '/v2/serve/preroll?' + new URLSearchParams(q).toString();
+  return `/v2/serve/${brk}?` + new URLSearchParams(q).toString();
 };
 
 test({
@@ -181,6 +181,61 @@ test({
     const b = await api.post('/v2/agreements/ag_1006/campaigns', { format: 'spot', deal_type: 'impressions', goal: 10000,
       placement: 'preroll', targeting: { properties: ['mt'], streams: ['loop'] }, creatives: [{ creative_id: 'cr_1023' }] });
     expect(b.body.campaign?.status, 'not placed').toBe('not placed');
+  },
+});
+
+/* ---------- 9 Dec 2026 (user call): the stream's own breaks, and the skip ---------- */
+
+test({
+  id: 'SV-13', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'A spot plays in the breaks its campaign took — mid-roll on the stream’s own marker, never a post-roll it did not take — and carries its skip',
+  given: 'The Arena spot took mid-roll and is skippable after 5 s; the Maharashtra Times spot took nothing and is not skippable',
+  when: 'TOI’s mid-roll line asks on a marker, its post-roll line asks, and its pre-roll line asks; then the MT spot is moved to TOI and the mid-roll asks again',
+  then: 'The mid-roll gets the Arena spot with skipoffset 00:00:05 (the JSON says break, breaks and skip_after_s); the post-roll is empty NOTHING_BOOKED; the pre-roll VAST carries the same skipoffset; a spot that took no mid-roll is never answered there, and its VAST has no skipoffset',
+  async run({ base, api, expect }) {
+    const mid = await fetch(base + pre({}, 'midroll'));
+    expect(mid.headers.get('x-console-answer'), 'the mid-roll line').toContain('spot; campaign=cmp_1024');
+    const x = await mid.text();
+    expect(x, 'skippable in the player’s own words').toContain('<Linear skipoffset="00:00:05.000">');
+    const j = await api.post('/v2/serve', { ...ask({ ad_playing: undefined }), slot: 'midroll' });
+    expect([j.body.answer, j.body.break, j.body.breaks, j.body.skip_after_s], 'the JSON').toEqual(['spot', 'midroll', ['preroll', 'midroll'], 5]);
+    const post = await fetch(base + pre({}, 'postroll'));
+    expect(post.headers.get('x-console-answer'), 'no post-roll was taken').toContain('none; reason=NOTHING_BOOKED');
+    expect(await (await fetch(base + pre())).text(), 'the pre-roll says the same skip').toContain('skipoffset="00:00:05.000"');
+    // the MT spot (no mid-roll, not skippable) moved onto ET's Special Live, where the Arena spot does not run (TOI's is Freshfizz's)
+    const moved = await api.patch('/v2/campaigns/cmp_1028', { targeting: { properties: ['et'], streams: ['special'] } });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const loop = { content_id: '', live_kind: 'special' };
+    const preMt = await fetch(base + pre({ ...loop, property: 'et' }));
+    expect(preMt.headers.get('x-console-answer'), 'its pre-roll').toContain('campaign=cmp_1028');
+    expect((await preMt.text()).includes('skipoffset'), 'not skippable: no skipoffset').toBe(false);
+    const midMt = await fetch(base + pre({ ...loop, property: 'et' }, 'midroll'));
+    expect(midMt.headers.get('x-console-answer'), 'never in a break it did not take').toContain('none; reason=NOTHING_BOOKED');
+  },
+});
+
+test({
+  id: 'SV-14', journey: J, surface: 'api',
+  title: 'A break nobody wired is said on the campaign, and a post-roll needs a stream that ends',
+  given: 'NBT carries the pre-roll line but not the mid-roll line; a campaign bought on FAST only',
+  when: 'The Arena spot (TOI, ET, NBT; mid-roll on) is read; NBT’s mid-roll asks; a spot is booked on ET FAST with post-roll; then on ET’s Special Live with post-roll',
+  then: 'The campaign is live with NBT named under its mid-roll surfaces; NBT’s mid-roll is SURFACE_NOT_WIRED; the FAST booking is refused BREAK_NOT_POSSIBLE by name; the Special Live one books and its description says when the event ends',
+  async run({ base, api, expect }) {
+    const c = (await api.get('/v2/campaigns/cmp_1024')).body;
+    expect(c.status, 'live — the pre-roll line is wired').toBe('live');
+    expect(c.surfaces.slot, 'its own slot').toBe('preroll');
+    expect([...new Set(c.surfaces.also.midroll.off.map(s => s.property))], 'the mid-roll line NBT lacks').toEqual(['nbt']);
+    const r = await fetch(base + pre({ property: 'nbt', content_id: '' }, 'midroll'));
+    expect(r.headers.get('x-console-answer'), 'NBT’s mid-roll').toContain('SURFACE_NOT_WIRED');
+    const book = targeting => api.post('/v2/agreements/ag_1006/campaigns', { format: 'spot', deal_type: 'impressions', goal: 10000,
+      placement: 'preroll', targeting, exposure: { postroll: true }, creatives: [{ creative_id: 'cr_1023' }] });
+    const no = await book({ properties: ['et'], streams: ['fast'] });
+    expect([no.status, no.body.error], 'refused by name').toEqual([422, 'BREAK_NOT_POSSIBLE']);
+    expect(no.body.hint, 'with the rule').toContain('only Special Live ends');
+    const yes = await book({ properties: ['et'], streams: ['special'] });
+    expect(yes.status, JSON.stringify(yes.body)).toBe(201);
+    expect(yes.body.campaign.exposure, 'what it took').toEqual({ midroll: false, postroll: true, skip_after_s: 0 });
+    expect(yes.body.campaign.owns, 'said as it is').toContain('before the stream and when the event ends');
   },
 });
 

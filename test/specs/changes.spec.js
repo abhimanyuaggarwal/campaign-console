@@ -253,6 +253,23 @@ test({
 });
 
 test({
+  id: 'CHG-11', journey: J, surface: 'api',
+  title: 'A spot’s breaks and skip are said in the control’s words, in the history and on the deal',
+  given: 'The Arena spot (mid-roll on, skippable after 5 s)',
+  when: 'Mid-roll is switched off and the skip taken away; then it is bought onto Special Live with post-roll',
+  then: '“Mid-roll On the stream’s markers → No” and “Skippable After 5 s → Not skippable”; then “Post-roll No → When the event ends”; the schedule line reads the breaks it takes',
+  async run({ api, expect }) {
+    const off = await api.patch('/v2/campaigns/cmp_1024', { exposure: { midroll: false, postroll: false, skip_after_s: 0 } });
+    expect(off.body.changes, 'said').toEqual(['Mid-roll On the stream’s markers → No', 'Skippable After 5 s → Not skippable']);
+    const on = await api.patch('/v2/campaigns/cmp_1024', { targeting: { properties: ['et'], streams: ['special'] }, exposure: { postroll: true } });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body.changes, 'the break it took').toContain('Post-roll No → When the event ends');
+    const again = await api.patch('/v2/campaigns/cmp_1024', { exposure: { postroll: true } });
+    expect(again.body.changes || [], 'nothing moved, nothing said').toEqual([]);
+  },
+});
+
+test({
   id: 'CHG-10', journey: J,
   title: 'Seconds read one way everywhere — “20 s”, never “20s”; the 30-minute view says weights without a word for the draw',
   given: 'The cricket L-band (20 s every 8 min, first at 30 s, on cue) on its deal; the Hindi spot in the Creatives room; the Arena banner weighted 70/30 and even',

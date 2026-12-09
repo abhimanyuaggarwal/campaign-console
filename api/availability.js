@@ -99,7 +99,7 @@ export function sharingTheStrip({ targeting, flight, exclude_campaign, exposure,
   const others = db.campaigns.filter(c =>
     c.id !== exclude_campaign &&
     !reservesNothing(c) &&
-    c.exposure &&
+    c.exposure && c.exposure.hold_s &&   // an overlay's clock; a spot has none to share the strip with
     dateOverlap(flight, c.flight) &&
     zonesOverlap(targeting, c.targeting));
 

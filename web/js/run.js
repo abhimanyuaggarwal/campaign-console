@@ -191,10 +191,16 @@ function onScreenDialsHtml(c, ended, h) {
   if (!spec || !e) return '';
   const dial = (k, label) => `<div class="os-dial"><span class="k">${label}</span>${ended
     ? `<b>${esc(DIAL_SHOW[k](e[k]))}</b>` : dialPickerHtml(c, k, h)}</div>`;
-  const seg = (k, label, opts) => `<div class="os-dial"><span class="k">${label}</span>${ended
-    ? `<b>${esc(opts.find(([v]) => v === e[k])?.[1] || '')}</b>`
-    : `<div class="seg small">${opts.map(([v, w]) => `<button class="${e[k] === v ? 'on' : ''}"
-        onclick="${h.dial}('${k}',${handler(v)})">${esc(w)}</button>`).join('')}</div>`}</div>`;
+  // `why(v)`: the reason a choice is refused here, greyed where it sits and said under the control
+  const seg = (k, label, opts, why) => {
+    const no = why ? opts.map(([v]) => why(v)).find(Boolean) : '';
+    return `<div class="os-dial"><span class="k">${label}</span>${ended
+      ? `<b>${esc(opts.find(([v]) => v === e[k])?.[1] || '')}</b>`
+      : `<div class="seg small">${opts.map(([v, w]) => `<button class="${e[k] === v ? 'on' : ''}"
+          ${why?.(v) ? `disabled title="${esc(why(v))}"` : `onclick="${h.dial}('${k}',${handler(v)})"`}>${esc(w)}</button>`).join('')}</div>`}${
+      no && !ended ? `<span class="cp-why">${esc(no)}</span>` : ''}</div>`;
+  };
+  if (!isOverlay(c)) return breaksDialsHtml(c, ended, seg);
   const lay = (S.formats || []).find(f => f.id === c.format)?.layout;
   return `<div class="os-dials">
       ${dial('first_at_s', 'First at')}
@@ -203,6 +209,22 @@ function onScreenDialsHtml(c, ended, h) {
       ${spec.motion ? seg('motion', 'Motion', [['crawl', 'Crawl'], ['flip', 'Flip']]) : ''}
       ${spec.on_cue ? seg('on_cue', 'On cue', [[false, 'Timed only'], [true, 'Also on cue']]) : ''}
       ${lay ? `<div class="os-dial"><span class="k">Position</span><b>${esc(lay.name)}</b></div>` : ''}
+    </div>`;
+}
+
+/* A SPOT'S BREAKS (9 Dec 2026, user call): no clock — it plays when the stream gives it a moment. Pre-roll
+   is the fact; mid-roll and post-roll are the campaign's choice, taken only on the stream's own markers;
+   post-roll greys out where the campaign is not bought on Special Live (the one kind of live that ends);
+   Skippable is the campaign's — not skippable by house default, after 5 s when it is. */
+function breaksDialsHtml(c, ended, seg) {
+  const breaks = S.breaks || [];
+  const streams = c.targeting?.streams || [];
+  const pre = breaks.find(b => b.id === 'preroll');
+  const why = b => v => (v && b.streams && !b.streams.some(s => streams.includes(s)) ? 'Only Special Live ends' : '');
+  return `<div class="os-dials breaks">
+      ${pre ? `<div class="os-dial"><span class="k">${esc(pre.name)}</span><b>${esc(pre.when)}</b></div>` : ''}
+      ${breaks.filter(b => b.dial).map(b => seg(b.dial, b.name, [[false, 'No'], [true, b.when]], why(b))).join('')}
+      ${seg('skip_after_s', 'Skippable', [[0, 'Not skippable'], [5, 'After 5 s']])}
     </div>`;
 }
 
@@ -306,6 +328,10 @@ const CHANGE_DIALS = [
   ['first_at_s', 'First at', secShort], ['hold_s', 'On screen', secShort], ['gap_s', 'Repeats every', secShort],
   ['on_cue', 'On cue', v => (v ? 'Also on cue' : 'Timed only')], ['flip_s', 'Each for', secShort],
   ['motion', 'Motion', v => (v === 'flip' ? 'Flip' : 'Crawl')],
+  // a spot's breaks and skip (9 Dec 2026) — server.js DIAL_LINE says the same
+  ['midroll', 'Mid-roll', v => (v ? 'On the stream’s markers' : 'No')],
+  ['postroll', 'Post-roll', v => (v ? 'When the event ends' : 'No')],
+  ['skip_after_s', 'Skippable', v => (Number(v) > 0 ? `After ${v} s` : 'Not skippable')],
 ];
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
