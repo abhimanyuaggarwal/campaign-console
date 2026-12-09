@@ -44,7 +44,10 @@ function rotationHtml(c, list, ended, h) {
   const spec = (S.exposure || {})[c.format]?.flip_s;
   const flip = c.rotation === 'carousel' && !few && spec ? `<span class="cp-flip"><span class="k">Each for</span>${dialPickerHtml(c, 'flip_s', h,
     { why: v => (v * 2 > c.exposure.hold_s ? `On screen ${secShort(c.exposure.hold_s)} fits one ${secShort(v)} turn` : '') })}</span>` : '';
-  return `${seg}${flip}`;
+  // the reason a choice is greyed, in words beside it (not only on hover)
+  const cw = few ? '' : carouselWhy(c);
+  const line = few ? 'Add a second creative to rotate' : cw && c.rotation !== 'carousel' ? `No carousel — ${cw.charAt(0).toLowerCase()}${cw.slice(1)}` : '';
+  return `${seg}${flip}${line ? `<span class="cp-why">${esc(line)}</span>` : ''}`;
 }
 
 // a carousel keeps its turn when two fit the hold, else takes the longest that does
@@ -186,29 +189,36 @@ function clampDial(format, k, v) {
   return out;
 }
 
-function onScreenDialsHtml(c, ended, h) {
+/* `cue` (the campaign page, on a live overlay): { act, why, air } — Show now rides the On cue control it
+   depends on, its reason under it, and what is on air beneath (9 Dec 2026: one place, not a card head) */
+function onScreenDialsHtml(c, ended, h, { cue, many } = {}) {
   const spec = (S.exposure || {})[c.format], e = c.exposure;
   if (!spec || !e) return '';
-  const dial = (k, label) => `<div class="os-dial"><span class="k">${label}</span>${ended
-    ? `<b>${esc(DIAL_SHOW[k](e[k]))}</b>` : dialPickerHtml(c, k, h)}</div>`;
-  // `why(v)`: the reason a choice is refused here, greyed where it sits and said under the control
-  const seg = (k, label, opts, why) => {
+  // a carousel's two turns must fit the hold: the holds that cannot take them are greyed where they sit,
+  // as the Each for choices that will not fit are (9 Dec 2026 UAT: On screen 5 s was refused after the click)
+  const holdWhy = many && c.rotation === 'carousel' && e.flip_s
+    ? v => (v < e.flip_s * 2 ? `Each for ${secShort(e.flip_s)} needs ${secShort(e.flip_s * 2)} or more` : '') : null;
+  const dial = (k, label, why) => `<div class="os-dial"><span class="k">${label}</span>${ended
+    ? `<b>${esc(DIAL_SHOW[k](e[k]))}</b>` : dialPickerHtml(c, k, h, why ? { why } : {})}</div>`;
+  // `why(v)`: the reason a choice is refused here, greyed where it sits and said under the control;
+  // `extra`: an act that rides beside the control, with its own reason and what it put on air
+  const seg = (k, label, opts, why, extra) => {
     const no = why ? opts.map(([v]) => why(v)).find(Boolean) : '';
-    return `<div class="os-dial"><span class="k">${label}</span>${ended
+    const ctl = ended
       ? `<b>${esc(opts.find(([v]) => v === e[k])?.[1] || '')}</b>`
       : `<div class="seg small">${opts.map(([v, w]) => `<button class="${e[k] === v ? 'on' : ''}"
-          ${why?.(v) ? `disabled title="${esc(why(v))}"` : `onclick="${h.dial}('${k}',${handler(v)})"`}>${esc(w)}</button>`).join('')}</div>`}${
-      no && !ended ? `<span class="cp-why">${esc(no)}</span>` : ''}</div>`;
+          ${why?.(v) ? `disabled title="${esc(why(v))}"` : `onclick="${h.dial}('${k}',${handler(v)})"`}>${esc(w)}</button>`).join('')}</div>`;
+    const say = !ended && (no || extra?.why);
+    return `<div class="os-dial"><span class="k">${label}</span>${extra?.act && !ended ? `<div class="os-ctl">${ctl}${extra.act}</div>` : ctl}${
+      say ? `<span class="cp-why">${esc(say)}</span>` : ''}${!ended && extra?.air ? extra.air : ''}</div>`;
   };
   if (!isOverlay(c)) return breaksDialsHtml(c, ended, seg);
-  const lay = (S.formats || []).find(f => f.id === c.format)?.layout;
   return `<div class="os-dials">
       ${dial('first_at_s', 'First at')}
-      ${dial('hold_s', 'On screen')}
+      ${dial('hold_s', 'On screen', holdWhy)}
       ${dial('gap_s', 'Repeats every')}
       ${spec.motion ? seg('motion', 'Motion', [['crawl', 'Crawl'], ['flip', 'Flip']]) : ''}
-      ${spec.on_cue ? seg('on_cue', 'On cue', [[false, 'Timed only'], [true, 'Also on cue']]) : ''}
-      ${lay ? `<div class="os-dial"><span class="k">Position</span><b>${esc(lay.name)}</b></div>` : ''}
+      ${spec.on_cue ? seg('on_cue', 'On cue', [[false, 'Timed only'], [true, 'Also on cue']], null, cue) : ''}
     </div>`;
 }
 
@@ -255,6 +265,41 @@ function timelineHtml(c, list) {
       <div class="tl-axis"><span>0:00</span><span>10:00</span><span>20:00</span><span>30:00</span></div>
     </div>
     <div class="smallnote tl-foot">${times.length === 1 ? 'Once' : `${times.length} showings`} in a 30-minute view${rule ? ` · ${esc(rule)}` : ''}</div>`;
+}
+
+/* ---------- THE RUN, IN ONE FLOW ----------
+   9 Dec 2026, user call: "the configurations — even, weighted, sequential, carousel — and the schedule are
+   disjointed; too difficult to see the flow and the connection". They were two cards with the player
+   between them: the rotation on the Creatives head, a carousel's turn beside it, the clock on a Schedule
+   card, the 30-minute view that joins them all at the very bottom. Now ONE card, read in the order the
+   viewer meets it — a step's name on the left, its controls on the right, the same grammar as Terms:
+     CREATIVES      what shows — the rows (letter, picture, name, weight, ↑↓, acts), then + Add creative
+     ROTATION       how they take turns — the four, greyed with the reason in words; a carousel's Each for
+     SCHEDULE       when — First at · On screen · Repeats every · On cue (Show now rides it on the page),
+                    and the 30-minute view drawn right under the dials that draw it (a spot: BREAKS)
+     IN THE PLAYER  where it lands — the position, and the page's player showing the row you pick
+   `opts`: add (the act's name) · addId · sel (the row previewed) · under (html after the rows) ·
+           cue (the page's Show now) · scheduleId (an id on the schedule step) · player (that step's html) */
+function runFlowHtml(c, list, ended, h, { add, addId, sel, under = '', cue, scheduleId, player } = {}) {
+  const n = list.length, many = n > 1;
+  const shares = many && c.rotation === 'share' ? shareMap(list).map : null;
+  const step = (label, body, cls = '', id = '') => `<div class="fk ${cls}"><span class="eyebrow">${label}</span></div>
+    <div class="fv ${cls}"${id ? ` id="${id}"` : ''}>${body}</div>`;
+  const rows = n ? `<div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i,
+        { many, shares, ended, sel: a.creative_id === sel, count: n }, h)).join('')}</div>
+      ${!ended && add ? `<button class="link run-add" ${addId ? `id="${addId}"` : ''} onclick="${add}">＋ Add creative</button>` : ''}${under}`
+    : `<div class="cp-none"><b>No creative</b>${!ended && add ? `<button class="btn" ${addId ? `id="${addId}"` : ''} onclick="${add}">Add creative</button>` : ''}</div>${under}`;
+  const rot = n ? rotationHtml(c, list, ended, h) : '';
+  return `<div class="run">
+    ${step(`Creatives${n ? ` · ${n}` : ''}`, rows)}
+    ${rot ? step('Rotation', `<div class="run-line">${rot}</div>`, 'mid') : ''}
+    ${c.exposure ? step(isOverlay(c) ? 'Schedule' : 'Breaks', scheduleStepHtml(c, list, ended, h, cue), 'sched', scheduleId) : ''}
+    ${player ? step('In the player', player, 'last') : ''}
+  </div>`;
+}
+// the schedule step on its own — the page repaints just this when a cue it put on air ends
+function scheduleStepHtml(c, list, ended, h, cue) {
+  return `${onScreenDialsHtml(c, ended, h, { cue, many: list.length > 1 })}${isOverlay(c) ? timelineHtml(c, list) : ''}`;
 }
 
 /* ---------- a creative's limits ----------

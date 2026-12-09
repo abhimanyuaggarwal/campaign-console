@@ -61,8 +61,7 @@ async function viewCampaign() {
     </div>
     <div class="cpage">
       <div class="cp-main">
-        <div class="card csec" id="campCreatives">${creativesCardHtml(c, list, ended)}</div>
-        ${c.exposure ? `<div class="card csec" id="campOnScreen">${onScreenCardHtml(c, list, ended)}</div>` : ''}
+        <div class="card csec" id="campCreatives">${runCardHtml(c, list, ended)}</div>
       </div>
       <div class="cside">
         <div class="card csec">
@@ -92,9 +91,9 @@ async function viewCampaign() {
 
 /* ---------- what airs ---------- */
 
-/* CREATIVES & ROTATION (8 Dec 2026, user call: the run settings live here, edited in place). The
-   rotation, the rows, the On screen controls and the 30-minute view are drawn by run.js — the editor
-   draws the same ones — with this page's acts, each saved at once. */
+/* THE RUN (8 Dec 2026, user call: the run settings live here, edited in place; 9 Dec 2026: one card, one
+   flow — see run.js). The rows, the rotation, the clock, the 30-minute view and the player are drawn by
+   run.js — the editor draws the same ones — with this page's acts, each saved at once. */
 const H_PAGE = {
   rotate: 'campRotation', dial: 'campExposure', move: 'campMove', weight: 'campWeight', show: 'campShow',
   acts: (a, ended) => `<button class="link" onclick="peekCreative('${a.creative_id}')">Open</button>
@@ -103,19 +102,14 @@ const H_PAGE = {
     <button class="link danger" onclick="campRemove('${a.creative_id}')">Remove</button>`}`,
 };
 
-function creativesCardHtml(c, list, ended) {
-  const many = list.length > 1;
-  const shares = many && c.rotation === 'share' ? shareMap(list).map : null;
-  const add = !ended && list.length ? '<button class="btn ghost small" id="campAdd" onclick="campAdd()">Add creative</button>' : '';
-  return `<div class="cp-head"><div class="eyebrow">Creatives${list.length ? ` · ${list.length}` : ''}</div>
-      <span class="grow"></span>${list.length ? rotationHtml(c, list, ended, H_PAGE) : ''}${add}</div>
-    ${list.length ? `
-      <div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i,
-        { many, shares, ended, sel: a.creative_id === campPrev, count: list.length }, H_PAGE)).join('')}</div>
-      <div class="dstage" id="dStage"></div>
-      <div class="stage-cap" id="dStageCap"></div>`
-    : `<div class="cp-none"><b>No creative</b>
-        ${ended ? '' : '<button class="btn" id="campAdd" onclick="campAdd()">Add creative</button>'}</div>`}`;
+function runCardHtml(c, list, ended) {
+  const lay = (S.formats || []).find(f => f.id === c.format)?.layout;
+  // where it lands: the position the player draws it in, and the player itself showing the row you pick
+  const player = list.length || lay ? `<div class="run-player">${list.length ? '<div class="dstage" id="dStage"></div>' : ''}
+      <div class="run-pfacts">${lay ? `<div class="downs"><span class="dk">Position</span><span class="dv">${esc(lay.name)}</span></div>` : ''}
+        <div class="stage-cap" id="dStageCap"></div></div></div>` : '';
+  return runFlowHtml(c, list, ended, H_PAGE, { add: 'campAdd()', addId: 'campAdd', sel: campPrev, scheduleId: 'campOnScreen',
+    cue: campCueOpts(c, ended), player });
 }
 
 // the stage plays the chosen creative in the player; choosing another repaints only the stage
@@ -236,16 +230,10 @@ function campLimits(id) {
 
 /* ---------- the schedule: the clock, edited in place (8 Dec 2026, user call) ----------
    The controls and the 30-minute view are run.js's (the editor draws the same); this page adds what
-   only a live campaign has — Show now, and what is on air. */
-function onScreenCardHtml(c, list, ended) {
-  if (!c.exposure) return '';
-  // a spot has no clock and takes no cue: its card is the breaks it takes and whether it can be skipped (9 Dec 2026)
-  if (!isOverlay(c)) return `<div class="cp-head"><div class="eyebrow">Breaks</div></div>${onScreenDialsHtml(c, ended, H_PAGE)}`;
-  const live = c.status === 'live' && !ended;
-  return `<div class="cp-head"><div class="eyebrow">Schedule</div>${live ? onAirHtml(c) : ''}<span class="grow"></span>
-      ${live ? showNowHtml(c) : ''}</div>
-    ${onScreenDialsHtml(c, ended, H_PAGE)}
-    ${timelineHtml(c, list)}`;
+   only a live overlay has — Show now, riding the On cue control, and what is on air under it. */
+function campCueOpts(c, ended) {
+  if (!isOverlay(c) || c.status !== 'live' || ended) return null;
+  return { ...showNowHtml(c), air: onAirHtml(c) };
 }
 
 async function campExposure(k, v) {
@@ -272,7 +260,8 @@ function onAirHtml(c) {
   if (Number.isFinite(next)) {
     onAirHtml.t = setTimeout(() => {
       if (S.view !== 'campaign' || CAMP?.id !== c.id || !$('campOnScreen')) return;
-      $('campOnScreen').innerHTML = onScreenCardHtml(CAMP, (CAMP.creatives || []).filter(a => a.file), campEnded(CAMP));
+      const ended = campEnded(CAMP);
+      $('campOnScreen').innerHTML = scheduleStepHtml(CAMP, (CAMP.creatives || []).filter(a => a.file), ended, H_PAGE, campCueOpts(CAMP, ended));
     }, next - Date.now() + 300);
   }
   return mine.map(x => `<span class="pill green cp-air"><i class="dot"></i>On air · ${esc(invName('properties', x.property))}
@@ -283,20 +272,50 @@ function cueWheres(c) {
   const props = t.properties?.length ? t.properties : (S.inv?.properties || []).map(p => p.id);
   return props.flatMap(p => (t.streams || []).map(s => ({ property: p, live_kind: s })));
 }
+/* Greyed BEFORE the click, the reason in words under the control (9 Dec 2026 UAT: on a campaign starting in
+   two days Show now was live and refused only when pressed): the flight not yet begun, not its day, not its
+   daypart — the rules the server holds a cue to, read from the same clock (IST) and the inventory's own
+   daypart hours. A place another campaign holds is greyed in the menu with until when; on a single place
+   the on-air pill under the control already says it. */
+const istNow = () => {
+  const f = o => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...o }).format(new Date());
+  return { hour: Number(f({ hour: 'numeric', hourCycle: 'h23' })), dow: f({ weekday: 'short' }).toLowerCase().slice(0, 3), day: f({ weekday: 'long' }) };
+};
+// the daypart a place is limited to, when this hour is outside it (null when it may show now)
+function daypartNotNow(t, kind, hour) {
+  const id = t.daypart_by?.[kind] ?? t.daypart ?? 'all';
+  const dp = (S.inv?.dayparts || []).find(d => d.id === id);
+  if (!dp || dp.from == null) return null;
+  const inside = dp.from < dp.to ? hour >= dp.from && hour < dp.to : hour >= dp.from || hour < dp.to;
+  return inside ? null : dp;
+}
+// → { act, why }: the button (or the menu of places), and the reason it is greyed, said in words where
+// it sits (walkthrough, 8 Dec 2026: only a hover said it)
 function showNowHtml(c) {
-  // the reason in words where it sits (walkthrough, 8 Dec 2026: only a hover said it)
-  if (!c.exposure.on_cue) return `<span class="cp-why">Needs Also on cue</span>
-    <button class="btn small" disabled title="Timed only — switch on Also on cue first">Show now</button>`;
-  const busy = w => airing(c).find(x => x.property === w.property && x.live_kind === w.live_kind);
-  const why = w => { const b = busy(w); return b ? `${b.campaign ? `${b.campaign} is on air` : 'On air'} until ${IST_CLOCK(b.until)}` : ''; };
+  const off = (why, title = why) => ({ why, act: `<button class="btn small" disabled title="${esc(title)}">Show now</button>` });
+  if (!c.exposure.on_cue) return off('Needs Also on cue', 'Timed only — switch on Also on cue first');
+  const t = c.targeting || {}, now = istNow();
+  if (today() < c.flight.starts) return off(`Starts ${fmtDate(c.flight.starts)}`);
+  if (t.days?.length && !t.days.includes(now.dow)) return off(`Not on ${now.day}s`);
   const where = cueWheres(c);
+  const late = w => { const dp = daypartNotNow(t, w.live_kind, now.hour); return dp ? `${dp.name} only (${dp.hours})` : ''; };
+  const busy = w => airing(c).find(x => x.property === w.property && x.live_kind === w.live_kind);
+  const held = w => { const b = busy(w); return b ? `${b.campaign ? `${b.campaign} is on air` : 'On air'} until ${IST_CLOCK(b.until)}` : ''; };
   if (where.length === 1) {
-    const no = why(where[0]);
-    return `<button class="btn small" ${no ? `disabled title="${esc(no)}"` : `onclick="campCue('${where[0].property}','${where[0].live_kind}')"`}>Show now</button>`;
+    const w = where[0], no = late(w);
+    if (no) return off(no);
+    const b = held(w);
+    return { act: `<button class="btn small" ${b ? `disabled title="${esc(b)}"` : `onclick="campCue('${w.property}','${w.live_kind}')"`}>Show now</button>` };
   }
-  return `<span class="cp-cue">${pickerHtml('cpCue', 'Show now', 0, null, where.map(w => `<button class="opt"
-      ${why(w) ? `disabled title="${esc(why(w))}"` : `onclick="closePickers();campCue('${w.property}','${w.live_kind}')"`}><span class="nm">${esc(invName('properties', w.property))}</span>
-      <span class="kd">${esc(why(w) ? `On air until ${IST_CLOCK(busy(w).until)}` : invName('streams', w.live_kind))}</span></button>`).join(''))}</span>`;
+  // one daypart keeping every place greys the button itself; otherwise each place says its own in the menu
+  const lates = where.map(late);
+  if (lates.every(Boolean) && new Set(lates).size === 1) return off(lates[0]);
+  return { act: `<span class="cp-cue">${pickerHtml('cpCue', 'Show now', 0, null, where.map((w, i) => {
+    const no = lates[i] || held(w);
+    return `<button class="opt" ${no ? `disabled title="${esc(no)}"` : `onclick="closePickers();campCue('${w.property}','${w.live_kind}')"`}>
+      <span class="nm">${esc(invName('properties', w.property))}${no ? ` · ${esc(invName('streams', w.live_kind))}` : ''}</span>
+      <span class="kd">${esc(lates[i] || (no ? `On air until ${IST_CLOCK(busy(w).until)}` : invName('streams', w.live_kind)))}</span></button>`;
+  }).join(''))}</span>` };
 }
 async function campCue(property, live_kind) {
   const r = await API.campaigns.cue(CAMP.id, { property, live_kind });

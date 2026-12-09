@@ -1,7 +1,7 @@
-/* ═════ builder-creative.js — the editor's Schedule and Creatives sections; the library and upload sheets the campaign page shares. ═════
-   8 Dec 2026 (walkthrough, user call "fix all of them"): both sections draw run.js's pieces — the same
-   rotation, rows (letters, ↑↓, weights, Limits), On screen controls and 30-minute view as the campaign
-   page — with the editor's acts, which are kept until Save changes. */
+/* ═════ builder-creative.js — the editor's Creatives & schedule section; the library and upload sheets the campaign page shares. ═════
+   8 Dec 2026 (walkthrough, user call "fix all of them"): the section draws run.js's pieces — the same
+   rotation, rows (letters, ↑↓, weights, Limits), clock and 30-minute view as the campaign page — with
+   the editor's acts, which are kept until Save changes. 9 Dec 2026: one section, one flow (run.js). */
 
 // the editor's acts, by name, for run.js
 const H_EDIT = {
@@ -34,10 +34,10 @@ const defaultExposure = format => {
 };
 
 // a delivery change moves the player, the zone's turn-taking, and whether a clip still fits the hold
-function afterDelivery() { paintDeliverySec(); paintAttached(); paintRailPreview(); runAvailability(); }
+function afterDelivery() { paintRunSec(); paintRailPreview(); runAvailability(); }
 // a creatives change moves the player and the list of changes (the zone does not care which file plays)
 // …and the 30-minute view, whose letters follow the rows
-function afterCreatives() { paintDeliverySec(); paintAttached(); paintRailPreview(); syncBook(); }
+function afterCreatives() { paintRunSec(); paintRailPreview(); syncBook(); }
 
 /* What may go on a campaign: ready, or a spot still with Slike — the campaign then airs it the moment
    Slike finishes. The server says the same (attachRefusal). */
@@ -139,43 +139,29 @@ function paintHero() {
   if ($('heroCap')) $('heroCap').innerHTML = chosen ? previewCapHtml(bRows(), chosen.creative_id) : '';
 }
 
-/* ---------- Schedule ----------
-   An overlay has no natural start, so somebody says when it appears and how often it comes back. The
-   campaign page's controls and 30-minute view, with the editor's acts. A spot has no clock of its own:
-   it plays when the stream gives it a moment — so its section is Breaks (9 Dec 2026), the same card the
-   campaign page draws: pre-roll as the fact, mid-roll and post-roll as the campaign's choice, Skippable. */
-function paintDeliverySec() {
-  const el = $('secDelivery');
-  if (!el || !fmt()) return;
-  if (fmt().slot === 'preroll') {
-    el.innerHTML = `<div class="bsh"><h2>Breaks</h2></div>
-      ${B.exposure ? onScreenDialsHtml(bCamp(), false, H_EDIT) : ''}`;
-    return;
-  }
-  el.innerHTML = `<div class="bsh"><h2>Schedule</h2></div>
-    ${B.exposure ? onScreenDialsHtml(bCamp(), false, H_EDIT) + timelineHtml(bCamp(), bRows()) : ''}`;
-  restorePickers();
-}
-
-/* ---------- Creatives ----------
-   The campaign page's rows and rotation; the same library sheet (with Upload new inside it). A campaign
-   may book with none — the Campaigns room then flags it. */
-function paintAttached() {
+/* ---------- Creatives & schedule ----------
+   What shows, how it takes turns, when, and where it lands — run.js's one flow, with the editor's acts.
+   An overlay has no natural start, so somebody says when it appears and how often it comes back; a spot
+   has no clock of its own — it plays when the stream gives it a moment — so its third step is Breaks
+   (9 Dec 2026). The rail's player shows the row you pick, so the last step here is the position alone.
+   A campaign may book with no creative — the Campaigns room then flags it. */
+function paintRunSec() {
   const el = $('secCreatives');
   if (!el || !fmt()) return;
   const c = bCamp(), list = bRows(), n = list.length, many = n > 1;
   const sm = many && B.rotation === 'share' ? shareMap(B.creatives) : null;
   const sel = list.some(a => a.creative_id === B.previewOf) ? B.previewOf : list[0]?.creative_id;
-  el.innerHTML = `<div class="bsh"><h2>Creatives</h2>${n ? `<span class="aside">${n}</span>` : ''}
-      <span class="grow"></span>${n ? rotationHtml(c, list, false, H_EDIT) : ''}
-      <button class="btn ghost small" id="bAdd" onclick="chooseCreative()">Add creative</button></div>
-    ${n ? `<div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i,
-        { many, shares: sm?.map, ended: false, sel: a.creative_id === sel, count: n }, H_EDIT)).join('')}</div>`
-      : '<div class="bnone">None</div>'}
-    ${sm?.over ? `<div class="cvr no"><span class="pill red">Over</span>Weights come to ${sm.claimed}% — bring them under 100</div>` : ''}
-    <div class="cvrline">${coverageHtml()}</div>`;
+  const lay = fmt().layout;
+  el.innerHTML = `<div class="bsh"><h2>${fmt().slot === 'preroll' ? 'Creatives & breaks' : 'Creatives & schedule'}</h2></div>
+    ${runFlowHtml(c, list, false, H_EDIT, { add: 'chooseCreative()', addId: 'bAdd', sel,
+      under: `${sm?.over ? `<div class="cvr no"><span class="pill red">Over</span>Weights come to ${sm.claimed}% — bring them under 100</div>` : ''}
+        <div class="cvrline">${coverageHtml()}</div>`,
+      player: lay ? `<div class="downs"><span class="dk">Position</span><span class="dv">${esc(lay.name)}</span></div>` : '' })}`;
   restorePickers();
 }
+// the two names the rest of the editor still calls — one section now
+function paintDeliverySec() { paintRunSec(); }
+function paintAttached() { paintRunSec(); }
 
 /* THE LIBRARY PICKER — one sheet wherever a creative is put on a campaign: the editor's Creatives
    section, and the campaign page's Add creative and Swap (30 Nov 2026). You pick a creative by looking at

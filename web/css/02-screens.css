@@ -998,6 +998,38 @@
 .tline.dense .tl-mark { width:4px; height:18px; background:var(--accent); border-radius:2px; box-shadow:none; }
 .tl-axis { display:flex; justify-content:space-between; margin-top:4px; padding:0 2px; font-size:10.5px; color:var(--ink-faint); font-variant-numeric:tabular-nums; }
 .tl-foot { margin-top:-4px; }
+
+/* THE RUN, IN ONE FLOW (9 Dec 2026, user call): what shows → how they take turns → when → where it lands.
+   One card, one grammar — a step's name on the left (the Terms card's micro-label), its controls on the
+   right, a hairline between steps, the 30-minute view right under the dials that draw it. */
+.run { display:grid; grid-template-columns:96px minmax(0,1fr); column-gap:14px; align-items:start; }
+.run > .fk, .run > .fv { border-top:1px solid var(--line-soft); padding-top:14px; }
+.run > .fk:first-child, .run > .fk:first-child + .fv { border-top:0; padding-top:0; }
+.run > .fv { min-width:0; padding-bottom:14px; }
+.run > .fv.last { padding-bottom:0; }
+.run > .fk .eyebrow { display:block; line-height:16px; padding-top:1px; }
+.run > .fk.mid .eyebrow { padding-top:8px; }   /* level with a 30px control that carries no micro-label of its own */
+.run > .fk:first-child .eyebrow { padding-top:9px; }   /* level with the first row's name */
+.run .cp-rows { margin:0; border-top:0; }
+.run .cp-row { padding:8px 10px; margin:0 -10px; border-radius:8px; }
+.run .cp-row:last-child { border-bottom:0; }
+.run .run-add { display:inline-block; margin-top:6px; font-size:12.5px; }
+.run .cp-none { padding:6px 0 4px; align-items:flex-start; }
+.run .run-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+.run .run-line .cp-why { white-space:normal; }
+.run .os-dials { align-items:flex-start; margin:0; }
+.run .os-ctl { display:flex; align-items:center; gap:8px; }
+.run .os-dial .cp-air { align-self:flex-start; }
+.run .tline { margin-top:14px; }
+.run .run-player { display:flex; gap:18px; align-items:flex-start; }
+.run .dstage { width:56%; flex:0 0 auto; }
+.run .run-pfacts { display:flex; flex-direction:column; gap:10px; min-width:0; padding-top:2px; }
+.run .run-pfacts .downs { margin-top:0; }
+.run .stage-cap { margin-top:0; }
+.bsec .run .cp-rows { margin:0; }
+.bsec .run .cp-row { padding:8px 10px; }
+.bsec .run .cvrline:not(:empty) { margin-top:10px; }
+@media (max-width:900px) { .run { grid-template-columns:1fr; } .run > .fv { border-top:0; padding-top:6px; } }
 /* what is on air now, beside the card's name: until when, in IST */
 .cp-air { font-size:11.5px; font-variant-numeric:tabular-nums; }
 /* why Show now is greyed, said beside it */
@@ -1052,7 +1084,7 @@
 .downs .dv .link { font-size:inherit; }
 /* a sheet's title may carry its one-line sub (the deal peek) */
 .sh h2 .sub { font-size:12px; font-weight:400; color:var(--ink-faint); margin-top:3px; }
-@media (max-width:900px) { .cpage { grid-template-columns:1fr; } }
+@media (max-width:1100px) { .cpage { grid-template-columns:1fr; } }   /* 9 Dec 2026 UAT: at 1024 the run card had 490px */
 @media (max-width:560px) { .cp-row { flex-wrap:wrap; } .cp-act { width:100%; padding-left:70px; } }
 
 

@@ -218,7 +218,7 @@ function paintTargeting() {
 function afterTargeting() {
   // post-roll plays when a Special Live event ends: bought off Special Live, it comes off too (the change list says so)
   if (B.exposure?.postroll && !B.t.streams.includes('special')) B.exposure = { ...B.exposure, postroll: false };
-  paintTargeting(); paintDeliverySec(); paintAttached(); runAvailability();
+  paintTargeting(); paintRunSec(); runAvailability();
 }
 
 /* A property picked or dropped repaints the section — chips, the picker (it stays open, its search

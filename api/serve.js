@@ -20,7 +20,7 @@
    (user call, 1 Nov 2026); an answer is not a delivery and is never written down as one.           */
 
 import { db, agreement, advertiser, creative, normaliseTargeting, wiredAt } from './store.js';
-import { PROPERTIES, PLATFORMS, FEEDS, STREAMS } from './inventory.js';
+import { PROPERTIES, PLATFORMS, FEEDS, STREAMS, DAYPARTS } from './inventory.js';
 import { paceRatio, owedPerDay } from './availability.js';
 import { layoutPayload, slotsOf } from './formats.js';
 
@@ -51,7 +51,9 @@ function clockOf(at) {
   };
 }
 /* The four windows as inventory.js sells them; late night wraps midnight (11 pm – 6 am). */
-export const daypartOf = h => h >= 23 || h < 6 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'prime';
+// the daypart an IST hour falls in — the hours are the inventory's own (`from`/`to`, wrapping past midnight)
+export const inDaypart = (d, h) => (d.from < d.to ? h >= d.from && h < d.to : h >= d.from || h < d.to);
+export const daypartOf = h => DAYPARTS.find(d => d.from != null && inDaypart(d, h))?.id;
 
 // a stable number from a string, so the same session meets the same creative every time it asks
 const hash = s => {

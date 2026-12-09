@@ -158,7 +158,8 @@ a { color:var(--accent); }
 .stack { display:flex; flex-direction:column; gap:14px; }
 .gap8 { display:flex; gap:8px; flex-wrap:wrap; }
 .smallnote { font-size:11.5px; color:var(--ink-faint); line-height:1.5; }
-.smallnote.ell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:52ch; }
+.ell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.smallnote.ell { max-width:52ch; }
 
 /* ---------- buttons — the Player Console's grammar: `.btn` IS the accent act, `.ghost` the outline
    (flipped 31 Oct 2026 from outline-by-default, so a stylesheet shared with the panel never inverts a button) ---------- */

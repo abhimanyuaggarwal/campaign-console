@@ -159,10 +159,10 @@ export const MOMENTS = [
 
 export const DAYPARTS = [
   { id: 'all', name: 'All day', hours: '' },
-  { id: 'morning', name: 'Morning', hours: '6am – 12pm' },
-  { id: 'afternoon', name: 'Afternoon', hours: '12pm – 6pm' },
-  { id: 'prime', name: 'Evening', hours: '6pm – 11pm' },
-  { id: 'night', name: 'Late night', hours: '11pm – 6am' },
+  { id: 'morning', name: 'Morning', hours: '6am – 12pm', from: 6, to: 12 },
+  { id: 'afternoon', name: 'Afternoon', hours: '12pm – 6pm', from: 12, to: 18 },
+  { id: 'prime', name: 'Evening', hours: '6pm – 11pm', from: 18, to: 23 },
+  { id: 'night', name: 'Late night', hours: '11pm – 6am', from: 23, to: 6 },
 ];
 
 /* A FAST channel runs to a break pattern we set once, per channel. Shown at booking so a seller

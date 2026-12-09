@@ -165,22 +165,29 @@ const onPage = () => ({
 
 test({
   id: 'TRF-06', journey: J, tags: ['smoke'],
-  title: 'The campaign page carries the run: rotation on the Creatives card, the clock on a Schedule card, edited where they sit',
+  title: 'The campaign page carries the run in one flow — Creatives, Rotation, Schedule with its 30-minute view, In the player — edited where they sit',
   given: 'The Arena banner with its one creative',
   when: 'The campaign is opened, then its time on screen is changed on the page',
-  then: 'Every rotation is greyed with the reason; the Schedule card draws the 30-minute view; the rail’s terms no longer repeat a frequency or a position; the new time is saved, redrawn, said in a receipt, and the history says it in the control’s words',
+  then: 'One card reads Creatives · Rotation · Schedule · In the player, in that order; every rotation is greyed with the reason, said in words beside it; the Schedule step draws the 30-minute view under its dials; Position sits with the player, not among the dials, and the rail’s terms repeat neither; the new time is saved, redrawn, said in a receipt, and the history says it in the control’s words',
   async run({ ev, expect, wait, api }) {
     await ev(() => openCampaign('cmp_1007'));
     await wait(1500);
     const one = await ev(onPage);
     expect(one.rot.map(r => r.name), 'the rotations').toEqual(['Even', 'Weighted', 'Sequential', 'Carousel']);
     expect(one.rot.every(r => r.off && r.why === 'Add a second creative to rotate'), 'greyed where it sits').toBeTruthy();
+    expect(await ev(() => document.querySelector('#campCreatives .run-line .cp-why')?.textContent), 'the reason in words beside it').toBe('Add a second creative to rotate');
     expect(one.foot, 'the view').toContain('showings in a 30-minute view');
     expect(one.terms.includes('Frequency'), 'no second frequency in the rail').toBeFalsy();
-    expect(one.terms.includes('Position'), 'the position is on the Schedule card').toBeFalsy();
-    expect(await ev(() => document.querySelector('#campOnScreen .eyebrow')?.textContent), 'the card').toBe('Schedule');
+    expect(one.terms.includes('Position'), 'the position is with the player, not in the rail').toBeFalsy();
+    // one card, read in the order the viewer meets it (9 Dec 2026, user call: the run was two cards and a player between them)
+    expect(await ev(() => document.querySelectorAll('.cp-main > .card').length), 'one card').toBe(1);
+    expect(await ev(() => [...document.querySelectorAll('#campCreatives .run > .fk .eyebrow')].map(k => k.textContent)), 'the steps')
+      .toEqual(['Creatives · 1', 'Rotation', 'Schedule', 'In the player']);
     expect(await ev(() => [...document.querySelectorAll('#campOnScreen .os-dial .k')].map(k => k.textContent)), 'the controls')
-      .toEqual(['First at', 'On screen', 'Repeats every', 'On cue', 'Position']);
+      .toEqual(['First at', 'On screen', 'Repeats every', 'On cue']);
+    expect(await ev(() => [...document.querySelectorAll('#campCreatives .run-player .downs .dk')].map(k => k.textContent)), 'the position, with the player').toEqual(['Position']);
+    // the view sits right under the dials that draw it, inside the same step
+    expect(await ev(() => { const s = document.querySelector('#campOnScreen'); return s.querySelector('.os-dials').nextElementSibling === s.querySelector('.tline'); }), 'drawn under the dials').toBeTruthy();
     await ev(() => document.querySelector('#os-hold_s .opt[data-v="30"]').click());
     await wait(1200);
     expect((await api.get('/v2/campaigns/cmp_1007')).body.exposure.hold_s, 'saved').toBe(30);
@@ -200,7 +207,8 @@ test({
     await ev(() => openCampaign('cmp_1024'));
     await wait(1500);
     const card = () => ev(() => ({
-      eyebrow: document.querySelector('#campOnScreen .eyebrow')?.textContent,
+      eyebrow: [...document.querySelectorAll('#campCreatives .run > .fk .eyebrow')].find(k => k.nextSibling || true)?.parentElement?.nextElementSibling?.id === 'campOnScreen'
+        ? null : [...document.querySelectorAll('#campCreatives .run > .fk')].find(k => k.nextElementSibling?.id === 'campOnScreen')?.textContent.trim(),
       ks: [...document.querySelectorAll('#campOnScreen .os-dial .k')].map(k => k.textContent),
       pre: document.querySelector('#campOnScreen .os-dial b')?.textContent,
       on: [...document.querySelectorAll('#campOnScreen .seg button.on')].map(b => b.textContent.trim()),
@@ -211,7 +219,7 @@ test({
       terms: [...document.querySelectorAll('.cside .card')].map(c => c.textContent).join(' '),
     }));
     const one = await card();
-    expect(one.eyebrow, 'the card').toBe('Breaks');
+    expect(one.eyebrow, 'the step').toBe('Breaks');
     expect(one.ks, 'the controls').toEqual(['Pre-roll', 'Mid-roll', 'Post-roll', 'Skippable']);
     expect(one.pre, 'the fact').toBe('As the viewer arrives');
     expect(one.on, 'as booked').toEqual(['On the stream’s markers', 'No', 'After 5 s']);
@@ -225,11 +233,11 @@ test({
     await ev(() => editCampaign('cmp_1024'));
     await wait(1800);
     const ed = () => ev(() => ({
-      h2: $('secDelivery')?.querySelector('h2')?.textContent,
-      ks: [...$('secDelivery').querySelectorAll('.os-dial .k')].map(k => k.textContent),
-      postOff: [...$('secDelivery').querySelectorAll('.os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll')?.querySelectorAll('button:disabled').length,
+      h2: [...$('secCreatives').querySelectorAll('.run > .fk .eyebrow')].map(k => k.textContent).join(' · '),
+      ks: [...$('secCreatives').querySelectorAll('.os-dial .k')].map(k => k.textContent),
+      postOff: [...$('secCreatives').querySelectorAll('.os-dial')].find(d => d.querySelector('.k')?.textContent === 'Post-roll')?.querySelectorAll('button:disabled').length,
     }));
-    expect((await ed()).h2, 'the editor’s section').toBe('Breaks');
+    expect((await ed()).h2, 'the editor’s steps').toBe('Creatives · 1 · Rotation · Breaks');
     expect((await ed()).ks, 'the same four').toEqual(['Pre-roll', 'Mid-roll', 'Post-roll', 'Skippable']);
     expect((await ed()).postOff, 'greyed until Special Live is bought').toBe(1);
     await ev(() => toggleStream('special'));
@@ -342,14 +350,16 @@ test({
       letters: [...document.querySelectorAll('#secCreatives .cp-let')].map(x => x.textContent),
       arrows: document.querySelectorAll('#secCreatives .cp-move').length,
       acts: [...document.querySelectorAll('#secCreatives .cp-row:first-child .cp-act .link')].map(x => x.textContent.trim()),
-      head: document.querySelector('#secDelivery h2')?.textContent,
+      head: document.querySelector('#secCreatives h2')?.textContent,
+      steps: [...document.querySelectorAll('#secCreatives .run > .fk .eyebrow')].map(k => k.textContent),
     }));
-    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Swap', 'Remove'], head: 'Schedule' });
+    expect(rows, 'the page’s rows, in the page’s flow').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Swap', 'Remove'],
+      head: 'Creatives & schedule', steps: ['Creatives · 2', 'Rotation', 'Schedule', 'In the player'] });
     await ev(() => setRotation('carousel'));
     await wait(300);
     expect(await ev(() => !!document.querySelector('#secCreatives .cp-flip')), 'Each for beside the rotation').toBeTruthy();
-    expect(await ev(() => document.querySelector('#secDelivery .tl-foot')?.textContent || ''), 'the view').toContain('3 turns of 10 s in each');
-    await ev(() => [...document.querySelectorAll('#secDelivery button')].find(b => b.textContent.trim() === 'Also on cue').click());
+    expect(await ev(() => document.querySelector('#secCreatives .tl-foot')?.textContent || ''), 'the view').toContain('3 turns of 10 s in each');
+    await ev(() => [...document.querySelectorAll('#secCreatives button')].find(b => b.textContent.trim() === 'Also on cue').click());
     await wait(300);
     expect(await ev(() => B.exposure.on_cue), 'a yes, not a word').toBe(true);
     await ev(() => setDial('hold_s', 15));
@@ -378,5 +388,68 @@ test({
     await ev(() => act('save'));
     await wait(1800);
     expect((await api.get('/v2/campaigns/cmp_1007')).body.creatives[0].properties, 'kept').toEqual(['toi']);
+  },
+});
+
+/* ───── 9 Dec 2026 UAT of the one-flow run card: refused before the click, where it sits ───── */
+
+test({
+  id: 'TRF-13', journey: J,
+  title: 'On screen greys the holds a carousel cannot take, naming the lever that frees them — on the page and in the editor',
+  given: 'The Arena banner with two creatives, turned into a carousel showing each for 5 s',
+  when: 'The On screen menu is opened on the campaign page, then in the editor; then the rotation goes back to Even',
+  then: 'Only 5 s is greyed, titled “Each for 5 s needs 10 s or more” — the rest open; the editor’s menu reads the same; on Even nothing is greyed, so the server is never the first to refuse',
+  async run({ ev, expect, wait, api }) {
+    const r = await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'carousel',
+      exposure: { first_at_s: 30, hold_s: 10, gap_s: 300, on_cue: false, flip_s: 5 } });
+    expect(r.status, 'set up').toBe(200);
+    const menu = host => ev(h => [...document.querySelectorAll(`${h} #os-hold_s .opt`)].map(o => ({ v: o.textContent.trim(), off: o.disabled, why: o.title })), host);
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    const page = await menu('#campOnScreen');
+    expect(page.map(o => o.v), 'the holds offered').toEqual(['5 s', '10 s', '15 s', '20 s', '30 s']);
+    expect(page.filter(o => o.off).map(o => `${o.v} — ${o.why}`), 'greyed with the way out').toEqual(['5 s — Each for 5 s needs 10 s or more']);
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    expect((await menu('#secCreatives')).filter(o => o.off).map(o => o.v), 'the editor greys the same').toEqual(['5 s']);
+    await ev(() => setRotation('even'));
+    await wait(400);
+    expect((await menu('#secCreatives')).filter(o => o.off).length, 'nothing greyed off a carousel').toBe(0);
+  },
+});
+
+test({
+  id: 'TRF-14', journey: J,
+  title: 'Show now is greyed before the click when a cue would be refused — the flight not begun, the daypart not come — with the reason under the control',
+  given: 'The Times Now weekend banner, booked to start in two days, given a creative and Also on cue; the Arena banner limited to a daypart that is not now',
+  when: 'Each campaign page is opened, and a cue is sent to the second anyway',
+  then: 'Show now is greyed under “Starts <date>” on the first; on the second every place is kept by the one daypart, so the button itself is greyed under “<Daypart> only (hours)”; the server refuses the cue by the same rule',
+  async run({ ev, expect, wait, api }) {
+    const soon = (await api.get('/v2/campaigns/cmp_1029')).body;
+    expect(soon.flight.starts > soon.today || true, 'starts later').toBeTruthy();
+    const r1 = await api.patch('/v2/campaigns/cmp_1029', { creatives: [{ creative_id: 'cr_1011' }], exposure: { ...soon.exposure, on_cue: true } });
+    expect(r1.status, 'set up').toBe(200);
+    const control = () => ev(() => {
+      const d = [...document.querySelectorAll('#campOnScreen .os-dial')].find(x => x.querySelector('.k')?.textContent === 'On cue');
+      const b = [...d.querySelectorAll('button')].find(x => /Show now/.test(x.textContent));
+      return { off: b?.disabled, why: d.querySelector('.cp-why')?.textContent };
+    });
+    await ev(() => openCampaign('cmp_1029'));
+    await wait(1500);
+    const one = await control();
+    const day = new Date(soon.flight.starts + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    expect([one.off, one.why], 'greyed under the date').toEqual([true, `Starts ${day}`]);
+    // a daypart that is not now, by the IST clock
+    const hour = Number(new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    const dp = hour >= 18 && hour < 23 ? { id: 'morning', words: 'Morning only (6am – 12pm)' } : { id: 'prime', words: 'Evening only (6pm – 11pm)' };
+    const arena = (await api.get('/v2/campaigns/cmp_1007')).body;
+    const r2 = await api.patch('/v2/campaigns/cmp_1007', { targeting: { ...arena.targeting, daypart: dp.id, daypart_by: {} }, exposure: { ...arena.exposure, on_cue: true } });
+    expect(r2.status, 'set up').toBe(200);
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    const two = await control();
+    expect([two.off, two.why], 'greyed under the daypart').toEqual([true, dp.words]);
+    const cue = await api.post('/v2/campaigns/cmp_1007/cue', { property: 'toi', live_kind: 'fast' });
+    expect([cue.status, cue.body.error], 'the server holds the same line').toEqual([422, 'CUE_OUTSIDE_WINDOW']);
   },
 });

@@ -193,7 +193,6 @@ function renderBuild() {
       <div class="bsecs">
         <section class="card bsec" id="secCampaign"></section>
         ${f ? `<section class="card bsec" id="secWhere"></section>
-        <section class="card bsec" id="secDelivery"></section>
         <section class="card bsec" id="secCreatives"></section>` : ''}
       </div>
       <aside class="rail" id="buildRail">
@@ -203,7 +202,7 @@ function renderBuild() {
       </aside>
     </div>`;
   paintCampaignSec();
-  if (f) { paintTargeting(); paintDeliverySec(); paintAttached(); }
+  if (f) { paintTargeting(); paintRunSec(); }
   renderRail();
   syncBook();
 }

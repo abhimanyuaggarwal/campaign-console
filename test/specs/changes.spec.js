@@ -150,7 +150,7 @@ test({
     expect(await ev(() => changeList()), 'listed').toEqual(['Renamed to “Arena — renamed”', 'On screen 10 s → 15 s',
       'Weight arena_banner 50% → 70%', 'Weight Arena banner (animated) 50% → 30%']);
     expect(await undo(), 'on the list').toBe('Undo changes');
-    expect(await ev(() => !!document.querySelector('#secDelivery .bsh .link')), 'not on the Schedule').toBeFalsy();
+    expect(await ev(() => !!document.querySelector('#secCreatives .bsh .link')), 'not on the Schedule').toBeFalsy();
     await ev(() => document.querySelector('#railDiff .chbox .link').click());
     await wait(600);
     expect(await ev(() => [B.exposure.hold_s, B.creatives.map(a => a.share), B.name, $('bName').value]), 'as saved')
