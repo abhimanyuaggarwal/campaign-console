@@ -1242,8 +1242,9 @@ const cfgFrom = q => {
   const list = v => !v ? [] : Array.isArray(v) ? v : String(v).split(',').filter(Boolean);
   const filters = {};
   for (const d of DIMENSIONS) {
-    const v = list(q[`f_${d.id}`]);
+    const v = list(q[`f_${d.id}`]), not = list(q[`fx_${d.id}`]);   // f_ is, fx_ is not
     if (v.length) filters[d.id] = v;
+    else if (not.length) filters[d.id] = { not };
   }
   return { from, to, dimensions: list(q.dimensions), metrics: list(q.metrics), filters };
 };
@@ -1279,9 +1280,12 @@ function reportRefusal(cfg) {
     || (typeof r === 'object' && (RANGE_PRESETS.includes(String(r.preset)) || (isDay(r.from) && isDay(r.to) && r.from <= r.to)));
   if (!rangeOk) return no('range', 'A range is the last 7, 14, 30 or 90 days, or two dates in order');
   const f = cfg.filters;
+  // each filter is a list of values (is) or { not: list } (is not)
+  const words = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+  const oneFilter = v => words(v) || (v && typeof v === 'object' && Object.keys(v).length === 1 && words(v.not));
   if (f != null && (typeof f !== 'object' || Array.isArray(f)
-    || Object.entries(f).some(([k, v]) => !DIMENSIONS.some(x => x.id === k) || !Array.isArray(v) || v.some(x => typeof x !== 'string'))))
-    return no('filters', 'Filters are rows, each with a list of values');
+    || Object.entries(f).some(([k, v]) => !DIMENSIONS.some(x => x.id === k) || !oneFilter(v))))
+    return no('filters', 'Filters are rows, each with a list of values or { not: a list }');
   return null;
 }
 

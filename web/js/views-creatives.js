@@ -13,22 +13,26 @@ const CR_STATUS = [
 ];
 // a version's state in a sentence: "version 2 processing", "version 1 on air"
 const stateSaid = s => s === 'ready' ? 'on air' : s === 'needs fix' ? 'needs a fix' : s;
+const advName = id => (S.advertisers || []).find(a => a.id === id)?.name || '';
 const langNames = ids => (ids || []).map(l => (S.languages || []).find(x => x.id === l)?.name || l).join(', ');
 
 function viewCreatives() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Creatives</h1>
       <button class="btn" onclick="uploadCreative()">Upload</button></div>
-    ${toolbarHtml('creatives', { placeholder: 'Search creatives, advertisers, labels, file names…', dates: 'added',
+    ${toolbarHtml('creatives', { dates: 'added', rows: () => S.creatives,
+        hay: c => hay(c.name, advName(c.advertiser_id), c.file?.name, c.file?.text, formatName(c.format), ...(c.labels || [])),
         fields: [
-          { k: 'status', name: 'Status', options: [{ value: '', label: 'Any status' },
-            ...CR_STATUS.map(s => ({ value: s.value, label: s.label }))] },
-          { k: 'format', name: 'Ad type', options: [{ value: '', label: 'Any ad type' },
-            ...(S.formats || []).map(f => ({ value: f.id, label: f.name }))] },
-          { k: 'lang', name: 'Language', options: [{ value: '', label: 'Any language' },
-            ...(S.languages || []).map(l => ({ value: l.id, label: l.name }))] },
-          { k: 'use', name: 'In use', options: [{ value: '', label: 'Used or not' },
-            { value: 'yes', label: 'In use' }, { value: 'no', label: 'Not used' }] },
+          // archived creatives leave the library until Status asks for them by name
+          { k: 'status', name: 'Status', of: c => c.status, hides: ['archived'],
+            options: CR_STATUS.map(s => ({ value: s.value, label: s.label })) },
+          { k: 'format', name: 'Ad type', of: c => c.format,
+            options: (S.formats || []).map(f => ({ value: f.id, label: f.name })) },
+          { k: 'adv', name: 'Advertiser', of: c => advName(c.advertiser_id) },
+          { k: 'lang', name: 'Language', of: c => c.language || [],
+            options: (S.languages || []).map(l => ({ value: l.id, label: l.name })) },
+          { k: 'use', name: 'In use', of: c => (c.used_by > 0 ? 'yes' : 'no'),
+            options: [{ value: 'yes', label: 'In use' }, { value: 'no', label: 'Not used' }] },
         ] })}
     <div class="card">
       <div id="list-creatives"></div>
@@ -40,17 +44,9 @@ function viewCreatives() {
 let crPoll = null;
 
 function paintCreatives() {
-  const { q, format, use, status, lang, dates } = FL.creatives;
-  const advName = id => (S.advertisers || []).find(a => a.id === id)?.name || '';
   // archived creatives leave the library unless that is what is being looked for
-  const all = S.creatives.filter(c => status === 'archived' || c.status !== 'archived');
-  const rows = all.filter(c =>
-    matches(q, hay(c.name, advName(c.advertiser_id), c.file?.name, c.file?.text, formatName(c.format), ...(c.labels || [])))
-    && (!format || c.format === format)
-    && (!lang || (c.language || []).includes(lang))
-    && (!status || c.status === status)
-    && (!use || (use === 'yes' ? c.used_by > 0 : !c.used_by))
-    && inDateFilter(dates, c, 'added'))
+  const all = baseRows('creatives', S.creatives);
+  const rows = filterRows('creatives', S.creatives)
     // newest first: what was just uploaded is what you came to find (walkthrough, 8 Dec 2026)
     .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   paintCount('creatives', rows.length, all.length);

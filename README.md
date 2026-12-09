@@ -341,7 +341,9 @@ No screen of someone else's opinions about which five numbers matter.
   that could be tapped; a total's from the totals, never an average of rows), and the picker says which
   is which.
 - **Filters** — the same dimension list, so the two can never drift apart. Values are offered from the
-  delivery that actually exists, not a hardcoded list.
+  delivery that actually exists, not a hardcoded list. Since 9 Dec 2026 a report filter is the listing
+  filter (Looker's — see Design): a row says **is** (`[values]`) or **is not** (`{ not: [values] }`),
+  ticked in a menu that opens as the filter is added; a tick is staged, and Run report says so.
 - **Saved reports** — name it, come back, re-run it. Two ship as examples. A saved report must be one
   that can run — known rows and columns, at least one of each (`REPORT_INVALID`, UAT S16); the list
   leaves out anything it cannot read rather than going blank.
@@ -607,7 +609,7 @@ against the Player Console is `docs/DESIGN-SYSTEM-AUDIT.md` (applied 31 Oct).
 Since 28 Sep 2026 the console wears the Player Console's design system (the "Player Console" system in
 Claude Design): one dark band carrying the rooms (Campaigns · Deals · Creatives · Reports since 30 Nov 2026 — Campaigns first, and the room the console opens on) and who is signed in, page heads that own the
 room's primary act, a sticky editor header on detail pages, three inks on white, one accent for every act
-and selection, state as a dot and a word, the search pill and filter pills above the table card, and a
+and selection, state as a dot and a word, the search and the filter bar above the table card, and a
 three-frame dialog ladder (440 confirm · 620 sheet · 860 wide) — and, since 2 Dec 2026, **one side
 sheet** (560, full height, in from the right over a light scrim): looking something up without leaving
 where you are — a creative's record, a deal glanced at from elsewhere, the library when choosing
@@ -616,10 +618,30 @@ thing's home (a campaign, a deal) stays a page. The row the side sheet is about 
 beneath; a click beside it or Escape puts it away. The stylesheet is split the way the
 panel's is — `web/css/01-base.css` is the house, `02-screens.css` the screens; later rules win, so keep
 the order. The control layer was brought to the panel's on 31 Oct 2026 (`docs/DESIGN-SYSTEM-AUDIT.md` §4): the
-same select (no boxes outside a checklist, ring while open, menu the trigger's width), one segmented
+same select (no boxes outside a checklist, ring while open, menu at least the trigger's width), one segmented
 control, tracked uppercase table heads, 36 px fields, `.btn` = the accent act and `.btn.ghost` the outline,
 the pager past ten rows, settings as label-and-control rows — and a campaign is a page under its deal,
 not a drawer.
+
+**Every menu is as wide as what it holds (9 Dec 2026).** A menu is at least its button's width (320
+with a search) and grows to its longest line and its footer, never past the screen, and never narrows
+while open (`positionPicker` measures it). A width set on a menu in the stylesheet is a floor
+(`min-width`), never a width: fixed widths cut the schedule dials' Custom … Set in half and a select's
+notes into ellipses ("pay 30 days after…").
+
+**Filters are Looker's (9 Dec 2026, user call)** — one control for every filter in the console: Deals,
+Creatives, a deal's campaigns, the Campaigns room (Advertiser · Deal · Ad type, on a bar under the
+tabs) and the report builder. The field's name, small, sits over a box that says what it holds — *Any
+value*, *Live, Paused*, *Live, Paused +1*, *is not Ended*; a set box is accented and carries its ✕. The
+box opens a menu: **is │ is not** across the top, a search past seven values, *Any value*, then a tick
+per value with how many rows have it — counted on what the other filters leave, the way a faceted list
+counts — and **Only** on the row under the pointer. A change shows at once; there is no Apply. A
+field may keep rows out until asked for by name (the library's archived creatives, until Status is
+Archived). Dates are the same box (*Flight* on deals and campaigns, *Added* on creatives, *Date range*
+on a report) opening Looker's date menu: the named periods down the left (Any time · Running now ·
+Upcoming · Ended, or Last 7/30/90 days) and the one calendar beside them, marking nothing until a range
+is picked. `filterHtml` (`web/js/controls.js`) is the control; a listing registers its fields with
+`toolbarHtml` and filters through `filterRows`.
 
 Since 8 Dec 2026 (UAT S9, S13, S14): **every** state is a dot and a word — Paused, Not placed and No
 creative were filled badges, in tables and page heads alike; the colour says which way it leans (green
@@ -737,7 +759,7 @@ handful of consts read at load time.
 | `js/util.js` | Shared state `S`, dom/format helpers, numbers-in-words, the `api` transport, `toast`, naming lookups |
 | `js/api.js` | **The whole backend, named** — every endpoint as an operation (`API.deals.get`), one swappable transport. No screen writes a URL |
 | `js/sheet.js` | The side sheet (`openSide`) and the centred modal sheet — one `closeSheet` for both — plus our own `ask`/`askName` dialogs (no native dialogs anywhere) |
-| `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), listing toolbars/filters |
+| `js/controls.js` | Pickers, selects, number+unit fields, **the one range calendar** (`RANGE_CTX`), the filter bar and **the one filter** (`filterHtml`, Looker's — listings and reports) |
 | `js/stage.js` | The player preview (`renderStage`) for every format × media kind |
 | `js/run.js` | **How a campaign runs, drawn once** for the campaign page and the editor (8 Dec 2026; one flow, `runFlowHtml`, 9 Dec 2026 — Creatives → Rotation → Schedule/Breaks → In the player): the rotation and a carousel's Each for, a row per creative (letter, facts, weight, ↑↓, acts), the Schedule controls, the 30-minute view, the preview caption, a typed weight and the rest shared (`reweigh`, `fitShares`), the Limits sheet, and the words a change is said in (the editor's list; the server's history says the same). Each place passes the names of its own acts |
 | `js/probe.js` | What a file really is, read from its own bytes: dimensions, length, MP4/MOV boxes (codec, frame rate, sound track), loudness to BS.1770, poster frame, SHA-256 |

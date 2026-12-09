@@ -7,8 +7,10 @@
 
    Four columns, nothing else: the campaign (with its advertiser and ad type), its flight (with how
    long it has), its delivery (with where it should be by today), and attention — blank when all is
-   well. A button appears only where one press fixes the problem. The tabs and the search are painted
-   once; the rows and the counts repaint, so typing never loses the caret. */
+   well. A button appears only where one press fixes the problem. The tabs, the search and the filters
+   (Advertiser · Deal · Ad type — Looker's, 9 Dec 2026, on a bar of their own under the tabs) are
+   painted once; the rows and the counts repaint, so typing never loses the caret. A filter's counts
+   are the open tab's; the tab counts follow the filters. */
 
 const BOOK = { tab: 'attention', rows: [] };
 
@@ -53,8 +55,15 @@ async function viewCampaigns() {
       <div class="rtabs" role="tablist">${BOOK_TABS.map(t => `
         <button class="rtab" id="rtab-${t.id}" role="tab" onclick="bookTab('${t.id}')">${t.name}<span class="rc" id="rc-${t.id}"></span></button>`).join('')}
       </div>
-      ${toolbarHtml('book', { fields: [] })}
     </div>
+    ${toolbarHtml('book', {
+      all: () => BOOK.rows, rows: () => BOOK.rows.filter(bookTabNow().has),
+      hay: c => hay(c.name, c.advertiser, c.deal, formatName(c.format)),
+      fields: [
+        { k: 'adv', name: 'Advertiser', of: c => c.advertiser },
+        { k: 'deal', name: 'Deal', of: c => c.deal },
+        { k: 'format', name: 'Ad type', of: c => c.format, label: formatName },
+      ] })}
     <div class="card"><div id="list-book"></div></div>`;
   REPAINT.book = paintBook;
   paintBook();
@@ -62,8 +71,10 @@ async function viewCampaigns() {
 
 function bookTab(id) { BOOK.tab = id; PAGE.book = 0; paintBook(); }
 
+const bookTabNow = () => BOOK_TABS.find(t => t.id === BOOK.tab) || BOOK_TABS[0];
+
 function paintBook() {
-  const found = BOOK.rows.filter(c => matches(FL.book.q, hay(c.name, c.advertiser, c.deal, formatName(c.format))));
+  const found = filterRows('book', BOOK.rows);
   // the tab bar is painted once: only its state and its counts change here
   for (const t of BOOK_TABS) {
     const n = found.filter(t.has).length;
@@ -72,11 +83,12 @@ function paintBook() {
     tab?.setAttribute('aria-selected', String(BOOK.tab === t.id));
     if (rc) { rc.textContent = n ? String(n) : ''; rc.classList.toggle('att', t.id === 'attention' && n > 0); }
   }
-  const tab = BOOK_TABS.find(t => t.id === BOOK.tab) || BOOK_TABS[0];
+  const tab = bookTabNow();
   const rows = found.filter(tab.has).sort(BOOK_SORT[tab.id]);
   paintCount('book', rows.length, BOOK.rows.filter(tab.has).length);
+  const filtered = found.length < BOOK.rows.length;
   const empty = !BOOK.rows.length ? ['No campaigns yet', 'Every campaign sits on a deal — start one with New campaign.']
-    : !rows.length && FL.book.q ? ['No campaigns match', ''] : BOOK_EMPTY[tab.id];
+    : !rows.length && filtered ? ['No campaigns match', ''] : BOOK_EMPTY[tab.id];
   $('list-book').innerHTML = rows.length ? `
     <table class="booktbl">
       <thead><tr><th>Campaign</th><th>Flight</th><th>Delivery</th><th>${tab.id === 'ended' ? 'Outcome' : 'Attention'}</th></tr></thead>

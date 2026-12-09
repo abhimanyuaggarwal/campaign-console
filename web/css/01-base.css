@@ -265,42 +265,51 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
 .chip.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); }
 .chip.off { opacity:.4; cursor:not-allowed; text-decoration:line-through; }
 
-/* ---------- THE LIST HEADER — a search pill and filter pills above the table card ----------
-   Painted once; only the rows repaint. A set filter is an accented token "Name · Value ✕";
-   the count always says what it is counting. */
-.tbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:0 0 14px; }
+/* ---------- THE LIST HEADER — Looker's filter bar above the table card (9 Dec 2026) ----------
+   Painted once; only the rows repaint. The search, then one filter per field: its name over a box
+   that says what it holds. A set filter's box is accented and carries its ✕; the count always says
+   what it is counting. Everything sits on the boxes' baseline. */
+.tbar { display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; padding:0 0 14px; }
 .tbar svg { flex:0 0 auto; }
-.tsearch { display:inline-flex; align-items:center; gap:8px; height:34px; width:300px;
-  border:1px solid var(--line); border-radius:20px; padding:0 10px 0 13px; background:#fff;
+.tsearch { display:inline-flex; align-items:center; gap:8px; height:34px; width:240px;
+  border:1px solid var(--line); border-radius:8px; padding:0 10px 0 12px; background:#fff;
   color:var(--ink-faint); box-shadow:var(--shadow-1); transition:border-color .12s, box-shadow .12s, width .15s ease; }
 .tsearch:hover { border-color:var(--line-strong); }
-.tsearch:focus-within { width:340px; border-color:var(--accent); color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+.tsearch:focus-within { width:290px; border-color:var(--accent); color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
 .tsearch input { flex:1; min-width:0; border:0; background:none; font-size:13px; color:var(--ink); padding:0; height:100%; }
 .tsearch input:focus { outline:none; }
 .tsearch .tclear { display:grid; place-items:center; width:18px; height:18px; border:0; border-radius:50%;
   background:var(--line-soft); color:var(--ink-soft); cursor:pointer; padding:0; }
 .tsearch .tclear:hover { background:var(--ink-faint); color:#fff; }
-.fchip { display:inline-flex; align-items:stretch; height:34px; border-radius:20px; overflow:hidden; }
-.fchip .picker { display:inline-flex; }
-.fchip .pickbtn { min-width:0; height:34px; padding:0 11px 0 13px; border-radius:20px;
-  font-size:12.5px; font-weight:600; color:var(--ink-soft); background:#fff;
-  border:1px solid var(--line); display:inline-flex; align-items:center; gap:7px; box-shadow:var(--shadow-1); }
-.fchip .pickbtn:hover { border-color:var(--line-strong); color:var(--ink); }
-.fchip .picker.open .pickbtn { border-color:var(--accent); box-shadow:var(--shadow-1); }   /* a chip takes the border only */
-.fchip .pickbtn .ch { color:var(--ink-faint); }
-.fchip .fx { display:none; place-items:center; width:26px; border:1px solid var(--accent-line);
-  border-left:0; border-radius:0 20px 20px 0; background:var(--accent-soft); color:var(--accent);
+/* a filter: the field's name, small, over the box (the console's micro-label) */
+.fchip { display:inline-flex; flex-direction:column; gap:5px; min-width:0; }
+.flab { display:flex; align-items:center; gap:6px; min-height:13px; font-size:10px; font-weight:700;
+  letter-spacing:.07em; text-transform:uppercase; color:var(--ink-faint); line-height:1; }
+.flab label { cursor:pointer; }
+.fbox { display:inline-flex; align-items:stretch; height:34px; min-width:0; }
+.fbox .picker { display:inline-flex; min-width:0; }
+.fbox .pickbtn { min-width:118px; max-width:240px; height:34px; padding:0 10px 0 12px; border-radius:8px;
+  font-size:13px; font-weight:500; color:var(--ink-faint); background:#fff;
+  border:1px solid var(--line); display:inline-flex; align-items:center; gap:10px; box-shadow:var(--shadow-1); }
+.fbox .pickbtn:hover { border-color:var(--line-strong); }
+.fbox .picker.open .pickbtn { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
+.fbox .pickbtn .ch { color:var(--ink-faint); }
+.fop { font-weight:500; color:var(--ink-soft); }   /* "is not", said in front of the values */
+.fbox .fx { display:none; place-items:center; width:28px; border:1px solid var(--accent-line);
+  border-left:0; border-radius:0 8px 8px 0; background:var(--accent-soft); color:var(--accent);
   cursor:pointer; padding:0; }
-.fchip .fx:hover { background:var(--accent); color:#fff; }
+.fbox .fx:hover { background:var(--accent); color:#fff; }
 .fchip.on .fx { display:grid; }
-.fchip.on .pickbtn { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent);
-  font-weight:700; border-radius:20px 0 0 20px; }
+.fchip.on .pickbtn { background:var(--accent-soft); border-color:var(--accent-line); color:var(--accent-ink);
+  font-weight:600; border-radius:8px 0 0 8px; }
 .fchip.on .pickbtn .ch { color:var(--accent); }
 .clearall { border:0; background:none; cursor:pointer; font-size:12px; font-weight:650;
   color:var(--ink-soft); padding:0 4px; height:34px; }
 .clearall:hover { color:var(--bad); }
 .lcount { margin-left:auto; font-size:12px; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .tbar.filtered .lcount { color:var(--accent); font-weight:650; }
+.tbar .lcount, .tbar .pager { height:34px; display:inline-flex; align-items:center; }   /* on the boxes' line */
+.tbar .pager[hidden] { display:none; }
 /* the pager — the Player Console's, drawn only once a list passes ten */
 .pager { display:flex; align-items:center; gap:4px; }
 .pager[hidden] { display:none; }

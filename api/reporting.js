@@ -351,11 +351,12 @@ export function runReport(cfg = {}) {
 
   const rows = facts.filter(f => {
     if (f.day < from || f.day > to) return false;
+    // a filter is a list (is any of) or { not: list } (is none of) — Looker's is / is not (9 Dec 2026)
     for (const [dimId, allowed] of Object.entries(filters)) {
-      if (!allowed?.length) continue;
       const d = dimById(dimId);
       if (!d) continue;
-      if (!allowed.includes(d.of(f))) return false;
+      if (Array.isArray(allowed)) { if (allowed.length && !allowed.includes(d.of(f))) return false; }
+      else if (allowed?.not?.length && allowed.not.includes(d.of(f))) return false;
     }
     return true;
   });

@@ -71,10 +71,15 @@ const PICKERS = {};
 
 const pickerState = id => (PICKERS[id] ||= { open: false, q: '' });
 
+/* A menu whose list is drawn as it opens — a filter's values and their counts, a date filter's named
+   periods — says how here; it is drawn again whenever a repaint puts the open menu back. */
+const PICKER_OPEN = {};
+
 function togglePicker(id) {
   const willOpen = !pickerState(id).open;
   Object.values(PICKERS).forEach(s => { s.open = false; });
   pickerState(id).open = willOpen;
+  if (willOpen) { pickerState(id).w = 0; PICKER_OPEN[id]?.(); }
   syncPickers();
   // opened: the search if it has one, else the chosen option (or the first), so arrows work at once
   if (willOpen) setTimeout(() => {
@@ -85,16 +90,22 @@ function togglePicker(id) {
 }
 
 /* The panel is fixed to the viewport, not to the page, so nothing can clip it. It flips above the
-   button when there is no room below, and never grows past the edge of the screen. */
+   button when there is no room below, and never grows past the edge of the screen.
+   ITS WIDTH IS WHAT IT HOLDS (9 Dec 2026, "UI is breaking across the project"): never narrower than its
+   button or the floor its stylesheet sets, wide enough for its longest line and its footer, never past
+   the screen — a fixed width cut a dial's Custom … Set in half and a menu's notes into ellipses. It
+   never narrows while open, so typing in its search does not make it jump. */
 
 function positionPicker(id) {
   const root = $(id);
   if (!root || !PICKERS[id]?.open) return;
   const btn = root.querySelector('.pickbtn'), panel = root.querySelector('.pickpanel');
   if (!btn || !panel) return;
-  const r = btn.getBoundingClientRect(), gap = 6, edge = 12;
-  // the menu is the trigger's own width; a searchable list or a calendar states its own
-  panel.style.minWidth = panel.querySelector('.calgrid, .phead') ? '' : Math.max(180, Math.round(r.width)) + 'px';
+  const r = btn.getBoundingClientRect(), gap = 6, edge = 12, st = PICKERS[id];
+  panel.style.width = 'max-content';
+  const natural = panel.getBoundingClientRect().width;   // the stylesheet's min- and max-width already applied
+  st.w = Math.min(window.innerWidth - edge * 2, Math.max(natural, r.width, st.w || 0));
+  panel.style.width = Math.ceil(st.w) + 'px';
   const below = window.innerHeight - r.bottom - gap - edge;
   const above = r.top - gap - edge;
   // measure what the panel actually wants, then open on the side that holds it
@@ -102,6 +113,9 @@ function positionPicker(id) {
   const want = Math.min(panel.scrollHeight, Math.round(window.innerHeight * 0.72));
   const flip = below < want && above > below;
   panel.style.maxHeight = Math.max(160, Math.min(want, flip ? above : below)) + 'px';
+  // a list that now scrolls takes its scrollbar from the width, not from the words
+  const list = panel.querySelector('.plist'), bar = list ? list.offsetWidth - list.clientWidth : 0;
+  if (bar > 0 && list.scrollWidth > list.clientWidth) { st.w = Math.min(window.innerWidth - edge * 2, st.w + bar); panel.style.width = Math.ceil(st.w) + 'px'; }
   panel.style.left = Math.max(edge, Math.min(r.left, window.innerWidth - panel.offsetWidth - edge)) + 'px';
   if (flip) { panel.style.top = 'auto'; panel.style.bottom = (window.innerHeight - r.top + gap) + 'px'; }
   else { panel.style.bottom = 'auto'; panel.style.top = (r.bottom + gap) + 'px'; }
@@ -140,8 +154,9 @@ function applyFilter(id) {
   const root = $(id);
   if (!root) return;
   const q = (pickerState(id).q || '').trim().toLowerCase();
-  const opts = [...root.querySelectorAll('.opt')];
-  opts.forEach(o => { o.hidden = !!q && !o.textContent.toLowerCase().includes(q); });
+  const opts = [...root.querySelectorAll('.plist .opt')];
+  // the search reads an option's name, not the count beside it
+  opts.forEach(o => { o.hidden = !!q && !(o.querySelector('.nm') || o).textContent.toLowerCase().includes(q); });
   // a group heading is only useful while something under it is still showing
   root.querySelectorAll('.optgroup').forEach(g => {
     let n = g.nextElementSibling, any = false;
@@ -166,6 +181,7 @@ function restorePickers() {
     if (!st) return;
     const inp = $(`q-${p.id}`);
     if (inp) inp.value = st.q;
+    if (st.open) PICKER_OPEN[p.id]?.();
     applyFilter(p.id);
     if (st.open) positionPicker(p.id);
   });
@@ -201,7 +217,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;   // a search box keeps its caret keys
-  const opts = [...root.querySelectorAll('.plist .opt:not([disabled])')].filter(o => !o.hidden);
+  const opts = [...root.querySelectorAll('.drail .opt, .plist .opt:not([disabled])')].filter(o => !o.hidden);
   if (!opts.length) return;
   e.preventDefault();
   const i = opts.indexOf(document.activeElement);
@@ -210,13 +226,17 @@ document.addEventListener('keydown', e => {
   opts[next].focus();
 });
 
-/* ---------- router ---------- */
+/* ---------- the listing filters ---------- */
+
+/* A filter holds `is` or `is not` and the values ticked; nothing ticked is any value. The search and the
+   dates are their own: a word, and a period. */
+const ANY = () => ({ op: 'is', vals: [] });
 
 const FL = {
-  deals: { q: '', status: '', dates: null, cal: null },
-  creatives: { q: '', format: '', use: '', status: '', lang: '', dates: null, cal: null },
-  campaigns: { q: '', status: '', dates: null, cal: null },   // the campaign list on a deal's page
-  book: { q: '' },                                            // the Campaigns room
+  deals: { q: '', status: ANY(), adv: ANY(), dates: null, cal: null },
+  creatives: { q: '', status: ANY(), format: ANY(), adv: ANY(), lang: ANY(), use: ANY(), dates: null, cal: null },
+  campaigns: { q: '', status: ANY(), format: ANY(), dates: null, cal: null },   // the campaign list on a deal's page
+  book: { q: '', adv: ANY(), deal: ANY(), format: ANY() },                     // the Campaigns room
 };
 
 const hay = (...bits) => bits.filter(Boolean).join(' ').toLowerCase();
@@ -225,41 +245,189 @@ const matches = (q, s) => !q || s.includes(q.toLowerCase().trim());
 
 const REPAINT = {};
 
-/* THE DATE FILTER — one control, not two. The named periods a seller actually asks for sit in the
-   footer of the very calendar that answers anything else, so "running now" and "that fortnight in
-   September" are the same button. Presets differ by listing because the date means a different
-   thing: a deal RUNS over a period, a creative was ADDED on a day. */
+/* What each listing filters on — registered by its toolbar. `hay` is what the search reads; each field
+   says how to read its value off a row (`of`: one value, or a list — a creative's languages), names its
+   values or lets the rows name them, and may keep some rows out until they are asked for by name
+   (`hides` — the library leaves archived creatives out until Status is Archived). `rows` is the list the
+   counts in a filter's menu are taken from; `all`, if given, the list its values are. */
+const LIST = {};
+
+const fsel = (key, k) => (FL[key][k] ||= ANY());
+
+function selPasses(s, v) {
+  if (!s?.vals?.length) return true;
+  const hit = (Array.isArray(v) ? v : [v]).some(x => s.vals.includes(x));
+  return s.op === 'not' ? !hit : hit;
+}
+
+const keptOut = (f, s, v) => !!f.hides?.includes(v) && !(s?.op !== 'not' && s?.vals?.includes(v));
+
+/* The rows that pass every filter but `except` — the list itself, or the count a filter's menu gives
+   beside each of its values (counted on what the OTHER filters leave, as a faceted list counts). */
+function filterRows(key, rows, except) {
+  const L = LIST[key] || { fields: [] }, F = FL[key];
+  return rows.filter(r => (except === 'q' || !L.hay || matches(F.q, L.hay(r)))
+    && L.fields.every(f => f.k === except || (selPasses(F[f.k], f.of(r)) && !keptOut(f, F[f.k], f.of(r))))
+    && (except === 'dates' || !L.dates || inDateFilter(F.dates, r, L.dates)));
+}
+
+// what "of" counts against: every row, less the ones a field keeps out until asked
+const baseRows = (key, rows) => rows.filter(r => !(LIST[key]?.fields || []).some(f => keptOut(f, FL[key][f.k], f.of(r))));
+
+function fieldOptions(key, f) {
+  if (f.options) return f.options;
+  const L = LIST[key], seen = new Map();
+  for (const r of (L.all || L.rows)()) for (const v of [].concat(f.of(r))) if (v != null && v !== '') seen.set(v, f.label ? f.label(v) : v);
+  return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)));
+}
+
+function fieldCounts(key, f) {
+  const rows = filterRows(key, LIST[key].rows(), f.k), n = new Map();
+  for (const r of rows) for (const v of new Set([].concat(f.of(r)))) n.set(v, (n.get(v) || 0) + 1);
+  return { n, total: rows.length };
+}
+
+/* THE FILTER — Looker's (9 Dec 2026, user call). The field's name sits over a box that says what it
+   holds: Any value, "Live, Paused", "is not Ended". The box opens a menu that says is or is not, searches
+   when the list is long, and ticks values — each with how many rows have it, counted on what the other
+   filters leave — and Only keeps one. A change shows at once; there is no Apply. One control for every
+   filter in the console: the listings, the Campaigns room and the report.
+   A filter is { name, get() → {op, vals}, set(sel), options() → [{value, label}], counts?() → {n, total},
+   remove?: an act that takes the filter away (the report's) }. */
+const FLT = {};
+
+function filterHtml(id, spec) {
+  FLT[id] = spec;
+  PICKER_OPEN[id] = () => fltPaint(id);
+  const s = spec.get();
+  return `<span class="fchip ${s.vals.length ? 'on' : ''}">
+    <span class="flab"><label for="fb-${id}">${esc(spec.name)}</label>${spec.remove
+      ? `<button class="frm" onclick="${spec.remove}" aria-label="Remove ${esc(spec.name)}">${I_X}</button>` : ''}</span>
+    <span class="fbox">
+      <div class="picker" id="${id}">
+        <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false">
+          <span class="lbl">${fltWords(id)}</span><span class="ch">▾</span></button>
+        <div class="pickpanel fpanel">
+          <div class="fhead"><div class="seg small" role="group" aria-label="Match">${[['is', 'is'], ['not', 'is not']].map(([op, w]) =>
+            `<button data-op="${op}" onclick="fltOp('${id}','${op}')">${w}</button>`).join('')}</div></div>
+          ${spec.options().length > 7 ? `<div class="phead"><input class="psearch" id="q-${id}" placeholder="Search"
+            oninput="filterPicker('${id}', this.value)" autocomplete="off"></div>` : ''}
+          <div class="plist"></div>
+        </div>
+      </div>${spec.remove ? '' : `<button class="fx" onclick="fltSet('${id}', ANY())" aria-label="Clear ${esc(spec.name)}">${I_X}</button>`}
+    </span>
+  </span>`;
+}
+
+// the box's words: Any value, one or two names, or two and how many more; "is not" said in front
+function fltWords(id) {
+  const spec = FLT[id], s = spec.get();
+  if (!s.vals.length) return esc(spec.any || 'Any value');
+  const opts = spec.options(), lab = v => opts.find(o => o.value === v)?.label ?? v;
+  const names = s.vals.map(lab);
+  const said = names.length <= 2 ? names.join(', ') : `${names[0]}, ${names[1]} +${names.length - 2}`;
+  return `${s.op === 'not' ? '<span class="fop">is not</span> ' : ''}${esc(said)}`;
+}
+
+/* the box and its tint follow the filter — the bar is painted once, so this is how it stays true */
+function fltSync(id) {
+  const root = $(id), spec = FLT[id];
+  if (!root || !spec) return;
+  const s = spec.get(), btn = root.querySelector('.pickbtn');
+  btn.querySelector('.lbl').innerHTML = fltWords(id);
+  // the box may say two and "+N", or run out of room: the exact filter is on hover
+  if (s.vals.length) { const opts = spec.options();
+    btn.title = (s.op === 'not' ? 'is not ' : '') + s.vals.map(v => opts.find(o => o.value === v)?.label ?? v).join(', '); }
+  else btn.removeAttribute('title');
+  root.closest('.fchip')?.classList.toggle('on', s.vals.length > 0);
+}
+
+function fltPaint(id) {
+  const spec = FLT[id], root = $(id);
+  if (!spec || !root) return;
+  const s = spec.get(), c = spec.counts?.();
+  const opts = [...spec.options()];
+  for (const v of s.vals) if (!opts.some(o => o.value === v)) opts.push({ value: v, label: v });   // ticked, though no row has it now
+  root.querySelectorAll('.fhead [data-op]').forEach(b => {
+    b.classList.toggle('on', b.dataset.op === s.op);
+    b.setAttribute('aria-pressed', String(b.dataset.op === s.op));
+  });
+  const kept = document.activeElement?.closest?.(`[id="${id}"] .plist`) ? document.activeElement.dataset.v : undefined;
+  const count = v => c ? `<span class="kd">${num(c.n.get(v) || 0)}</span>` : '<span class="kd"></span>';
+  root.querySelector('.plist').innerHTML = `
+    <button class="opt fany ${s.vals.length ? '' : 'on'}" data-v="" onclick="fltSet('${id}', { op: FLT['${id}'].get().op, vals: [] })">
+      <span class="bx">✓</span><span class="nm">${esc(spec.any || 'Any value')}</span>${c ? `<span class="kd">${num(c.total)}</span>` : ''}</button>
+    ${opts.map(o => `<div class="fopt">
+      <button class="opt ${s.vals.includes(o.value) ? 'on' : ''} ${c && !c.n.get(o.value) ? 'zero' : ''}" data-v="${esc(o.value)}"
+        onclick="fltTick('${id}', this.dataset.v)"><span class="bx">✓</span><span class="nm">${esc(o.label)}</span>${count(o.value)}</button>
+      <button class="fonly" tabindex="-1" onclick="fltOnly('${id}', this.previousElementSibling.dataset.v)">Only</button></div>`).join('')}`;
+  applyFilter(id);
+  if (kept !== undefined) [...root.querySelectorAll('.plist .opt')].find(b => b.dataset.v === kept)?.focus();
+  fltSync(id);
+}
+
+function fltSet(id, s) { FLT[id].set(s); fltPaint(id); }
+
+function fltTick(id, v) {
+  const s = FLT[id].get();
+  fltSet(id, { op: s.op, vals: s.vals.includes(v) ? s.vals.filter(x => x !== v) : [...s.vals, v] });
+}
+
+// Only is "this one and nothing else" — it means is, whatever the menu said before
+function fltOnly(id, v) { fltSet(id, { op: 'is', vals: [v] }); }
+
+function fltOp(id, op) { fltSet(id, { op, vals: FLT[id].get().vals }); }
+
+/* THE DATE FILTER — one control, not two. Looker's date menu: the named periods ad-ops actually asks
+   for down the left, and beside them the very calendar that answers anything else, so "running now" and
+   "that fortnight in September" are the same box. Periods differ by listing because the date means a
+   different thing: a deal RUNS over a period (its Flight), a creative was ADDED on a day. */
 
 const DATE_PRESETS = {
   flight: [['now', 'Running now'], ['soon', 'Upcoming'], ['ended', 'Ended']],
   added: [['d7', 'Last 7 days'], ['d30', 'Last 30 days'], ['d90', 'Last 90 days']],
 };
+const DATE_NAME = { flight: 'Flight', added: 'Added' };
 
-const dateLabel = d => !d ? 'Dates'
-  : 'Dates · ' + (d.mode !== 'range'
+const dateLabel = d => !d ? 'Any time'
+  : d.mode !== 'range'
     ? (DATE_PRESETS.flight.concat(DATE_PRESETS.added).find(p => p[0] === d.mode)?.[1] || '')
-    : `${fmtDate(d.starts)} – ${fmtDate(d.ends)}`);
+    : `${fmtDate(d.starts)} – ${fmtDate(d.ends)}`;
+
+/* a date menu: its periods down the left (drawn as it opens), the one calendar beside them */
+function dateMenuHtml(id, label, ctx) {
+  return `<div class="picker" id="${id}">
+    <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false">
+      <span class="lbl">${esc(label)}</span><span class="ch">▾</span></button>
+    <div class="pickpanel dpanel"><div class="drail"></div><div class="plist">${rangeCalHtml(ctx)}</div></div></div>`;
+}
+
+// the periods, the one in force lit; Custom range is lit by a range picked on the calendar
+function dateRailHtml(periods, on, pick, custom) {
+  return periods.map(([m, label]) => `<button class="opt ${on === m ? 'on' : ''}" onclick="${pick(m)}"><span class="nm">${esc(label)}</span></button>`).join('')
+    + `<span class="dsep"></span><button class="opt ${custom ? 'on' : ''}" onclick="this.closest('.picker').querySelector('.calgrid button:not([disabled])')?.focus()"><span class="nm">Custom range</span></button>`;
+}
 
 function dateFilterHtml(key, kind) {
-  const ctx = `fl-${key}`;
+  const ctx = `fl-${key}`, id = `d-${key}`;
   RANGE_CTX[ctx] = {
-    id: `d-${key}`, past: true,
-    get: () => FL[key].dates?.mode === 'range' ? FL[key].dates : { starts: today(), ends: today() },
+    id, past: true,
+    get label() { return dateLabel(FL[key].dates); },
+    get: () => FL[key].dates?.mode === 'range' ? FL[key].dates : null,   // a period, or nothing marked
     set: v => { FL[key].dates = { mode: 'range', ...v }; },
     cal: () => FL[key].cal, setCal: v => { FL[key].cal = v; },
     done() { syncDateChip(key); REPAINT[key]?.(); closePickers(); },
     jump(mo) { FL[key].dates = { mode: 'range', starts: mo.starts, ends: mo.ends };
       repaintRange(ctx); syncDateChip(key); REPAINT[key]?.(); closePickers(); },
   };
-  const cur = FL[key].dates;
-  const foot = `<div class="dpresets">
-    ${(DATE_PRESETS[kind] || []).map(([m, label]) =>
-      `<button class="dpreset ${cur?.mode === m ? 'on' : ''}" onclick="setDatePreset('${key}','${m}')">${label}</button>`).join('')}
-    ${cur ? `<button class="dpreset clear" onclick="setDatePreset('${key}','')">Clear</button>` : ''}
-  </div>`;
-  return `<span class="fchip ${cur ? 'on' : ''}" id="chip-${key}-dates">${
-    pickerHtml(`d-${key}`, dateLabel(cur), 0, null, rangeCalHtml(ctx), foot)}
-    <button class="fx" onclick="setDatePreset('${key}','')" aria-label="Clear the dates">${I_X}</button>
+  PICKER_OPEN[id] = () => {
+    const rail = $(id)?.querySelector('.drail'), cur = FL[key].dates;
+    if (rail) rail.innerHTML = dateRailHtml([['', 'Any time'], ...(DATE_PRESETS[kind] || [])], cur?.mode === 'range' ? null : cur?.mode || '',
+      m => `setDatePreset('${key}','${m}')`, cur?.mode === 'range');
+  };
+  return `<span class="fchip ${FL[key].dates ? 'on' : ''}" id="chip-${key}-dates">
+    <span class="flab"><label for="fb-${id}">${DATE_NAME[kind] || 'Dates'}</label></span>
+    <span class="fbox">${dateMenuHtml(id, dateLabel(FL[key].dates), ctx)}<button class="fx" onclick="setDatePreset('${key}','')" aria-label="Clear the dates">${I_X}</button></span>
   </span>`;
 }
 
@@ -269,11 +437,12 @@ function setDatePreset(key, mode) {
   closePickers();
   REPAINT[key]?.();
 }
-/* the chip has to say, at a glance, whether it is doing anything */
+/* the box has to say, at a glance, whether it is doing anything */
 
 function syncDateChip(key) {
   const lbl = $(`d-${key}`)?.querySelector('.pickbtn .lbl');
   if (lbl) lbl.textContent = dateLabel(FL[key].dates);
+  $(`chip-${key}-dates`)?.classList.toggle('on', !!FL[key].dates);
 }
 /* Does this row fall inside what the filter asked for? A flight is a period and overlaps; an
    upload is an instant and simply lands inside. */
@@ -294,13 +463,16 @@ function inDateFilter(d, row, kind) {
     : d.mode === 'ended' ? ends < t : true;
 }
 
-/* THE LIST HEADER. One control family — same height, same radius, real icons. A filter is a token:
-   its NAME when idle, "Name · Value ✕" when working, so the bar reads as a sentence about what you
-   are looking at. The ✕ clears that one filter; Clear all appears only when something is set. */
+/* THE LIST HEADER — Looker's filter bar (9 Dec 2026): the search, then one filter per field, each its
+   name over a box saying what it holds, so the bar reads as a statement of what you are looking at. The
+   ✕ on a box clears that one filter; Clear all appears only when something is set. */
 const I_SEARCH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.4"/><path d="m13.2 13.2-3-3"/></svg>';
 const I_X = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m1.5 1.5 7 7m0-7-7 7"/></svg>';
 
+/* `cfg`: { hay(row), rows(), all?(), fields: [{ k, name, of(row), options?, label?(v), hides? }], dates? } */
 function toolbarHtml(key, cfg) {
+  LIST[key] = { fields: [], ...cfg };
+  LIST[key].fields.forEach(f => fsel(key, f.k));
   return `<div class="tbar">
     <span class="tsearch">
       ${I_SEARCH}<input id="q-${key}" value="${esc(FL[key].q)}" autocomplete="off"
@@ -308,11 +480,13 @@ function toolbarHtml(key, cfg) {
       <button class="tclear" id="qx-${key}" hidden tabindex="-1"
         onclick="$('q-${key}').value='';setFilter('${key}','q','');$('q-${key}').focus()" aria-label="Clear the search">${I_X}</button>
     </span>
-    ${cfg.fields.map(f => `<span class="fchip ${FL[key][f.k] ? 'on' : ''}" id="chip-${key}-${f.k}">${
-      selectHtml(`f-${key}-${f.k}`, f.options, { value: FL[key][f.k], name: f.name,
-        onPick: v => setFilter(key, f.k, v) })}
-      <button class="fx" onclick="pickOption('f-${key}-${f.k}','',true);setFilter('${key}','${f.k}','')" aria-label="Clear ${esc(f.name)}">${I_X}</button>
-    </span>`).join('')}
+    ${LIST[key].fields.map(f => filterHtml(`f-${key}-${f.k}`, {
+      name: f.name,
+      get: () => fsel(key, f.k),
+      set: s => setFilter(key, f.k, s),
+      options: () => fieldOptions(key, f),
+      counts: () => fieldCounts(key, f),
+    })).join('')}
     ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>
     <span class="lcount" id="count-${key}"></span>
@@ -320,16 +494,26 @@ function toolbarHtml(key, cfg) {
   </div>`;
 }
 
+/* A field takes { op, vals }; a bare value (an older caller, a test) means "is that one", '' any value. */
 function setFilter(key, field, value) {
-  FL[key][field] = value;
+  FL[key][field] = field === 'q' || field === 'dates' ? value
+    : typeof value === 'string' ? { op: 'is', vals: value ? [value] : [] }
+    : Array.isArray(value) ? { op: 'is', vals: value } : value || ANY();
   PAGE[key] = 0;       // a new question starts at the top
   REPAINT[key]?.();   // paintCount keeps every stateful bit of the bar honest
 }
 
+/* Clear all, in place: the bar is painted once, so its search box is emptied by hand and every box is
+   put right by the repaint's paintCount. */
 function clearFilters(key) {
-  Object.assign(FL[key], { q: '', status: '', format: '', use: '', lang: '', dates: null, cal: null });
+  const F = FL[key];
+  F.q = ''; F.dates = null; F.cal = null;
+  for (const f of LIST[key]?.fields || []) F[f.k] = ANY();
+  const q = $(`q-${key}`);
+  if (q) q.value = '';
   PAGE[key] = 0;
-  ({ deals: viewAgreements, creatives: viewCreatives, campaigns: viewAgreement })[key]?.();
+  closePickers();
+  REPAINT[key]?.();
 }
 
 /* THE PAGER — the Player Console's, and only once a list passes ten. It lives in the bar (painted
@@ -357,18 +541,21 @@ function paintCount(key, shown, total) {
     ? `${total} ${NOUN[key] || ''}${total === 1 ? '' : 's'}`
     : `${shown} of ${total}`;
   // the bar reflects its own state on every repaint — it is painted once and must not go stale
-  const anyOn = !!(FL[key].q || FL[key].status || FL[key].format || FL[key].use || FL[key].lang || FL[key].dates);
-  el?.closest('.tbar')?.classList.toggle('filtered', anyOn);
+  const F = FL[key], fields = LIST[key]?.fields || [];
+  const anyOn = !!(F.q || F.dates || fields.some(f => F[f.k]?.vals?.length));
+  $(`count-${key}`)?.closest('.tbar')?.classList.toggle('filtered', anyOn);
   const clear = $(`clear-${key}`);
   if (clear) clear.hidden = !anyOn;
   const qx = $(`qx-${key}`);
-  if (qx) qx.hidden = !FL[key].q;
-  for (const k of ['status', 'format', 'use', 'lang']) $(`chip-${key}-${k}`)?.classList.toggle('on', !!FL[key][k]);
-  $(`chip-${key}-dates`)?.classList.toggle('on', !!FL[key].dates);
+  if (qx) qx.hidden = !F.q;
+  fields.forEach(f => fltSync(`f-${key}-${f.k}`));
+  syncDateChip(key);
+  // an open filter's ticks and counts follow what the others now leave
+  fields.forEach(f => { const id = `f-${key}-${f.k}`; if (PICKERS[id]?.open) fltPaint(id); });
 }
 
-const STATUS_OPTS = names => [{ value: '', label: 'Any status' },
-  ...names.map(n => ({ value: n, label: n[0].toUpperCase() + n.slice(1) }))];
+// a status filter's values, in the order given, each said with a capital
+const STATUS_OPTS = names => names.map(n => ({ value: n, label: n[0].toUpperCase() + n.slice(1) }));
 
 /* ================= deals ================= */
 
@@ -454,7 +641,8 @@ function rangeCalHtml(ctx) {
     <div class="calgrid">${['M','T','W','T','F','S','S'].map(d => `<span class="dow">${d}</span>`).join('')}${cells.join('')}</div>
     <div class="calfoot">${one
       ? (range.ends ? `Last day ${fmtDate(range.ends)} · <button class="link" onclick="rangeClear('${ctx}')">No end date</button>` : 'Pick the last day')
-      : cal.pick ? `${fmtDate(cal.pick)} — now pick the end` : `${fmtDate(range.starts)} – ${fmtDate(range.ends)}`}</div>`;
+      : cal.pick ? `${fmtDate(cal.pick)} — now pick the end`
+      : range.starts ? `${fmtDate(range.starts)} – ${fmtDate(range.ends)}` : 'Pick the first day'}</div>`;
 }
 
 const flightCalHtml = () => rangeCalHtml('flight');

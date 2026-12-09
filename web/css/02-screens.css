@@ -38,8 +38,10 @@
   color:var(--faint); margin-bottom:6px; }
 
 /* ---------- dropdown picker — the Player Console's select: the trigger takes the accent ring while open,
-   the menu is the trigger's own width (320 only when it carries a search), the chosen option is accent +
-   bold, and a box appears only in a checklist ---------- */
+   the menu is at least the trigger's width (320 when it carries a search) and as wide as what it holds
+   (positionPicker measures it — 9 Dec 2026), the chosen option is accent + bold, and a box appears only
+   in a checklist. A width set on a menu below is a FLOOR (min-width), never a width: a fixed width is
+   what cut the dials' Custom … Set in half. ---------- */
 .picker { position:relative; display:inline-block; }
 .pickbtn { display:inline-flex; align-items:center; gap:9px; min-width:210px; max-width:100%;
   border:1px solid var(--line); background:var(--panel); border-radius:9px; padding:8px 12px;
@@ -55,7 +57,7 @@
   background:var(--panel); border:1px solid var(--line); border-radius:10px;
   box-shadow:var(--shadow-2); overflow:hidden;
   flex-direction:column; max-height:min(360px, 70vh); }
-.pickpanel:has(.phead) { width:320px; }
+.pickpanel:has(.phead) { min-width:320px; }
 .picker.open .pickpanel { display:flex; }
 
 .pickpanel .phead { padding:8px; border-bottom:1px solid var(--line2); flex:0 0 auto; }
@@ -78,8 +80,10 @@
 .opt.on .bx { background:var(--accent); border-color:var(--accent); color:#fff; }
 .opt:has(.bx).on { color:var(--ink); font-weight:600; }
 .opt .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-/* a tail is a fact about the option, not a second label: quiet, right-aligned */
-.opt .kd { flex:0 1 auto; max-width:56%; font-size:11.5px; font-weight:500; color:var(--ink-faint);
+/* a tail is a fact about the option, not a second label: quiet, right-aligned. The menu is as wide as
+   both (no cap on the tail — a 56% cap cut "pay 30 days after invoice"); only a menu at the edge of the
+   screen shares the squeeze between them. */
+.opt .kd { flex:0 1 auto; min-width:0; font-size:11.5px; font-weight:500; color:var(--ink-faint);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .opt .mk { width:22px; height:22px; border-radius:5px; display:grid; place-items:center; flex:0 0 auto;
   font-size:9px; font-weight:800; color:#fff; }
@@ -323,24 +327,13 @@
 .qmet i { font-style:normal; font-size:10px; color:var(--faint); }
 .qmet.on { border-color:var(--accent); background:var(--accent-soft); color:var(--accent); }
 .qmet.on i { color:var(--accent); opacity:.7; }
-/* a filter: its name as a small header, chosen values as removable tokens, ＋ to add more */
-.qfilter { border:1px solid var(--line); border-radius:10px; padding:10px 11px; display:flex;
-  flex-direction:column; gap:8px; }
-.qfilter .fh { display:flex; align-items:center; justify-content:space-between;
-  font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
-.qfilter .fh .rm { display:grid; place-items:center; width:20px; height:20px; border:0; border-radius:5px;
-  background:none; color:var(--muted); cursor:pointer; padding:0; }
-.qfilter .fh .rm:hover { background:var(--red-soft); color:var(--red); }
-.fvals { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.fval { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 10px;
-  border:1px solid var(--accent); border-radius:7px; background:var(--accent-soft);
-  color:var(--accent); font-size:var(--t-xs); font-weight:600; cursor:pointer; }
-.fval:hover { background:var(--accent); color:#fff; }
-.fvals .picker { display:inline-flex; }
-.fvals .pickbtn { min-width:0; height:26px; padding:0 10px; border-radius:7px; border-style:dashed;
-  font-size:var(--t-xs); font-weight:650; color:var(--accent); background:none; }
-.fvals .pickbtn:hover { border-color:var(--accent); background:var(--accent-soft); }
-.fvals .pickbtn .ch { display:none; }
+/* the report's filters: the listing filter, a row each, full width, with ✕ beside its name to take it away */
+.qfilters { display:flex; flex-direction:column; gap:12px; }
+.qfilters .fchip, .qfilters .fbox, .qfilters .fbox .picker, .qfilters .fbox .pickbtn { width:100%; max-width:none; }
+.qfilters .fchip.on .pickbtn { border-radius:8px; }
+.flab .frm { display:grid; place-items:center; width:18px; height:18px; margin:-3px -3px -3px auto; border:0;
+  border-radius:5px; background:none; color:var(--ink-faint); cursor:pointer; padding:0; }
+.flab .frm:hover { background:var(--red-soft); color:var(--red); }
 /* the result card: count and range on one line, the table under a scroll guard */
 .qresult { padding:0; overflow:hidden; }
 .rhead { display:flex; align-items:baseline; gap:12px; padding:14px 18px 10px; }
@@ -959,7 +952,7 @@
 .cp-flip { display:inline-flex; align-items:center; gap:6px; }
 .cp-flip .k, .os-dial .k { font-size:10px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-faint); }
 .cp-flip .pickbtn, .os-dial .pickbtn { min-width:0; height:30px; padding:0 10px; font-size:12.5px; }
-.cp-flip .pickpanel, .os-dial .pickpanel { width:170px; }
+.cp-flip .pickpanel, .os-dial .pickpanel { min-width:170px; }
 .cp-rows { display:flex; flex-direction:column; margin:0 -18px; border-top:1px solid var(--line-soft); }
 .cp-row { display:flex; align-items:center; gap:14px; padding:10px 18px; border-bottom:1px solid var(--line-soft); }
 .cp-rows.many .cp-row { cursor:pointer; }
@@ -1042,7 +1035,7 @@
 .builder .herobox .stage-cap { padding:0 12px 10px; margin-top:6px; }
 .cp-cue .pickbtn { background:var(--accent); color:#fff; border-color:var(--accent); height:30px; min-width:0; padding:0 12px; font-weight:600; font-size:12.5px; }
 .cp-cue .pickbtn .ch { color:#fff; opacity:.8; }
-.cp-cue .pickpanel { right:0; left:auto; width:240px; }
+.cp-cue .pickpanel { min-width:240px; }
 .cp-body { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .cp-line { display:flex; align-items:center; gap:10px; min-width:0; }
 .cp-name { font-weight:600; color:var(--ink); font-size:var(--t-sm); }
@@ -1058,7 +1051,7 @@
 /* ⋯ — the house picker worn as a square ghost button; the act inside it that ends things is red */
 .cp-more .pickbtn { min-width:0; width:38px; height:38px; padding:0; border-radius:9px; justify-content:center; font-size:16px; letter-spacing:.04em; }
 .cp-more .pickbtn .ch { display:none; }
-.cp-more .pickpanel { width:200px; }
+.cp-more .pickpanel { min-width:200px; }
 .opt.danger .nm { color:var(--bad); }
 
 /* delivery: lakh, exact on hover, the room's own bar and mark at full width */
@@ -1103,8 +1096,9 @@
 .miniq:hover { border-color:var(--accent); color:var(--accent); }
 
 /* the flight calendar popover + tentpole jumps */
-.picker:has(.calgrid) .pickpanel { width:428px; min-width:0; max-width:none; }
+.picker:has(.calgrid) .pickpanel { min-width:428px; max-width:none; }
 .picker:has(.calgrid) .plist { overflow:visible; padding:18px 24px 4px; }
+.picker:has(.calgrid) .plist:has(> .calgrid) { width:428px; }
 .calgrid button.moment { position:relative; }
 .calgrid button.moment::after { content:''; position:absolute; left:50%; bottom:4px; width:4px; height:4px;
   border-radius:50%; background:var(--accent); transform:translateX(-50%); }
@@ -1130,6 +1124,37 @@
 .dpreset.clear { margin-left:auto; color:var(--muted); border-style:dashed; }
 .dpreset.clear:hover { color:var(--red); border-color:var(--red); }
 .picker[id^="d-"] .pfoot { border-top:0; }
+
+/* THE FILTER'S MENU (Looker's, 9 Dec 2026): is │ is not across the top, a search when the list is long,
+   Any value, then a tick per value with how many rows have it; Only shows on the row under the pointer,
+   in place of its count. A value no row has now is still offered, quietly. */
+.fpanel .fhead { padding:8px 8px 0; flex:0 0 auto; }
+.fpanel .fhead .seg { display:flex; width:100%; }
+.fpanel .fhead .seg button { flex:1; }
+.fpanel .phead { border-bottom:0; padding:8px 8px 0; }
+.fpanel .plist { padding:6px 5px; }
+.fpanel .opt { gap:10px; padding:7px 10px; }
+.fpanel .opt .kd { min-width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+.fpanel .opt.fany { margin-bottom:4px; border-radius:7px; position:relative; }
+.fpanel .opt.fany::after { content:''; position:absolute; left:10px; right:10px; bottom:-3px; border-bottom:1px solid var(--line2); }
+.fpanel .opt.zero:not(.on) .nm, .fpanel .opt.zero:not(.on) .kd { color:var(--ink-faint); }
+.fopt { position:relative; }
+.fopt:has(> .opt[hidden]) { display:none; }
+.fonly { position:absolute; right:10px; top:50%; transform:translateY(-50%); display:none; border:0; background:none;
+  padding:2px 4px; border-radius:5px; cursor:pointer; font-size:11.5px; font-weight:650; color:var(--accent); }
+.fonly:hover { text-decoration:underline; }
+.fopt:hover .fonly { display:block; }
+.fopt:hover .opt .kd { visibility:hidden; }
+
+/* THE DATE MENU (Looker's): the named periods down the left, the one calendar beside them */
+.pickpanel.dpanel { flex-direction:row; }
+.dpanel .drail { flex:0 0 auto; display:flex; flex-direction:column; gap:1px; min-width:150px; padding:8px 6px;
+  border-right:1px solid var(--line2); background:var(--panel-2); }
+.dpanel .drail .opt { padding:7px 10px; white-space:nowrap; }
+.dpanel .drail .opt.on { background:var(--accent-soft); }
+.dpanel .dsep { height:1px; margin:5px 8px; background:var(--line2); }
+.dpanel .plist { flex:0 0 auto; }
+@media (max-width:720px) { .pickpanel.dpanel { flex-direction:column; } .dpanel .drail { border-right:0; border-bottom:1px solid var(--line2); } }
 
 /* which days it plays: seven circles, the way a calendar asks it */
 .dayrow { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
@@ -1255,7 +1280,7 @@
 .ul-h .picker { display:inline-block; }
 .ul-h .pickbtn { width:auto; max-width:none; }
 .ul-h .pickbtn .lbl { flex:0 0 auto; overflow:visible; }
-.ul-h .pickpanel { width:260px; text-transform:none; letter-spacing:0; font-weight:400; }
+.ul-h .pickpanel { min-width:260px; text-transform:none; letter-spacing:0; font-weight:400; }
 .ul-row { min-height:62px; border-bottom:1px solid var(--line-soft); cursor:pointer; }
 .ul-row:last-child { border-bottom:0; }
 .ul-row:hover { background:var(--panel-2); }
@@ -1359,7 +1384,7 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 .ul-f .pickbtn { width:100%; max-width:none; height:36px; }
 .ul-f .pickbtn:disabled { cursor:not-allowed; color:var(--ink-faint); background:var(--panel-2); }
 .ul-f.unset .pickbtn .lbl { color:var(--ink-faint); }
-.ul-f .pickpanel { width:340px; }
+.ul-f .pickpanel { min-width:340px; }
 .ul-f .hint:empty { display:none; }
 .ul-f .hint.warn { color:var(--bad); }
 
@@ -1547,8 +1572,8 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
    at the tabs' right, and the table has four columns. Attention is a dot, a word and one line; the
    delivery bar's mark is where the goal says it should be by today. */
 .roombar { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-bottom:14px; }
-.roombar .tbar { padding:0 0 8px; margin-left:auto; }
-.roombar .lcount { display:none; }
+.roombar + .tbar .lcount { display:none; }   /* the tab says how many; the bar only says "N of M" once it filters */
+.roombar + .tbar.filtered .lcount { display:inline-flex; }
 .rtabs { display:flex; gap:2px; flex-wrap:wrap; }
 .rtab { display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 12px; margin-bottom:-1px;
   border:0; border-bottom:2px solid transparent; background:none; font:inherit; font-size:13.5px; font-weight:600;
@@ -1566,7 +1591,7 @@ textarea.qv { height:auto; min-height:32px; resize:none; line-height:1.45; field
 .newcamp .pickbtn:hover { filter:brightness(1.07); border-color:var(--accent); }
 .newcamp .pickbtn .ch { color:rgba(255,255,255,.8); }
 .newcamp .picker.open .pickbtn { border-color:var(--accent); box-shadow:0 0 0 3px var(--ring); }
-.newcamp .pickpanel { width:440px; }
+.newcamp .pickpanel { min-width:440px; }
 .phint { font-size:11.5px; font-weight:600; color:var(--ink-faint); padding:6px 10px 4px; }
 
 .booktbl th:nth-child(1) { width:30%; }

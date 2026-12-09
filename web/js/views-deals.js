@@ -4,8 +4,12 @@ function viewAgreements() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Deals</h1>
       <button class="btn" onclick="newAgreement()">New deal</button></div>
-    ${toolbarHtml('deals', { placeholder: 'Search deals, advertisers, agencies, PO…', dates: 'flight',
-      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) }] })}
+    ${toolbarHtml('deals', { dates: 'flight', rows: () => S.agreements,
+      hay: a => hay(a.name, a.advertiser, a.agency, a.po_number, a.category, a.owner),
+      fields: [
+        { k: 'status', name: 'Status', of: a => a.status, options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) },
+        { k: 'adv', name: 'Advertiser', of: a => a.advertiser },
+      ] })}
     <div class="card">
       <div id="list-deals"></div>
     </div>`;
@@ -14,12 +18,8 @@ function viewAgreements() {
 }
 
 function paintDeals() {
-  const { q, status, dates } = FL.deals;
   const all = S.agreements;
-  const rows = all.filter(a =>
-    matches(q, hay(a.name, a.advertiser, a.agency, a.po_number, a.category, a.owner))
-    && (!status || a.status === status)
-    && inDateFilter(dates, a, 'flight'));
+  const rows = filterRows('deals', all);
   paintCount('deals', rows.length, all.length);
   $('list-deals').innerHTML = rows.length ? `
       <table>
@@ -105,8 +105,13 @@ async function viewAgreement() {
     </div>
     <div class="cpage deal">
       <div class="cp-main">
-        ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
-          fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'ended', 'cancelled', 'no creative', 'not placed']) }] }) : ''}
+        ${cs.length > 2 ? toolbarHtml('campaigns', { dates: 'flight', rows: () => cs,
+          hay: c => hay(c.name, formatName(c.format), readbackOf(c.targeting)),
+          fields: [
+            { k: 'status', name: 'Status', of: campStatus,
+              options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'ended', 'cancelled', 'no creative', 'not placed']) },
+            { k: 'format', name: 'Ad type', of: c => c.format, label: formatName },
+          ] }) : ''}
         <div class="card">
           <div id="list-campaigns"></div>
         </div>
@@ -128,11 +133,9 @@ async function viewAgreement() {
 let CAMPS = [];
 
 function paintCampaignList() {
-  const { q, status, dates } = FL.campaigns;
   const all = CAMPS;
-  const rows = all.filter(c => matches(q, hay(c.name, formatName(c.format), readbackOf(c.targeting)))
-    && (!status || campStatus(c) === status)
-    && inDateFilter(dates, c, 'flight'));
+  // a deal with two campaigns or fewer has no bar, and nothing filters what it cannot show
+  const rows = $('count-campaigns') ? filterRows('campaigns', all) : all;
   paintCount('campaigns', rows.length, all.length);
   $('list-campaigns').innerHTML = rows.length ? `
       <table>

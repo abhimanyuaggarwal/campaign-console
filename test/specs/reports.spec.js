@@ -75,3 +75,45 @@ test({
     expect(url, 'split').toContain('dimensions=partner');
   },
 });
+
+/* ---------- Looker filters (9 Dec 2026, user call): a filter says `is` or `is not` ---------- */
+
+test({
+  id: 'RP-06', journey: J, surface: 'api', tags: ['smoke'],
+  title: 'A report filter can say "is not": the values named are left out, everything else stays',
+  given: 'The demo world, a report by property over the last 30 days',
+  when: 'It is run once whole, once for Times of India only, and once for everything but Times of India',
+  then: 'The two filtered runs add back up to the whole — counted rows, nothing estimated — and the export carries the same "is not"',
+  async run({ api, expect, base: url }) {
+    const base = { from: '2026-11-10', to: '2026-12-09', dimensions: ['property'], metrics: ['imps'] };
+    const all = (await api.post('/v2/reporting/run', base)).body;
+    const only = (await api.post('/v2/reporting/run', { ...base, filters: { property: ['toi'] } })).body;
+    const not = (await api.post('/v2/reporting/run', { ...base, filters: { property: { not: ['toi'] } } })).body;
+    expect(only.rows.map(r => r.keys[0]), 'is').toEqual(['Times of India']);
+    expect(not.rows.some(r => r.keys[0] === 'Times of India'), 'is not leaves it out').toBeFalsy();
+    expect(not.rows.length, 'and keeps the rest').toBe(all.rows.length - 1);
+    expect(only.totals[0] + not.totals[0], 'is + is not = the whole').toBe(all.totals[0]);
+    const p = new URLSearchParams({ from: base.from, to: base.to, dimensions: 'property', metrics: 'imps', fx_property: 'toi' });
+    const csv = await (await fetch(`${url}/v2/reporting/export?${p}`)).text();
+    expect(csv.includes('Times of India'), 'the export leaves it out too').toBeFalsy();
+    expect(csv, 'and keeps the rest').toContain('Economic Times');
+  },
+});
+
+test({
+  id: 'RP-07', journey: J, surface: 'api',
+  title: 'A saved report keeps its "is not", and a filter that is neither a list nor { not: list } is refused',
+  given: 'The saved reports',
+  when: 'A report is saved with { not: [values] }, then with a filter that is a bare word, then with { not: "toi" }',
+  then: 'The first saves as written; the others are REPORT_INVALID naming filters',
+  async run({ api, expect }) {
+    const cfg = { dimensions: ['property'], metrics: ['imps'], range: { preset: '30' } };
+    const ok = await api.post('/v2/reports', { name: 'All but TOI', config: { ...cfg, filters: { property: { not: ['toi'] } } } });
+    expect(ok.status, `saved (${ok.body.error || ''})`).toBe(200);
+    expect(ok.body.config.filters, 'kept as written').toEqual({ property: { not: ['toi'] } });
+    const word = await api.post('/v2/reports', { name: 'Broken', config: { ...cfg, filters: { property: 'toi' } } });
+    expect([word.body.error, word.body.field], 'a bare word').toEqual(['REPORT_INVALID', 'filters']);
+    const bad = await api.post('/v2/reports', { name: 'Broken', config: { ...cfg, filters: { property: { not: 'toi' } } } });
+    expect([bad.body.error, bad.body.field], 'not a list').toEqual(['REPORT_INVALID', 'filters']);
+  },
+});

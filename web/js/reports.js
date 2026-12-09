@@ -112,7 +112,6 @@ function paintBuilder() {
   // the date already governs the whole report from the top — offering it again as a filter
   // would be two controls fighting over one question
   const filterable = sch.dimensions.filter(d => d.id !== 'day' && !(d.id in q.filters));
-  const nFilters = Object.values(q.filters).reduce((a, v) => a + v.length, 0);
   const dirty = isDirty();
   const I_UP = '<svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m1 5 4-4 4 4"/></svg>';
   const I_DN = '<svg viewBox="0 0 10 6" width="9" height="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m1 1 4 4 4-4"/></svg>';
@@ -124,7 +123,7 @@ function paintBuilder() {
       <span class="eh-gap"></span>
       <button class="btn ghost" onclick="saveThisReport()">${RP.id ? 'Save changes' : 'Save report'}</button>
       <button class="btn ghost" onclick="exportThisReport()" ${RP.result ? '' : 'disabled'}>Export CSV</button>
-      <button class="btn" onclick="runReport()" ${RP.busy || !q.dims.length ? 'disabled' : ''}>
+      <button class="btn" id="repRun" onclick="runReport()" ${RP.busy || !q.dims.length ? 'disabled' : ''}>
         ${RP.busy ? 'Running…' : dirty ? 'Run report' : 'Up to date'}</button>
     </div>
 
@@ -160,27 +159,21 @@ function paintBuilder() {
 
         <div class="qsec">
           <h3>Filters</h3>
-          ${Object.keys(q.filters).length ? Object.entries(q.filters).map(([d, vals]) => `
-            <div class="qfilter">
-              <div class="fh"><span>${esc(dimName(d))}</span>
-                <button class="rm" onclick="dropFilter('${d}')" aria-label="Remove this filter">${I_X}</button></div>
-              <div class="fvals">
-                ${vals.map(v => `<button class="fval" onclick="dropFilterValue('${d}','${esc(v)}')">${esc(labelOfValue(d, v))}<span class="sr">, remove</span>${I_X}</button>`).join('')}
-                ${pickerHtml(`pkF_${d}`, vals.length ? '＋' : 'Choose values…', 0, 'Search',
-                  (RP.values[d] || []).filter(x => !vals.includes(x.value))
-                    .map(x => `<button class="opt" onclick="addFilterValue('${d}','${esc(x.value)}')"><span class="nm">${esc(x.label)}</span></button>`).join('')
-                  || '<div class="pnone">Nothing left to add</div>')}
-              </div>
-            </div>`).join('') : '<div class="smallnote">None</div>'}
+          ${Object.keys(q.filters).length ? `<div class="qfilters">${Object.keys(q.filters).map(d => filterHtml(`pkF_${d}`, {
+            name: dimName(d), remove: `dropFilter('${d}')`,
+            get: () => filterSaid(RP.q.filters[d]),
+            set: s => { RP.q.filters[d] = filterWire(s); syncRunState(); },
+            options: () => RP.values[d] || [],
+          })).join('')}</div>` : '<div class="smallnote">None</div>'}
           ${filterable.length ? `<span class="qadd">${pickerHtml('pkFilter', '＋ Add a filter', 0, 'Search',
             filterable.map(d => `<button class="opt" onclick="addFilter('${d.id}')"><span class="nm">${esc(d.name)}</span></button>`).join(''))}</span>` : ''}
         </div>
       </aside>
 
       <div>
-        ${dirty && RP.result ? `<div class="stale">
+        <div class="stale" id="repStale" ${dirty && RP.result ? '' : 'hidden'}>
           <b>Not run yet</b><span class="grow">These results are from your last run.</span>
-          <button class="btn ghost" onclick="runReport()">Run report</button></div>` : ''}
+          <button class="btn ghost" onclick="runReport()">Run report</button></div>
         <div id="repResult"></div>
       </div>
     </div>`;
@@ -190,21 +183,23 @@ function paintBuilder() {
 
 /* ---------- the date range: presets, or one calendar for both ends ---------- */
 /* The one calendar again — a report's range is the same gesture as a flight or a filter, just
-   bounded to the past. Named periods live in the footer, exactly like the listing filters. */
+   bounded to the past. Named periods run down the left of the menu, exactly like the listing filters. */
 
 function dateRangePicker(range) {
   RANGE_CTX.report = {
     id: 'pkDate', past: true, max: () => today(),
+    get label() { return rangeLabel(RP.q.range); },
     get: () => { const d = rangeDates(RP.q.range); return { starts: d.from, ends: d.to }; },
     set: v => { RP.q.range = { from: v.starts, to: v.ends }; },
     cal: () => RP.cal, setCal: v => { RP.cal = v; },
     done() { closePickers(); paintBuilder(); },
     jump() {},
   };
-  const foot = `<div class="dpresets">
-    ${PRESETS.map(([v, l]) => `<button class="dpreset ${range.preset === v ? 'on' : ''}" onclick="setPreset('${v}')">${l}</button>`).join('')}
-  </div>`;
-  return pickerHtml('pkDate', rangeLabel(range), 0, null, rangeCalHtml('report'), foot);
+  PICKER_OPEN.pkDate = () => {
+    const rail = $('pkDate')?.querySelector('.drail');
+    if (rail) rail.innerHTML = dateRailHtml(PRESETS, RP.q.range.preset || null, v => `setPreset('${v}')`, !RP.q.range.preset);
+  };
+  return dateMenuHtml('pkDate', rangeLabel(range), 'report');
 }
 
 function setPreset(v) { RP.q.range = { preset: v }; RP.cal = null; closePickers(); paintBuilder(); }
@@ -229,6 +224,7 @@ function toggleMet(id) {
   paintBuilder();
 }
 
+// a new filter opens on its values — choosing which is the next thing to do
 async function addFilter(dim) {
   if (!dim) return;
   RP.q.filters[dim] = [];
@@ -237,15 +233,23 @@ async function addFilter(dim) {
     RP.values[dim] = r.ok ? r.body.values : [];
   }
   closePickers(); paintBuilder();
+  togglePicker(`pkF_${dim}`);
 }
 
-function dropFilter(dim) { delete RP.q.filters[dim]; paintBuilder(); }
+function dropFilter(dim) { delete RP.q.filters[dim]; closePickers(); paintBuilder(); }
 
-function addFilterValue(dim, v) { if (v) { RP.q.filters[dim].push(v); closePickers(); paintBuilder(); } }
+/* A report filter on the wire is a list (is) or { not: list } (is not); on screen it is the filter
+   every listing uses. */
+const filterSaid = v => Array.isArray(v) ? { op: 'is', vals: v } : { op: 'not', vals: v?.not || [] };
+const filterWire = s => s.op === 'not' ? { not: s.vals } : s.vals;   // "is not" is kept even before a value is ticked
 
-function dropFilterValue(dim, v) { RP.q.filters[dim] = RP.q.filters[dim].filter(x => x !== v); paintBuilder(); }
-
-const labelOfValue = (dim, v) => (RP.values[dim] || []).find(x => x.value === v)?.label || v;
+/* a filter ticked in its menu is staged, not run: the run button and the stale note say so in place,
+   so the open menu stays open under the pointer */
+function syncRunState() {
+  const dirty = isDirty(), run = $('repRun'), stale = $('repStale');
+  if (run) { run.textContent = RP.busy ? 'Running…' : dirty ? 'Run report' : 'Up to date'; run.disabled = RP.busy || !RP.q.dims.length; }
+  if (stale) stale.hidden = !(dirty && RP.result);
+}
 
 /* ---------- run ---------- */
 
@@ -318,7 +322,11 @@ function exportThisReport() {
   const { from, to } = rangeDates(RP.ran?.range || RP.q.range);
   const cfg = RP.ran || RP.q;
   const p = new URLSearchParams({ from, to, dimensions: cfg.dims.join(','), metrics: cfg.mets.join(',') });
-  Object.entries(cfg.filters).forEach(([d, v]) => { if (v.length) p.set(`f_${d}`, v.join(',')); });
+  // f_ is, fx_ is not
+  Object.entries(cfg.filters).forEach(([d, v]) => {
+    if (Array.isArray(v)) { if (v.length) p.set(`f_${d}`, v.join(',')); }
+    else if (v?.not?.length) p.set(`fx_${d}`, v.not.join(','));
+  });
   const a = document.createElement('a');
   a.href = API.reporting.exportUrl() + `?${p}`; a.download = '';
   document.body.appendChild(a); a.click(); a.remove();

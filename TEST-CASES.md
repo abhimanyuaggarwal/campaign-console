@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-218 cases across 17 journeys. 107 run over HTTP alone (about half a second for the lot); 111 drive the console in headless Chrome.
+228 cases across 18 journeys. 109 run over HTTP alone (about half a second for the lot); 119 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, CHG-01, CHG-02, CHG-03, CHG-04, CHG-05, CHG-06, CHG-07, CHG-08, CHG-09, CHG-11, CHG-10, CON-01, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, CV-30, CV-31, CV-33, CV-32, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, POL-01, POL-02, POL-03, POL-04, POL-05, POL-06, POL-07, POL-08, POL-09, RP-01, RP-02, RP-03, RP-05, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-13, SV-14, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12, TRF-01, TRF-02, TRF-03, TRF-04, TRF-05, TRF-06, TRF-12, TRF-07, TRF-08, TRF-10, TRF-09, TRF-11, TRF-13, TRF-14 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, CHG-01, CHG-02, CHG-03, CHG-04, CHG-05, CHG-06, CHG-07, CHG-08, CHG-09, CHG-11, CHG-10, CON-01, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, CV-30, CV-31, CV-33, CV-32, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, FLT-01, FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-07, FLT-08, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, POL-01, POL-02, POL-03, POL-04, POL-05, POL-06, POL-07, POL-08, POL-09, RP-01, RP-02, RP-03, RP-05, RP-06, RP-07, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-13, SV-14, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12, TRF-01, TRF-02, TRF-03, TRF-04, TRF-05, TRF-06, TRF-12, TRF-07, TRF-08, TRF-10, TRF-09, TRF-11, TRF-13, TRF-14 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing, and how contested turns split by what each is owed. | BK-07, AV-04, AV-06, CAP-01, DEL-02, PIL-02 |
@@ -199,6 +199,19 @@ inherits what the one before it booked.
 | **DL-10** | A campaign nothing in the Player Console asks for reads “Not placed”, and says where it is missing | A live banner on MensXP, whose live players carry no Campaign Console line | Its page is opened | The status is Not placed, the record says so over HTTP, and the page names the gap | `not-placed` | Console |
 | **DL-11** | A deal is edited, closed or cancelled from its page — Close greys out while anything on it can still run | Arena’s live deal, with campaigns still running | Its ⋯ is opened; Edit deal adds a PO; then Cancel deal is confirmed | Edit opens the deal sheet filled in and the PO lands in the history; Close is greyed with how many can still run; after Cancel the pill reads Cancelled, Add campaign is gone and nothing on it reads Live | `demo` | Console |
 
+## Filters
+
+| ID | Case | Given | When | Then | Starts from | Where |
+|---|---|---|---|---|---|---|
+| **FLT-01** | A filter takes several values, and its menu counts each one on what the other filters leave | The demo world, the Creatives library | Status is ticked to Needs a fix and Processing, then the Ad type menu is opened | The list is exactly those creatives, the box says both, and Ad type counts add up to the list | `demo` | Console |
+| **FLT-02** | "is not" leaves the ticked values out, and the box says so in front | The demo world, the Creatives library | Ad type is switched to is not and L-band is ticked | No L-band is listed, every other creative is, and the box reads "is not L-band" | `demo` | Console |
+| **FLT-03** | Only keeps one value, Any value clears it, and the ✕ on a box clears just that filter | The demo world, the Deals listing | Two statuses are ticked, then Only is pressed on Live, then the ✕ on the box | Only leaves Live alone; the ✕ puts the box back to Any value and the full list returns | `demo` | Console |
+| **FLT-04** | The Campaigns room is filtered by advertiser, deal and ad type, and the tab counts follow | The demo world, the Campaigns room | Advertiser is set to Freshfizz | Only Freshfizz campaigns are listed and every tab counts only them | `demo` | Console |
+| **FLT-05** | Clear all puts the whole bar back in place — search, every filter and the dates | The Creatives library with a search, two filters and a period set | Clear all is pressed | The search box is empty, every box says Any value or Any time, Clear all hides and the full list returns | `demo` | Console |
+| **FLT-06** | The date filter is one menu: named periods down the left, the one calendar beside them | The Deals listing | Flight is opened, Running now is picked, then the menu is opened again | The calendar and the periods share the menu; nothing is marked on the calendar until a range is picked; Running now is lit | `demo` | Console |
+| **FLT-07** | A report filter is the same control, and "is not" chosen first is kept, run and saved as { not } | A saved report by property | A Property filter is added, is not is chosen before any value, then Times of India is ticked and the report is run | The menu opens by itself, the box reads "is not Times of India", the query holds { not: [toi] } and Times of India is gone from the rows | `demo` | Console |
+| **FLT-08** | Every menu is as wide as what it holds — a dial keeps its Custom … Set, a select keeps its notes | A live L-band (cmp_1005) and the deal sheet | The On screen dial is opened, then the deal sheet’s Payment terms | Nothing in either menu runs past its edge, and no note is cut short | `demo` | Console |
+
 ## Before pilot — on screen
 
 | ID | Case | Given | When | Then | Starts from | Where |
@@ -265,6 +278,8 @@ inherits what the one before it booked.
 | **RP-03** | The date range lives on the report, not among the filters | The reports screen | The filter row is inspected | There is no second date control competing with the range at the top | `demo` | Console |
 | **RP-04** | With nothing delivered, reporting says so rather than showing zeroes | Nothing sold yet | Reports is opened | An empty state appears instead of a grid of noughts | `empty` | Console |
 | **RP-05** | Export carries the report you are looking at | A report on screen | The export link is built | It carries the same window and the same splits, through the one API layer | `demo` | Console |
+| **RP-06** | A report filter can say "is not": the values named are left out, everything else stays | The demo world, a report by property over the last 30 days | It is run once whole, once for Times of India only, and once for everything but Times of India | The two filtered runs add back up to the whole — counted rows, nothing estimated — and the export carries the same "is not" | `demo` | HTTP |
+| **RP-07** | A saved report keeps its "is not", and a filter that is neither a list nor { not: list } is refused | The saved reports | A report is saved with { not: [values] }, then with a filter that is a bare word, then with { not: "toi" } | The first saves as written; the others are REPORT_INVALID naming filters | `demo` | HTTP |
 
 ## Serving a live stream
 
@@ -337,7 +352,7 @@ inherits what the one before it booked.
 
 ## The smoke set
 
-90 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+95 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — One page: every section open, the act in the head, targeting is properties then viewing
@@ -386,6 +401,10 @@ inherits what the one before it booked.
 - **DL-01** — The list shows every deal with its dates and its state
 - **DL-05** — New deal uses our own controls throughout
 - **DL-11** — A deal is edited, closed or cancelled from its page — Close greys out while anything on it can still run
+- **FLT-01** — A filter takes several values, and its menu counts each one on what the other filters leave
+- **FLT-04** — The Campaigns room is filtered by advertiser, deal and ad type, and the tab counts follow
+- **FLT-06** — The date filter is one menu: named periods down the left, the one calendar beside them
+- **FLT-08** — Every menu is as wide as what it holds — a dial keeps its Custom … Set, a select keeps its notes
 - **PUI-01** — Every screen has an address: Back works, reload stays, and the head shows the id
 - **PUI-03** — Unsaved edits to a booked campaign are never thrown away without asking
 - **PUI-05** — A double press books once
@@ -410,6 +429,7 @@ inherits what the one before it booked.
 - **POL-08** — The campaign page leads with its facts — the player is half the column and Terms sits above the fold
 - **RP-01** — Saved reports open with delivery already on screen
 - **RP-02** — Distribution partners are reportable; screens and countries are not
+- **RP-06** — A report filter can say "is not": the values named are left out, everything else stays
 - **SV-01** — A wired live surface gets one creative, with its schedule and how long the answer took
 - **SV-09** — The pre-roll break gets the video spot in the player’s own language, with every copy Slike made
 - **SV-13** — A spot plays in the breaks its campaign took — mid-roll on the stream’s own marker, never a post-roll it did not take — and carries its skip

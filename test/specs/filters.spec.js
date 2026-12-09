@@ -1,0 +1,190 @@
+/* ═════ filters.spec.js — Looker's filters, everywhere a list is filtered (9 Dec 2026, user call). ═════
+
+   One control for every filter in the console: the field's name over a box that says what it holds; a
+   menu that says is or is not, ticks values with how many rows have each, and keeps one with Only. And
+   every menu is as wide as what it holds — the dial whose Custom … Set was cut in half started this. */
+
+import { test } from '../harness.js';
+
+const J = 'Filters';
+
+const rowsOf = (ev, list) => ev(l => [...document.querySelectorAll(`#list-${l} tbody tr`)].length, list);
+
+test({
+  id: 'FLT-01', journey: J, tags: ['smoke'],
+  title: 'A filter takes several values, and its menu counts each one on what the other filters leave',
+  given: 'The demo world, the Creatives library',
+  when: 'Status is ticked to Needs a fix and Processing, then the Ad type menu is opened',
+  then: 'The list is exactly those creatives, the box says both, and Ad type counts add up to the list',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    await ev(() => { togglePicker('f-creatives-status'); fltTick('f-creatives-status', 'needs fix'); fltTick('f-creatives-status', 'processing'); closePickers(); });
+    await wait(300);
+    const want = await ev(() => S.creatives.filter(c => ['needs fix', 'processing'].includes(c.status)).length);
+    expect(want, 'some, not all').toBeBetween(1, 10);
+    expect(await rowsOf(ev, 'creatives'), 'the list').toBe(want);
+    expect(await ev(() => $('f-creatives-status').querySelector('.lbl').textContent), 'the box').toBe('Needs a fix, Processing');
+    await ev(() => togglePicker('f-creatives-format')); await wait(300);
+    const counts = await ev(() => [...document.querySelectorAll('#f-creatives-format .fopt .kd')].map(k => Number(k.textContent || 0)));
+    expect(counts.reduce((a, b) => a + b, 0), 'counts add up to the list').toBe(want);
+    expect(await ev(() => document.querySelector('#f-creatives-format .fany .kd').textContent), 'Any value counts the list').toBe(String(want));
+  },
+});
+
+test({
+  id: 'FLT-02', journey: J,
+  title: '"is not" leaves the ticked values out, and the box says so in front',
+  given: 'The demo world, the Creatives library',
+  when: 'Ad type is switched to is not and L-band is ticked',
+  then: 'No L-band is listed, every other creative is, and the box reads "is not L-band"',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    await ev(() => { togglePicker('f-creatives-format'); fltOp('f-creatives-format', 'not'); fltTick('f-creatives-format', 'lband'); closePickers(); });
+    await wait(300);
+    const [shown, want] = await ev(() => [
+      FL.creatives.format, S.creatives.filter(c => c.status !== 'archived' && c.format !== 'lband').length]);
+    expect(shown, 'held as is not').toEqual({ op: 'not', vals: ['lband'] });
+    expect(await ev(() => $('count-creatives').textContent), 'the rest').toBe(`${want} of ${await ev(() => S.creatives.filter(c => c.status !== 'archived').length)}`);
+    expect(await ev(() => $('f-creatives-format').querySelector('.lbl').textContent.replace(/\s+/g, ' ')), 'the box').toBe('is not L-band');
+  },
+});
+
+test({
+  id: 'FLT-03', journey: J,
+  title: 'Only keeps one value, Any value clears it, and the ✕ on a box clears just that filter',
+  given: 'The demo world, the Deals listing',
+  when: 'Two statuses are ticked, then Only is pressed on Live, then the ✕ on the box',
+  then: 'Only leaves Live alone; the ✕ puts the box back to Any value and the full list returns',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(500);
+    const all = await rowsOf(ev, 'deals');
+    await ev(() => { togglePicker('f-deals-status'); fltTick('f-deals-status', 'draft'); fltTick('f-deals-status', 'live'); });
+    await wait(200);
+    await ev(() => document.querySelector('#f-deals-status .opt[data-v="live"] + .fonly').click());
+    await wait(200);
+    expect(await ev(() => FL.deals.status.vals), 'Only').toEqual(['live']);
+    expect(await ev(() => !!document.querySelector('#f-deals-status').closest('.fchip').classList.contains('on')), 'lit').toBeTruthy();
+    await ev(() => { closePickers(); document.querySelector('#f-deals-status').closest('.fchip').querySelector('.fx').click(); });
+    await wait(300);
+    expect(await ev(() => $('f-deals-status').querySelector('.lbl').textContent), 'back to').toBe('Any value');
+    expect(await rowsOf(ev, 'deals'), 'the whole list').toBe(all);
+  },
+});
+
+test({
+  id: 'FLT-04', journey: J, tags: ['smoke'],
+  title: 'The Campaigns room is filtered by advertiser, deal and ad type, and the tab counts follow',
+  given: 'The demo world, the Campaigns room',
+  when: 'Advertiser is set to Freshfizz',
+  then: 'Only Freshfizz campaigns are listed and every tab counts only them',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('campaigns')); await wait(800);
+    expect(await ev(() => [...document.querySelectorAll('.tbar .flab label')].map(l => l.textContent)), 'the filters')
+      .toEqual(['Advertiser', 'Deal', 'Ad type']);
+    await ev(() => setFilter('book', 'adv', { op: 'is', vals: ['Freshfizz'] }));
+    await wait(300);
+    const [tabs, want] = await ev(() => [
+      BOOK_TABS.map(t => Number($(`rc-${t.id}`).textContent || 0)).reduce((a, b) => a + b, 0),
+      BOOK.rows.filter(c => c.advertiser === 'Freshfizz').map(c => BOOK_TABS.filter(t => t.has(c)).length).reduce((a, b) => a + b, 0)]);
+    expect(tabs, 'tab counts are Freshfizz only').toBe(want);
+    const advs = await ev(() => [...document.querySelectorAll('#list-book tbody .smallnote.ell')].map(n => n.textContent.split(' · ')[0]));
+    expect(advs.every(a => a === 'Freshfizz'), `rows: ${advs.join(', ')}`).toBeTruthy();
+  },
+});
+
+test({
+  id: 'FLT-05', journey: J,
+  title: 'Clear all puts the whole bar back in place — search, every filter and the dates',
+  given: 'The Creatives library with a search, two filters and a period set',
+  when: 'Clear all is pressed',
+  then: 'The search box is empty, every box says Any value or Any time, Clear all hides and the full list returns',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    const all = await ev(() => $('count-creatives').textContent);
+    await ev(() => { $('q-creatives').value = 'arena'; setFilter('creatives', 'q', 'arena'); setFilter('creatives', 'format', 'band');
+      setFilter('creatives', 'lang', 'en'); setDatePreset('creatives', 'd30'); });
+    await wait(300);
+    expect(await ev(() => $('d-creatives').querySelector('.lbl').textContent), 'the period said').toBe('Last 30 days');
+    await ev(() => $('clear-creatives').click());
+    await wait(300);
+    const bar = await ev(() => ({
+      q: $('q-creatives').value,
+      boxes: [...document.querySelectorAll('.tbar .fbox .lbl')].map(l => l.textContent),
+      clear: $('clear-creatives').hidden, lit: document.querySelectorAll('.tbar .fchip.on').length,
+    }));
+    expect(bar.q, 'search emptied').toBe('');
+    expect(bar.boxes, 'every box').toEqual(['Any value', 'Any value', 'Any value', 'Any value', 'Any value', 'Any time']);
+    expect([bar.clear, bar.lit], 'nothing lit, Clear all gone').toEqual([true, 0]);
+    expect(await ev(() => $('count-creatives').textContent), 'the whole list').toBe(all);
+  },
+});
+
+test({
+  id: 'FLT-06', journey: J, tags: ['smoke'],
+  title: 'The date filter is one menu: named periods down the left, the one calendar beside them',
+  given: 'The Deals listing',
+  when: 'Flight is opened, Running now is picked, then the menu is opened again',
+  then: 'The calendar and the periods share the menu; nothing is marked on the calendar until a range is picked; Running now is lit',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('agreements')); await wait(500);
+    await ev(() => togglePicker('d-deals')); await wait(300);
+    const first = await ev(() => ({
+      rail: [...document.querySelectorAll('#d-deals .drail .opt')].map(o => o.textContent.trim()),
+      cal: !!document.querySelector('#d-deals .plist .calgrid'),
+      marked: document.querySelectorAll('#d-deals .calgrid .edge').length,
+      foot: document.querySelector('#d-deals .calfoot').textContent.trim(),
+    }));
+    expect(first.rail, 'periods').toEqual(['Any time', 'Running now', 'Upcoming', 'Ended', 'Custom range']);
+    expect([first.cal, first.marked, first.foot], 'calendar beside, nothing marked').toEqual([true, 0, 'Pick the first day']);
+    await ev(() => [...document.querySelectorAll('#d-deals .drail .opt')].find(o => o.textContent.trim() === 'Running now').click());
+    await wait(300);
+    expect(await ev(() => $('d-deals').querySelector('.lbl').textContent), 'the box').toBe('Running now');
+    await ev(() => togglePicker('d-deals')); await wait(300);
+    expect(await ev(() => document.querySelector('#d-deals .drail .opt.on').textContent.trim()), 'lit').toBe('Running now');
+  },
+});
+
+test({
+  id: 'FLT-07', journey: J,
+  title: 'A report filter is the same control, and "is not" chosen first is kept, run and saved as { not }',
+  given: 'A saved report by property',
+  when: 'A Property filter is added, is not is chosen before any value, then Times of India is ticked and the report is run',
+  then: 'The menu opens by itself, the box reads "is not Times of India", the query holds { not: [toi] } and Times of India is gone from the rows',
+  async run({ ev, expect, wait }) {
+    await ev(() => openSavedById('rep_1010')); await wait(1500);
+    await ev(() => addFilter('property')); await wait(800);
+    expect(await ev(() => PICKERS.pkF_property?.open), 'opens on its values').toBeTruthy();
+    await ev(() => { fltOp('pkF_property', 'not'); fltTick('pkF_property', 'toi'); });
+    await wait(200);
+    expect(await ev(() => RP.q.filters.property), 'held').toEqual({ not: ['toi'] });
+    expect(await ev(() => $('pkF_property').querySelector('.lbl').textContent.replace(/\s+/g, ' ')), 'the box').toBe('is not Times of India');
+    expect(await ev(() => $('repRun').textContent.trim()), 'staged').toBe('Run report');
+    await ev(() => { closePickers(); return runReport(); });
+    await wait(800);
+    expect(await ev(() => RP.result.rows.some(r => r.keys[0] === 'Times of India')), 'left out').toBeFalsy();
+    expect(await ev(() => RP.result.rows.length), 'the rest stay').toBeAtLeast(3);
+  },
+});
+
+test({
+  id: 'FLT-08', journey: J, tags: ['smoke'],
+  title: 'Every menu is as wide as what it holds — a dial keeps its Custom … Set, a select keeps its notes',
+  given: 'A live L-band (cmp_1005) and the deal sheet',
+  when: 'The On screen dial is opened, then the deal sheet’s Payment terms',
+  then: 'Nothing in either menu runs past its edge, and no note is cut short',
+  async run({ ev, expect, wait }) {
+    const spill = id => ev(id => {
+      const p = document.getElementById(id).querySelector('.pickpanel'), pr = p.getBoundingClientRect();
+      const out = [...p.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > pr.right + 1; });
+      const cut = [...p.querySelectorAll('.kd, .nm')].filter(e => e.scrollWidth > e.clientWidth + 1);
+      return { out: out.map(e => e.textContent.trim().slice(0, 30)), cut: cut.map(e => e.textContent.trim()) };
+    }, id);
+    await ev(() => openCampaign('cmp_1005')); await wait(1200);
+    await ev(() => togglePicker('os-hold_s')); await wait(400);
+    expect(await spill('os-hold_s'), 'the dial').toEqual({ out: [], cut: [] });
+    expect(await ev(() => !!document.querySelector('#os-hold_s .custom button')), 'Set is there').toBeTruthy();
+    await ev(() => { closePickers(); editAgreement('ag_1006'); }); await wait(900);
+    await ev(() => togglePicker('agTerms')); await wait(400);
+    expect(await spill('agTerms'), 'payment terms').toEqual({ out: [], cut: [] });
+  },
+});
