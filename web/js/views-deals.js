@@ -45,8 +45,16 @@ function paintDeals() {
 
 /* THE DEAL PAGE. A deal moves forward only (8 Dec 2026): it takes bookings while draft or live; Close
    ends it once nothing on it can still run (greyed, with what is in the way, until then); Cancel stops
-   everything on it today. Edit deal stays open after either — a late PO is ordinary. Its history sits
-   under its campaigns, like a campaign's. */
+   everything on it today. Edit deal stays open after either — a late PO is ordinary. Its terms and its
+   history sit in the right rail beside its campaigns, as a campaign's do (9 Dec 2026, user call). */
+const dealTerms = a => [
+  ['Advertiser', `${a.advertiser}${a.agency ? ` · via ${a.agency}` : a.category ? ` · ${a.category}` : ''}`],
+  ['Flight', `${fmtDate(a.starts)} – ${fmtDate(a.ends)}`],
+  ['Value', `<span title="${money(a.value)}">₹${lk(a.value)}</span>${a.rate_type ? ` · ${esc(rateName(a.rate_type))}` : ''}`, true],
+  ['PO', a.po_number || 'Not yet'],
+  ['Payment', a.payment_terms || '—'],
+  ['Contact', [a.contact_name, a.contact].filter(Boolean).join(' · ') || '—'],
+];
 const dealOpen = a => a.status === 'draft' || a.status === 'live';
 const canStillRun = c => !['ended', 'cancelled', 'complete'].includes(c.status) && c.flight.ends >= today();
 
@@ -95,12 +103,23 @@ async function viewAgreement() {
       ${dealOpen(a) ? `<button class="btn" onclick="buildCampaign('${a.id}')">Add campaign</button>` : ''}
       ${dealMoreHtml(a, cs)}
     </div>
-    ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
-      fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'ended', 'cancelled', 'no creative', 'not placed']) }] }) : ''}
-    <div class="card">
-      <div id="list-campaigns"></div>
-    </div>
-    ${historyCardHtml(a.history)}`;
+    <div class="cpage deal">
+      <div class="cp-main">
+        ${cs.length > 2 ? toolbarHtml('campaigns', { placeholder: 'Search campaigns…', dates: 'flight',
+          fields: [{ k: 'status', name: 'Status', options: STATUS_OPTS(['draft', 'live', 'paused', 'complete', 'ended', 'cancelled', 'no creative', 'not placed']) }] }) : ''}
+        <div class="card">
+          <div id="list-campaigns"></div>
+        </div>
+      </div>
+      <div class="cside">
+        <div class="card csec">
+          <div class="eyebrow">Terms</div>
+          <div class="downs">${dealTerms(a).map(([k, v, raw]) =>
+            `<span class="dk">${esc(k)}</span><span class="dv">${raw ? v : esc(v)}</span>`).join('')}</div>
+        </div>
+        ${historyCardHtml(a.history)}
+      </div>
+    </div>`;
   CAMPS = cs;
   REPAINT.campaigns = paintCampaignList;
   paintCampaignList();
@@ -124,7 +143,7 @@ function paintCampaignList() {
             <td>${rowLink(`#campaign/${c.id}`, `<b>${esc(c.name)}</b>`)}
               <div class="smallnote ell">${esc(readbackOf(c.targeting) || 'Everything')}</div></td>
             <td>${esc(formatName(c.format))}<div class="smallnote">${esc(scheduleLine(c))}</div></td>
-            <td>${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</td>
+            <td class="dates">${fmtDate(c.flight.starts)} – ${fmtDate(c.flight.ends)}</td>
             <td>${c.deal_type === 'impressions'
               ? `<span title="${num(c.goal)}">${lk(c.goal)} impressions</span>`
               : 'Exclusive'}</td>

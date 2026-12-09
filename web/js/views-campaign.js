@@ -74,9 +74,9 @@ async function viewCampaign() {
           <div class="downs">${campTerms(c, ag).map(([k, v, raw]) =>
             `<span class="dk">${esc(k)}</span><span class="dv">${raw ? v : esc(v)}</span>`).join('')}</div>
         </div>
+        ${historyCardHtml(c.history)}
       </div>
-    </div>
-    ${historyCardHtml(c.history)}`;
+    </div>`;
   paintCampStage();
   paintDelivery(c);
   // arrived from the room's Add creative: open the library once, then forget it so a repaint does not
@@ -454,7 +454,9 @@ function spark(series, countedTo) {
 
 /* HISTORY IS THE LAST THING ON EVERY RECORD (8 Dec 2026, user review — it sat in the campaign page's
    right rail, at the foot of the deal page, and in a different grammar in the creative's sheet). One
-   card, full width, after everything else on the page; the sheet ends on the same rows. */
+   card in one grammar everywhere; the sheet ends on the same rows. 9 Dec 2026 (user call): back in the
+   RIGHT RAIL, as the Player Console's record pages carry theirs — the last card of the rail, under the
+   facts, never a full-width band under the page. */
 const historyCardHtml = list => `<div class="card csec rec-hist">
     <div class="eyebrow">History</div>
     ${historyHtml(list)}

@@ -735,7 +735,7 @@ test({
     expect(row.state, 'read and checked').toBe('checked');
     expect([row.format, row.type, row.h, row.w >= 1920, row.ok], 'a strip, as a strip').toEqual(['ticker', 'image/png', 120, true, true]);
     expect(row.labels, 'the strip checks').toEqual(['File type', 'File size', 'Height', 'Width', 'Colour']);
-    expect([row.name, row.text], 'named by the line, which it keeps').toEqual([line.slice(0, 60), line]);
+    expect([row.name, row.text], 'named by the line, which it keeps — the 60-character cut trimmed (9 Dec UAT F2)').toEqual([line.slice(0, 60).trim(), line]);
     await ev(() => upSetAdvertiser('page', 'adv_1001'));
     await ev(() => upSave('page'));
     await wait(2500);

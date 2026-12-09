@@ -69,7 +69,7 @@ async function upAdd(id, files) {
 const newRow = (u, file) => ({ key: `r${++u.seq}`, raw: file, url: null, meta: { name: file.name, bytes: file.size },
   // a long file name is cut to the 60 a creative's name may hold — shown in its field, with its count;
   // a strip the console drew from a typed line is named by the line
-  name: u.mode === 'replace' ? u.creative.name : (file.tickerText || file.name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 60),
+  name: u.mode === 'replace' ? u.creative.name : (file.tickerText || file.name.replace(/\.[a-z0-9]+$/i, '')).slice(0, 60).trim(),
   text: file.tickerText || null,
   state: 'reading', format: null, fits: null, checks: null, trackers: [], progress: 0, details: blankDetails() });
 
@@ -288,7 +288,7 @@ function tkDraw(text) {
 function tkAdd() {
   const text = TK.text, id = TK.id;
   if (!text || !TK.canvas || !UPLOADERS[id]) return;
-  const slug = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ticker';
+  const slug = text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ticker';
   TK.canvas.toBlob(blob => {
     const file = new File([blob], `${slug}.png`, { type: 'image/png' });
     file.tickerText = text;

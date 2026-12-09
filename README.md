@@ -284,9 +284,13 @@ Clicking any campaign row opens its page: what airs, the terms, delivery, and th
 did what, when, newest first. Booking, activating, pausing, resuming and every
 edit record themselves. Delivery already counted is never altered by an edit.
 
-**History is the last thing on every record** (8 Dec 2026, user review: "at some place it's below, at some
-place it's in the right"): a full-width card at the foot of the deal page and the campaign page — never in
-a rail — and the last section of a creative's sheet, in the same timeline rows everywhere.
+**History is the last card of the right rail on every record** (8 Dec 2026, user review: "at some place
+it's below, at some place it's in the right" — one place, one grammar; 9 Dec 2026, user call: that place is
+the right rail, as the Player Console's record pages carry theirs): under the deal's Terms on the deal page,
+under Delivery and Terms on the campaign page, and the last section of a creative's sheet, in the same
+timeline rows everywhere. The deal page is the same grid as the campaign's (9 Dec 2026): its campaigns keep
+most of the width, and a 400 px rail carries its terms — advertiser (via the agency), flight, value and
+rate, PO, payment terms, contact — then its history.
 
 ## Running an overlay on live (8 Dec 2026)
 
@@ -455,7 +459,7 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
   days left) next to **Averaging** (over the whole days counted — arithmetic, never a forecast); for a
   spot, **Watched to the end** and its rate; where a creative opens a website, **Taps** and CTR. The
   trend's foot says when the counts were read; today's bar is marked so far.
-- **History** — the last card, full width under both columns, initials in a circle beside each name:
+- **History** — the rail's last card, under Terms (9 Dec 2026), initials in a circle beside each name:
   names what moved — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even →
   Weighted`, `Weight X 50% → 70%` (the weight as its row showed it, an even one included; only beside
   another creative, before and after), `Limits X none → Only Times of India`, `On screen 10 s → 30 s`,

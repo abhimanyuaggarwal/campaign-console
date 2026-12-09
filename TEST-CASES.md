@@ -104,7 +104,7 @@ inherits what the one before it booked.
 
 | ID | Case | Given | When | Then | Starts from | Where |
 |---|---|---|---|---|---|---|
-| **CON-01** | History is the last thing on every record — a full-width card on the deal and the campaign, the same rows at the foot of the creative’s sheet | The Arena deal, the Arena banner on it, and the Freshfizz L-band creative | Each is opened | On both pages History is the last card and spans the page, never in the right rail; the sheet ends on History in the same timeline rows | `demo` | Console |
+| **CON-01** | History is the last card of the right rail on every record — under the deal’s terms, under the campaign’s delivery and terms — and the same rows end the creative’s sheet | The Arena deal, the Arena banner on it, and the Freshfizz L-band creative | Each is opened | On both pages History is the rail’s last card, beside the main column, never a band under the page; the sheet ends on History in the same timeline rows | `demo` | Console |
 
 ## Contract — what the platform promises
 
@@ -350,7 +350,7 @@ inherits what the one before it booked.
 - **CP-19** — An edit cannot put another advertiser’s creative on a campaign
 - **CP-20** — A campaign that has delivered is ended from ⋯, never removed; one that never delivered is removed
 - **CHG-01** — The editor’s list before Save is exactly what the history keeps
-- **CON-01** — History is the last thing on every record — a full-width card on the deal and the campaign, the same rows at the foot of the creative’s sheet
+- **CON-01** — History is the last card of the right rail on every record — under the deal’s terms, under the campaign’s delivery and terms — and the same rows end the creative’s sheet
 - **INV-01** — Inventory is properties, viewing and time — never people
 - **DEAL-01** — A deal keeps the billing facts an insertion order carries
 - **DEAL-03** — A flight stays inside its deal — booking past the deal’s end is refused with both dates
