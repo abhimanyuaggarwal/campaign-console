@@ -339,8 +339,8 @@ test({
   id: 'TRF-09', journey: J,
   title: 'The editor draws the run the way the campaign page does — the Schedule, lettered rows with arrows and Limits, the carousel’s turn beside the rotation, the 30-minute view',
   given: 'The Arena banner with two creatives, in sequence, 30 s on screen, opened in Edit campaign',
-  when: 'Carousel is picked, Also on cue switched on, then the time on screen cut to 15 s',
-  then: 'Rows read A, B with ↑↓ and Open · Limits · Swap · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; at 15 s the editor says it fits one turn, in the controls’ units',
+  when: 'Carousel is picked, Also on cue switched on; then back in sequence the time on screen is cut to 15 s and Carousel picked again',
+  then: 'Rows read A, B with ↑↓ and Open · Limits · Swap · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; a carousel picked over 15 s takes the 5 s turn by itself (3 turns of 5 s) — the editor never shows a carousel that does not fit (F1, O7)',
   async run({ ev, expect, wait, api }) {
     const c = (await api.get('/v2/campaigns/cmp_1007')).body;
     await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'order', exposure: { ...c.exposure, hold_s: 30 } });
@@ -362,9 +362,13 @@ test({
     await ev(() => [...document.querySelectorAll('#secCreatives button')].find(b => b.textContent.trim() === 'Also on cue').click());
     await wait(300);
     expect(await ev(() => B.exposure.on_cue), 'a yes, not a word').toBe(true);
+    await ev(() => setRotation('order'));
     await ev(() => setDial('hold_s', 15));
+    await ev(() => setRotation('carousel'));
     await wait(300);
-    expect(await ev(() => document.querySelector('#secCreatives .cvrline')?.textContent || ''), 'too short').toContain('On screen 15 s fits one 10 s turn');
+    expect(await ev(() => [B.exposure.hold_s, B.exposure.flip_s]), 'the turn fits the hold by itself').toEqual([15, 5]);
+    expect(await ev(() => document.querySelector('#secCreatives .tl-foot')?.textContent || ''), 'the view').toContain('3 turns of 5 s in each');
+    expect(await ev(() => /fits one/.test(document.querySelector('#secCreatives .cvrline')?.textContent || '')), 'nothing to warn about').toBe(false);
   },
 });
 
@@ -451,5 +455,66 @@ test({
     expect([two.off, two.why], 'greyed under the daypart').toEqual([true, dp.words]);
     const cue = await api.post('/v2/campaigns/cmp_1007/cue', { property: 'toi', live_kind: 'fast' });
     expect([cue.status, cue.body.error], 'the server holds the same line').toEqual([422, 'CUE_OUTSIDE_WINDOW']);
+  },
+});
+
+test({
+  id: 'TRF-15', journey: J,
+  title: 'A hold typed under what a carousel’s turns need is kept at two turns, and says why — on the page and in the editor',
+  given: 'The Arena banner with two creatives on a carousel showing each for 5 s',
+  when: 'On screen is typed as 7 on the page, then as 8 in the editor',
+  then: 'Both land on 10 s with “Each for 5 s needs 10 s or more” — on the page it rides the receipt of the save; the page saved 10; a typed 3 off a carousel is kept at the dial’s own floor, 5 s, with the plain bounds',
+  async run({ ev, expect, wait, api }) {
+    await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'carousel',
+      exposure: { first_at_s: 30, hold_s: 15, gap_s: 300, on_cue: false, flip_s: 5 } });
+    await ev(() => openCampaign('cmp_1007'));
+    await wait(1500);
+    await ev(() => campExposure('hold_s', 7));
+    await wait(1200);
+    expect(await ev(() => document.querySelector('.toast')?.textContent), 'said on the page, on the receipt').toBe('Saved — On screen 15 s → 10 s · Each for 5 s needs 10 s or more');
+    expect((await api.get('/v2/campaigns/cmp_1007')).body.exposure.hold_s, 'saved at two turns').toBe(10);
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    await ev(() => setDial('hold_s', 8));
+    await wait(300);
+    expect(await ev(() => [B.exposure.hold_s, document.querySelector('.toast')?.textContent]), 'kept in the editor').toEqual([10, 'Each for 5 s needs 10 s or more']);
+    await ev(() => setRotation('even'));
+    await ev(() => setDial('hold_s', 3));
+    await wait(300);
+    expect(await ev(() => [B.exposure.hold_s, document.querySelector('.toast')?.textContent]), 'off a carousel, the dial’s own floor').toEqual([5, '5 s – 2 min only']);
+  },
+});
+
+test({
+  id: 'TRF-16', journey: J,
+  title: 'A ticker has a Direction dial — greyed with the reason while it flips — said in the history in its own words',
+  given: 'A ticker booked on the Freshfizz deal with its ready strip',
+  when: 'Its page is opened; Direction is set to Left to right; Motion is set to Flip',
+  then: 'Direction reads Right to left │ Left to right beside Motion; the change saves with a receipt and the history line “Direction Right to left → Left to right”; on Flip both choices grey under “Only a crawl has a direction”; the serve answer carries the direction',
+  async run({ ev, expect, wait, api }) {
+    const r = await api.post('/v2/agreements/ag_1004/campaigns', { name: 'QA — ticker direction', format: 'ticker', placement: 'crawl',
+      deal_type: 'impressions', goal: 50000, targeting: { properties: ['toi'], streams: ['fast'] },
+      flight: { starts: (await api.get('/v2/campaigns')).body.today, ends: '2026-12-20' }, creatives: [{ creative_id: 'cr_1020' }] });
+    expect(r.status, 'booked').toBe(201);
+    const booked = r.body.campaign || r.body, id = booked.id;
+    expect(booked.exposure.direction, 'the default').toBe('rtl');
+    await ev(i => openCampaign(i), id);
+    await wait(1500);
+    const dial = () => ev(() => {
+      const d = [...document.querySelectorAll('#campOnScreen .os-dial')].find(x => x.querySelector('.k')?.textContent === 'Direction');
+      return { opts: [...d.querySelectorAll('.seg button')].map(b => b.textContent.trim() + (b.classList.contains('on') ? '*' : '') + (b.disabled ? '(off)' : '')), why: d.querySelector('.cp-why')?.textContent || null };
+    });
+    expect(await dial(), 'the dial').toEqual({ opts: ['Right to left*', 'Left to right'], why: null });
+    await ev(() => campExposure('direction', 'ltr'));
+    await wait(1200);
+    expect(await ev(() => document.querySelector('.toast')?.textContent), 'the receipt').toBe('Saved — Direction Right to left → Left to right');
+    const c = (await api.get(`/v2/campaigns/${id}`)).body;
+    expect(c.exposure.direction, 'saved').toBe('ltr');
+    expect(c.history.at(-1).changes, 'the history').toEqual(['Direction Right to left → Left to right']);
+    await ev(() => campExposure('motion', 'flip'));
+    await wait(1200);
+    expect(await dial(), 'greyed while it flips').toEqual({ opts: ['Right to left(off)', 'Left to right*(off)'], why: 'Only a crawl has a direction' });
+    const bad = await api.patch(`/v2/campaigns/${id}`, { exposure: { ...c.exposure, direction: 'up' } });
+    expect(bad.status, 'refused by name').toBe(422);
   },
 });

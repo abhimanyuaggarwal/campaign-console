@@ -229,7 +229,8 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
   longer than the hold, a property no creative may run on); **Rotation** (greyed with the reason beside
   it; a carousel adds **Each for**; `On screen 15 s fits one 10 s turn — keep it up 20 s or more`; on a
   carousel the holds too short for its two turns grey in **On screen** — `Each for 5 s needs 10 s or more`);
-  **Schedule** — First at · On screen · Repeats every · Motion (ticker) · On cue, and the view right
+  **Schedule** — First at · On screen · Repeats every · Motion and Direction (ticker; Direction greys on
+  Flip) · On cue, and the view right
   under them (`6 showings in a 30-minute view`); **In the player** — **Position** (a fact; the rail's
   player draws it). A spot's section is **Creatives & breaks**: its third step is **Breaks** (9 Dec
   2026) — Pre-roll as the fact, Mid-roll and Post-roll as the choice (post-roll greyed `Only Special Live
@@ -237,7 +238,7 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
   Save changes. The rail's list says each change in the words the history will
   keep, line for line (CHG-01): `Goal 20L → 25L`, `Properties + Navbharat Times`, `Streams + Live
   Streams`, `Daypart All day → Evening`, `Days Every day → Weekdays`, `On screen 10 s → 15 s`, `Creative
-  added: X`, `Limits X none → Only Times of India`, `Rotation Even → Sequential`. **Undo changes** sits
+  added: X`, `Limits X none → Only Times of India`, `Rotation Even → Sequential` — in the order the changes were made, never by field (9 Dec 2026, O5 of the run-card UAT): a change undone by hand gives its place up, and the history reads the same order (CHG-12). **Undo changes** sits
   on that list and puts everything on it back to the campaign as saved; it shows only once something
   moved, and only on an edit — the one with a saved state to go back to (9 Dec 2026, third walkthrough:
   it sat on the Schedule and undid only the schedule while the list beside it named three changes;
@@ -455,8 +456,8 @@ campaign keeps only ⋯ (8 Dec 2026):
   player between them, "disjointed, too difficult to see the flow and the connection"; now the card reads
   Creatives → Rotation → Schedule → In the player, a step's name on the left and its controls on the
   right, `run.js runFlowHtml`, the editor's Creatives & schedule section the same) — **First at · On
-  screen · Repeats every** (pickers in the controls' units — `30 s`, `5 min` — with Custom), **Motion**
-  for a ticker, **On cue** (`Timed only │ Also on cue`), each saved as it is picked. Right under the dials
+  screen · Repeats every** (pickers in the controls' units — `30 s`, `5 min` — with Custom; a Custom hold typed under a carousel's two turns is kept at the two turns and the receipt says why — `Saved — On screen 15 s → 10 s · Each for 5 s needs 10 s or more` — 9 Dec 2026, O7), **Motion** and **Direction**
+  for a ticker (`Right to left │ Left to right`; Direction greys on Flip — `Only a crawl has a direction` — 9 Dec 2026, O6), **On cue** (`Timed only │ Also on cue`), each saved as it is picked. Right under the dials
   that draw it, a **30-minute view** drawn from those numbers: each showing at its second, carrying the
   creatives the rotation puts there (`A`, `B` in turn; `A/B` for a weighted or even draw; a carousel's
   turns), and a foot that says it (`4 showings in a 30-minute view · 3 turns of 10 s in each`, `· A 70% ·

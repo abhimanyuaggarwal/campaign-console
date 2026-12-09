@@ -178,14 +178,19 @@ function dialPickerHtml(c, k, h, { why } = {}) {
       <button class="btn ghost small" onclick="${h.dial}('${k}',Number($('cu-${k}').value))">Set</button></div>` : '');
 }
 
-// a typed number is kept inside the dial's bounds, and says so when it was moved
-function clampDial(format, k, v) {
-  const sp = (S.exposure || {})[format]?.[k];
+// a typed number is kept inside the dial's bounds, and says so when it was moved; on a carousel with two
+// or more creatives the hold's floor is two turns (9 Dec 2026 UAT, O7 — the menu greyed, the Custom field could not)
+function clampDial(c, k, v, many) {
+  const sp = (S.exposure || {})[c.format]?.[k];
   if (typeof v !== 'number' || !sp || sp.min == null) return v;
   const n = Math.round(v);
   if (!Number.isFinite(n)) return null;
-  const out = Math.min(sp.max, Math.max(sp.min, n));
-  if (out !== n) toast(`${secShort(sp.min)} – ${secShort(sp.max)} only`, true);
+  const turns = k === 'hold_s' && many && c.rotation === 'carousel' && c.exposure?.flip_s ? c.exposure.flip_s * 2 : 0;
+  const lo = Math.max(sp.min, turns);
+  const out = Math.min(sp.max, Math.max(lo, n));
+  // `said`: why it was moved, for the receipt of a save that follows (the page saves at once)
+  clampDial.said = out === n ? '' : turns && n < turns ? `Each for ${secShort(c.exposure.flip_s)} needs ${secShort(turns)} or more` : `${secShort(sp.min)} – ${secShort(sp.max)} only`;
+  if (clampDial.said) toast(clampDial.said, true);
   return out;
 }
 
@@ -218,6 +223,8 @@ function onScreenDialsHtml(c, ended, h, { cue, many } = {}) {
       ${dial('hold_s', 'On screen', holdWhy)}
       ${dial('gap_s', 'Repeats every')}
       ${spec.motion ? seg('motion', 'Motion', [['crawl', 'Crawl'], ['flip', 'Flip']]) : ''}
+      ${spec.direction ? seg('direction', 'Direction', [['rtl', 'Right to left'], ['ltr', 'Left to right']],
+        () => (e.motion === 'flip' ? 'Only a crawl has a direction' : '')) : ''}
       ${spec.on_cue ? seg('on_cue', 'On cue', [[false, 'Timed only'], [true, 'Also on cue']], null, cue) : ''}
     </div>`;
 }
@@ -373,6 +380,7 @@ const CHANGE_DIALS = [
   ['first_at_s', 'First at', secShort], ['hold_s', 'On screen', secShort], ['gap_s', 'Repeats every', secShort],
   ['on_cue', 'On cue', v => (v ? 'Also on cue' : 'Timed only')], ['flip_s', 'Each for', secShort],
   ['motion', 'Motion', v => (v === 'flip' ? 'Flip' : 'Crawl')],
+  ['direction', 'Direction', v => (v === 'ltr' ? 'Left to right' : 'Right to left')],
   // a spot's breaks and skip (9 Dec 2026) — server.js DIAL_LINE says the same
   ['midroll', 'Mid-roll', v => (v ? 'On the stream’s markers' : 'No')],
   ['postroll', 'Post-roll', v => (v ? 'When the event ends' : 'No')],

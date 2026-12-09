@@ -136,9 +136,9 @@ const campFile = id => (CAMP?.creatives || []).find(a => a.creative_id === id)?.
    campaign it is on air at once — while the history that records it sits at the foot of the page. So
    each save ends on one quiet receipt naming what moved, in the history's words — one line, the first
    change and how many more (a pill is two seconds; the history has the rest). */
-function savedToast(r) {
+function savedToast(r, tail = '') {
   const ch = r.body?.changes || [];
-  if (ch.length) toast(`Saved — ${ch[0]}${ch.length > 1 ? ` +${ch.length - 1}` : ''}`);
+  if (ch.length) toast(`Saved — ${ch[0]}${ch.length > 1 ? ` +${ch.length - 1}` : ''}${tail ? ` · ${tail}` : ''}`);
 }
 
 async function saveCampCreatives(list) {
@@ -238,11 +238,11 @@ function campCueOpts(c, ended) {
 
 async function campExposure(k, v) {
   closePickers();
-  v = clampDial(CAMP.format, k, v);
+  v = clampDial(CAMP, k, v, (CAMP.creatives || []).filter(a => a.file).length > 1);
   if (v === null || CAMP.exposure?.[k] === v) return;
   const r = await API.campaigns.update(CAMP.id, { exposure: { ...CAMP.exposure, [k]: v } });
   if (!r.ok) { toast(r.body?.hint || 'Could not change the schedule', true); return render(); }
-  await refresh(); render(); savedToast(r);
+  await refresh(); render(); savedToast(r, clampDial.said);   // a moved value says why on its receipt
 }
 
 /* SHOW NOW — the moment trigger (8 Dec 2026, user call). One place it runs: one button. Several: the

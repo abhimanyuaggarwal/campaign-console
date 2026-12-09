@@ -64,7 +64,7 @@ What the player does with it:
 1. Shows it at `first_at_s` seconds after the viewer arrives (never over a break), holds `hold_s`
    seconds, removes it, asks again `gap_s` seconds after the first showing.
 2. A clip loops to fill the hold; the poster is the fallback. A ticker strip crawls at the house speed
-   (200 px/s on a 1920 frame, 40 px clear at the loop seam). **Typed text is not served** in phase 1.
+   (200 px/s on a 1920 frame, 40 px clear at the loop seam), right to left unless `direction` says `ltr`. **Typed text is not served** in phase 1.
 3. Hides the overlay while any ad plays, and answers `ad_playing: true` meanwhile.
 4. **`exclusive_session: true` → no other ad in this session** — no break fill, no out-stream banner —
    for the **whole session** (confirmed by product, 1 Nov). Hiding the overlay while an ad plays is the

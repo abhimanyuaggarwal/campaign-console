@@ -281,6 +281,10 @@ export const EXPOSURE_DIALS = [
   { id: 'motion', group: 'how', name: 'Motion', kind: 'choice', only: ['ticker'],
     labels: { crawl: 'Crawl', flip: 'Flip' },
     what: 'A line that holds still is easier to read.' },
+  // 9 Dec 2026 (UAT O6): the spec always carried it; now it is a dial — only a crawl has one
+  { id: 'direction', group: 'how', name: 'Direction', kind: 'choice', only: ['ticker'],
+    labels: { rtl: 'Right to left', ltr: 'Left to right' },
+    what: 'A crawl travels right to left, the way a line is read; left to right for a script read that way.' },
 
   /* ---- a spot's breaks and skip (9 Dec 2026, user call) ----
      Mid-roll and post-roll are taken on the stream's own markers, never timed by the console; post-roll

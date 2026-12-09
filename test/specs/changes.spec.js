@@ -50,9 +50,11 @@ test({
       'Rotation Even → Sequential',
     ]);
     await wait(1800);   // the zone check answers before Save is live
+    const was = (await api.get('/v2/campaigns/cmp_1007')).body.history.length;
     await ev(() => act('save'));
-    await wait(1800);
-    expect((await api.get('/v2/campaigns/cmp_1007')).body.history.at(-1).changes, 'the history, line for line').toEqual(listed);
+    let hist = [];   // the save re-runs the clash check first; wait for the entry, not a fixed time
+    for (let i = 0; i < 20 && hist.length <= was; i++) { await wait(400); hist = (await api.get('/v2/campaigns/cmp_1007')).body.history; }
+    expect(hist.at(-1).changes, 'the history, line for line').toEqual(listed);
   },
 });
 
@@ -138,7 +140,7 @@ test({
   title: 'Undo changes sits on the list of what moved and puts all of it back — and is there only once something moved',
   given: 'The Arena banner with its two creatives — 10 s on screen, weighted and even — opened in Edit campaign',
   when: 'On screen is set to 15 s, the first creative to 70% and the name edited; then Undo changes is pressed on the rail’s list',
-  then: 'No list and no undo at first, and never one on the Schedule; then the list names all four with Undo changes on it; after it, 10 s, 50/50 and the saved name are back, the name field reads it, and nothing is listed',
+  then: 'No list and no undo at first, and never one on the Schedule; then the list names all four, in the order they were made, with Undo changes on it; after it, 10 s, 50/50 and the saved name are back, the name field reads it, and nothing is listed',
   async run({ api, ev, expect, wait }) {
     await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'share' });
     await ev(() => editCampaign('cmp_1007'));
@@ -147,8 +149,8 @@ test({
     expect(await undo(), 'nothing to undo').toBe(null);
     await ev(() => { setDial('hold_s', 15); bWeight('cr_1011', 70); const n = $('bName'); n.value = 'Arena — renamed'; n.dispatchEvent(new Event('input')); });
     await wait(400);
-    expect(await ev(() => changeList()), 'listed').toEqual(['Renamed to “Arena — renamed”', 'On screen 10 s → 15 s',
-      'Weight arena_banner 50% → 70%', 'Weight Arena banner (animated) 50% → 30%']);
+    expect(await ev(() => changeList()), 'listed, in the order they were made').toEqual(['On screen 10 s → 15 s',
+      'Weight arena_banner 50% → 70%', 'Weight Arena banner (animated) 50% → 30%', 'Renamed to “Arena — renamed”']);
     expect(await undo(), 'on the list').toBe('Undo changes');
     expect(await ev(() => !!document.querySelector('#secCreatives .bsh .link')), 'not on the Schedule').toBeFalsy();
     await ev(() => document.querySelector('#railDiff .chbox .link').click());
@@ -291,5 +293,27 @@ test({
     await ev(() => openCampaign('cmp_1007'));
     await wait(1500);
     expect(await foot(), 'even').toBe('6 showings in a 30-minute view · 50% each');
+  },
+});
+
+test({
+  id: 'CHG-12', journey: J,
+  title: 'The editor’s list reads in the order the changes were made, and a change undone gives its place up',
+  given: 'The Arena banner with its two creatives, opened in Edit campaign',
+  when: 'The rotation is set to Sequential, then On screen to 15 s, then the rotation back to Even, then to Weighted',
+  then: 'The list reads Rotation then On screen; with the rotation back as saved only On screen is listed; set again, Rotation comes after On screen — the place it had is gone. The history keeps the same lines in the record’s own order',
+  async run({ api, ev, expect, wait }) {
+    await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO });
+    await ev(() => editCampaign('cmp_1007'));
+    await wait(1800);
+    await ev(() => setRotation('order')); await wait(200);
+    await ev(() => setDial('hold_s', 15)); await wait(200);
+    expect(await ev(() => changeList()), 'rotation first').toEqual(['Rotation Even → Sequential', 'On screen 10 s → 15 s']);
+    await ev(() => setRotation('even')); await wait(200);
+    expect(await ev(() => changeList()), 'undone, gone').toEqual(['On screen 10 s → 15 s']);
+    await ev(() => setRotation('share')); await wait(200);
+    expect(await ev(() => changeList()), 'set again, after').toEqual(['On screen 10 s → 15 s', 'Rotation Even → Weighted']);
+    expect(await ev(() => [...document.querySelectorAll('#railDiff .difflist li')].map(x => x.textContent)), 'the rail reads the same')
+      .toEqual(['On screen 10 s → 15 s', 'Rotation Even → Weighted']);
   },
 });

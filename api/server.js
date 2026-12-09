@@ -928,7 +928,7 @@ const DIAL_LINE = {
   part: ['Part', v => ({ any: 'anywhere in the programme', first: 'first half only', second: 'second half only' })[v]],
   align: ['Align', v => `${v}`], width_pct: ['Width', v => `${v}%`], inset_pct: ['Inset', v => `${v}%`],
   band_h: ['Band', v => `${v} px`], speed_px_s: ['Speed', v => `${v} px/s`],
-  direction: ['Direction', v => (v === 'ltr' ? 'left to right' : 'right to left')], opacity: ['Backing', v => `${v}%`],
+  direction: ['Direction', v => (v === 'ltr' ? 'Left to right' : 'Right to left')], opacity: ['Backing', v => `${v}%`],
   entry: ['Entry', v => (v === 'none' ? 'cut' : v)],
 };
 // `turns`: both sides are carousels — Each for exists only there, so it is said only there (9 Dec 2026:

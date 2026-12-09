@@ -24,7 +24,7 @@ const BLANK = () => ({
   creatives: [], rotation: 'even', avail: null, opts: null, checking: false,
   editing: null, dupOf: null, status: null, delivered: 0, wasDraft: false, original: null,
   formatLocked: false, left: false, backTo: null, from: null, previewOf: null, moreOpen: null, shareOpen: false,
-  surfaces: null,
+  surfaces: null, changeSeq: null,
 });
 
 // a stored campaign, as the editor holds it
@@ -147,7 +147,13 @@ function changeList() {
     creative: id => S.creatives.find(c => c.id === id)?.name || id,
     property: id => invName('properties', id), platform: id => invName('platforms', id), day: fmtDate }));
   if (a.rotation !== b.rotation) out.push(rotationLine(a.rotation, b.rotation, b.exposure, rot));
-  return out;
+  // in the order they were made (9 Dec 2026 UAT, O5): a line keeps the place it took when it first appeared,
+  // and gives it up when it is undone. The history keeps the same lines in the record's fixed order.
+  const seen = (B.changeSeq ||= new Map()), key = l => l.split(' ').slice(0, 2).join(' ');
+  const now = new Set(out.map(key));
+  [...seen.keys()].forEach(k => { if (!now.has(k)) seen.delete(k); });
+  out.forEach(l => { if (!seen.has(key(l))) seen.set(key(l), seen.size); });
+  return out.sort((x, y) => seen.get(key(x)) - seen.get(key(y)));
 }
 
 /* UNDO CHANGES — on the list of what moved, and it puts all of it back to the campaign as saved (9 Dec

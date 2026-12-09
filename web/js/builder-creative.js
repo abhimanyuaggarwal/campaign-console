@@ -17,7 +17,7 @@ const bRows = () => B.creatives.map(a => ({ ...a, file: S.creatives.find(c => c.
 
 function setDial(k, v) {
   closePickers();
-  v = clampDial(B.format, k, v);
+  v = clampDial(bCamp(), k, v, B.creatives.length > 1);
   if (v === null || B.exposure?.[k] === v) return;
   B.exposure = { ...B.exposure, [k]: v };
   afterDelivery();
