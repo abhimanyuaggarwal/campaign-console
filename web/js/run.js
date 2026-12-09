@@ -215,7 +215,7 @@ function timelineHtml(c, list) {
   if (!times.length) return '<div class="smallnote">Never inside a 30-minute view</div>';
   const turns = turnsIn(e);
   const letters = n > 3 ? [`${LETTER(0)}–${LETTER(n - 1)}`] : list.map((_, i) => LETTER(i));
-  // what showing k carries, by letter: the rule, drawn — a draw afresh is shown as the choice it is
+  // what showing k carries, by letter: the rule, drawn — a weighted or even draw is shown as the choice it is
   const carries = k => (n < 2 ? [n ? 'A' : '—']
     : c.rotation === 'order' ? [LETTER(k % n)]
     : c.rotation === 'carousel' ? Array.from({ length: turns }, (_, i) => LETTER((k * turns + i) % n))
@@ -225,8 +225,8 @@ function timelineHtml(c, list) {
   const rule = n < 2 ? ''
     : c.rotation === 'order' ? 'in turn, then round again'
     : c.rotation === 'carousel' ? `${turns} turns of ${secShort(e.flip_s)} in each`
-    : c.rotation === 'share' ? `drawn afresh · ${list.map((a, i) => `${LETTER(i)} ${sm[a.creative_id]}%`).join(' · ')}`
-    : 'drawn afresh each showing';
+    : c.rotation === 'share' ? list.map((a, i) => `${LETTER(i)} ${sm[a.creative_id]}%`).join(' · ')
+    : `${Math.round(100 / n)}% each`;
   return `<div class="tline ${dense ? 'dense' : ''}" aria-label="A 30-minute view">
       <div class="tl-track">${times.map((t, k) => `<span class="tl-mark" style="left:calc(8px + (100% - 16px) * ${(t / VIEW).toFixed(4)})"
           title="${clockAt(t)} — on screen ${secShort(e.hold_s)}">${dense ? '' : carries(k).map(x => `<i>${x}</i>`).join('')}</span>`).join('')}</div>
@@ -238,7 +238,7 @@ function timelineHtml(c, list) {
 /* ---------- a creative's limits ----------
    Only on some properties, some screens, some days of the flight — the three that vary in practice.
    One sheet for both places (it used to open only from a weight's ✎, so only Weighted could reach it).
-   `ctx`: { name, flight, format, onDone(next) }. */
+   `ctx`: { name, flight, format, properties, platforms, onDone(next) }. */
 const LIM = { a: null, ctx: null };
 
 function limitsSheet(a, ctx) {
@@ -266,8 +266,9 @@ function paintLimits() {
           <button class="chip ${a.properties.includes(p.id) ? 'on' : ''}" onclick="limToggle('properties','${p.id}')">${esc(p.name)}</button>`).join('')}</div>
         <span class="hint">None picked: everywhere the campaign runs</span></div>
       <div class="field"><label>Only on these screens</label>
-        <div class="chips">${S.inv.platforms.filter(p => (f.platforms || []).includes(p.id)).map(p => `
-          <button class="chip ${a.platforms.includes(p.id) ? 'on' : ''}" onclick="limToggle('platforms','${p.id}')">${esc(p.name)}</button>`).join('')}</div></div>
+        <div class="chips">${limScreens(ctx, f, a).map(p => `
+          <button class="chip ${a.platforms.includes(p.id) ? 'on' : ''}" onclick="limToggle('platforms','${p.id}')">${esc(p.name)}</button>`).join('')}</div>
+        <span class="hint">None picked: every screen it is placed on</span></div>
       <div class="field"><label>Only between</label>
         ${pickerHtml('pkAttach', ATD.range ? `${fmtDate(ATD.range.starts)} – ${fmtDate(ATD.range.ends)}` : 'The whole flight',
           0, null, rangeCalHtml('attach'),
@@ -275,6 +276,16 @@ function paintLimits() {
     </div>
     <div class="sf"><button class="btn ghost" onclick="closeSheet()">Cancel</button>
       <button class="btn" onclick="limDone()">Done</button></div>`);
+}
+
+/* The screens a creative may be limited to: those the campaign is placed on (`ctx.platforms`, from its
+   surfaces), else those its ad type plays on — never a TV, which no overlay is drawn on and the server
+   refuses (9 Dec 2026: Connected TV was offered, then refused on Done). One already picked stays, so it
+   can be taken off. */
+const placedOn = s => [...new Set((s?.on || []).map(x => x.platform))];
+function limScreens(ctx, f, a) {
+  return S.inv.platforms.filter(p => a.platforms.includes(p.id) || (p.screen !== 'tv' && (f.platforms || []).includes(p.id)
+    && (!ctx.platforms?.length || ctx.platforms.includes(p.id))));
 }
 
 function limToggle(key, v) { toggleIn(LIM.a[key], v); paintLimits(); }
@@ -298,9 +309,16 @@ const CHANGE_DIALS = [
 ];
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-function dialLines(a = {}, b = {}) {
-  return CHANGE_DIALS.filter(([k, , w]) => w(a[k]) !== w(b[k])).map(([k, label, w]) => `${label} ${w(a[k])} → ${w(b[k])}`);
+// `turns`: both sides are carousels — Each for exists only there, so it is said only there (9 Dec 2026:
+// switching to Carousel said "Each for 10 s → 5 s", a 10 s nobody had seen)
+function dialLines(a = {}, b = {}, turns = false) {
+  return CHANGE_DIALS.filter(([k, , w]) => (k !== 'flip_s' || turns) && w(a[k]) !== w(b[k]))
+    .map(([k, label, w]) => `${label} ${w(a[k])} → ${w(b[k])}`);
 }
+
+// a rotation that becomes a carousel carries its turn in the same line
+const rotationLine = (a, b, e, name) =>
+  `Rotation ${name(a)} → ${name(b)}${b === 'carousel' && e?.flip_s ? `, each for ${secShort(e.flip_s)}` : ''}`;
 
 // a list that grew or shrank says what joined and what left; to or from "all" it says both sides
 function setLine(label, a = [], b = [], name) {
@@ -352,8 +370,11 @@ function creativeLines(before = [], after = [], n) {
   if (removed.length) out.push(`Creative removed: ${removed.map(n.creative).join(', ')}`);
   const stayed = now.filter(id => was.includes(id));
   if (stayed.join() !== was.filter(id => now.includes(id)).join()) out.push('Creatives reordered');
-  // on the ones that stayed: the weight, and where and when it may run
-  const pct = v => (v ? `${v}%` : 'even');
+  // on the ones that stayed: the weight as its row showed it (9 Dec 2026: the row read 50%, the line
+  // said "even"), and where and when it may run
+  const shown = list => (list.length > 1 ? shareMap(list).map : {});
+  const sharesBefore = shown(before), sharesAfter = shown(after);
+  const pct = (m, id) => (m[id] ? `${m[id]}%` : 'even');
   const limits = a => [
     a.properties?.length ? `Only ${a.properties.map(n.property).join(', ')}` : '',
     a.platforms?.length ? `Only ${a.platforms.map(n.platform).join(', ')}` : '',
@@ -361,8 +382,8 @@ function creativeLines(before = [], after = [], n) {
   ].filter(Boolean).join(' · ') || 'none';
   stayed.forEach(id => {
     const a = before.find(x => x.creative_id === id), b = after.find(x => x.creative_id === id);
-    // a weight means something only beside another creative
-    if (after.length > 1 && (a.share || 0) !== (b.share || 0)) out.push(`Weight ${n.creative(id)} ${pct(a.share)} → ${pct(b.share)}`);
+    // a weight means something only beside another creative — on both sides, as the row showed it
+    if (before.length > 1 && after.length > 1 && pct(sharesBefore, id) !== pct(sharesAfter, id)) out.push(`Weight ${n.creative(id)} ${pct(sharesBefore, id)} → ${pct(sharesAfter, id)}`);
     if (limits(a) !== limits(b)) out.push(`Limits ${n.creative(id)} ${limits(a)} → ${limits(b)}`);
   });
   return out;

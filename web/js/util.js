@@ -177,14 +177,17 @@ function scheduleLine(c) {
   if (!e) return '—';
   const move = e.motion ? ` · ${e.motion === 'flip' ? 'flip' : 'crawl'}` : '';
   const first = e.first_at_s ? ` · first at ${everyWords(e.first_at_s)}` : '';
-  const turns = c.rotation === 'carousel' ? ` · carousel ${e.flip_s}s each` : '';
-  return `${e.hold_s}s every ${everyWords(e.gap_s)}${first}${move}${turns}${e.on_cue ? ' · on cue' : ''}`;
+  // seconds as every control says them — "20 s", never "20s" (9 Dec 2026)
+  const turns = c.rotation === 'carousel' ? ` · carousel ${everyWords(e.flip_s)} each` : '';
+  return `${everyWords(e.hold_s)} every ${everyWords(e.gap_s)}${first}${move}${turns}${e.on_cue ? ' · on cue' : ''}`;
 }
 
 /* Where a campaign can actually be shown — the live players whose setup carries this console's line.
    Said per property: a property missing on every surface is named once; one missing only on its apps
    says which. */
-const PLATFORM_WORD = { desktop: 'web', mweb: 'mobile web', amp: 'AMP', android: 'Android', ios: 'iOS', ctv: 'TV' };
+// a screen is named as the inventory names it — the Limits sheet's chips say the same (9 Dec 2026:
+// this said "web, Android" where the sheet said "Desktop, Android app")
+const screenName = p => invName('platforms', p);
 function surfacesWords(s) {
   if (!s) return '';
   const line = s.slot === 'preroll' ? 'pre-roll line' : 'overlay line';
@@ -193,13 +196,13 @@ function surfacesWords(s) {
     return `<span class="warn">Nowhere — no ${line} on ${where.join(', ') || 'these properties'}</span>`;
   }
   const props = [...new Set(s.on.map(x => x.property))];
-  const plats = [...new Set(s.on.map(x => x.platform))].map(p => PLATFORM_WORD[p] || p);
+  const plats = [...new Set(s.on.map(x => x.platform))].map(screenName);
   const head = `${props.length === 1 ? esc(invName('properties', props[0])) : `${props.length} properties`} · ${plats.join(', ')}`;
   if (!s.off.length) return head;
   const byProp = {};
   for (const x of s.off) (byProp[x.property] ||= []).push(x.platform);
   const gaps = Object.entries(byProp).map(([p, ps]) => s.on.some(x => x.property === p)
-    ? `${esc(invName('properties', p))} ${ps.map(q => PLATFORM_WORD[q] || q).join(', ')}`
+    ? `${esc(invName('properties', p))} ${ps.map(screenName).join(', ')}`
     : esc(invName('properties', p)));
   return `${head}<br><span class="warn">Not on ${gaps.join('; ')} — no ${line}</span>`;
 }

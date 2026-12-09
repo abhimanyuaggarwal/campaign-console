@@ -206,20 +206,23 @@ runs → Review) became **one page** (decision 4). Four section cards, every one
 - **Schedule** — the campaign page's controls and 30-minute view, drawn by the same code (`run.js`;
   8 Dec 2026, walkthrough: the editor said "Delivery", "30 seconds" and a Frequency line where the page
   drew the view in `30 s`): First at · On screen · Repeats every · Motion (ticker) · On cue ·
-  **Position** (a fact), then the view (`6 showings in a 30-minute view`). **Undo changes** puts the
-  schedule back to where the edit started — the saved values, or the house defaults on a new campaign —
-  and shows only once something moved (it was a "Reset" to the house defaults, shown on every edit, that
-  switched a live campaign's cues off). A spot's section is **Pre-roll** with its facts instead.
+  **Position** (a fact), then the view (`6 showings in a 30-minute view`). A spot's section is
+  **Pre-roll** with its facts instead.
 - **Creatives** — the campaign page's rows: a letter each, the picture, the facts that bound it, the
-  weight edited on the row (Weighted), ↑↓ (Sequential, Carousel), and **Open · Limits · Remove**; the
+  weight edited on the row (Weighted), ↑↓ (Sequential, Carousel), and **Open · Limits · Swap · Remove**
+  (Swap keeps the place's weight and limits, as on the page — 9 Dec 2026); the
   rotation in the head (a carousel adds **Each for**), Add creative (the library sheet, Upload new
   inside it), and only the problems (a clip longer than the hold, a property no creative may run on, a
   carousel the hold cannot turn twice — `On screen 15 s fits one 10 s turn — keep it up 20 s or more`).
   Everything waits for Save changes. The rail's list says each change in the words the history will
   keep, line for line (CHG-01): `Goal 20L → 25L`, `Properties + Navbharat Times`, `Streams + Live
   Streams`, `Daypart All day → Evening`, `Days Every day → Weekdays`, `On screen 10 s → 15 s`, `Creative
-  added: X`, `Limits X none → Only Times of India`, `Rotation Even → Sequential`. The rail's player is
-  captioned with what it shows (`Preview · B · name`) once there are two.
+  added: X`, `Limits X none → Only Times of India`, `Rotation Even → Sequential`. **Undo changes** sits
+  on that list and puts everything on it back to the campaign as saved; it shows only once something
+  moved, and only on an edit — the one with a saved state to go back to (9 Dec 2026, third walkthrough:
+  it sat on the Schedule and undid only the schedule while the list beside it named three changes;
+  before that it was a "Reset" to the house defaults that switched a live campaign's cues off). The
+  rail's player is captioned with what it shows (`Preview · B · name`) once there are two.
 
 The **rail** beside them holds the answer: on an edit, the list of changes first (with what they
 cost: a goal under what is delivered, a flight ending in the past); then the zone — Already promised
@@ -398,7 +401,9 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
   facts that bound it (share, only-properties/screens/dates, a version waiting, the offer's last day —
   in the warning colour when it ends before the flight). Each row has **Open** (the creative's sheet:
   versions, Replace file, details) · **Limits** (only some properties, screens, days of the flight — on
-  every row in every rotation; it used to open only from a weight) · **Swap** (another takes its place; share, properties, screens and
+  every row in every rotation; it used to open only from a weight; the screens offered are the ones the
+  campaign is placed on, named as **Placed on** names them — never Connected TV, which no overlay is
+  drawn on and the server refuses; 9 Dec 2026) · **Swap** (another takes its place; share, properties, screens and
   dates belong to the place, so they stay) · **Remove** (asks first only when it was the last ready
   creative on a booked campaign — the one removal that takes it off air). **Add creative** opens the
   library sheet, which also offers **Upload new**. The **rotation** is a segmented control in the card's
@@ -417,13 +422,15 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
   screen · Repeats every** (pickers in the controls' units — `30 s`, `5 min` — with Custom), **Motion**
   for a ticker, **On cue** (`Timed only │ Also on cue`), and **Position** (the player's layout, a fact),
   each saved as it is picked. The editor draws the same controls (`run.js`). Under them a **30-minute view** drawn from those numbers: each showing at
-  its second, carrying the creatives the rotation puts there (`A`, `B` in turn; `A/B` drawn afresh; a
-  carousel's turns), and a foot that says it (`4 showings in a 30-minute view · 3 turns of 10 s in
-  each`). Arithmetic from the settings, never a count. A live overlay always has **Show now** here —
+  its second, carrying the creatives the rotation puts there (`A`, `B` in turn; `A/B` for a weighted or
+  even draw; a carousel's turns), and a foot that says it (`4 showings in a 30-minute view · 3 turns of
+  10 s in each`, `· A 70% · B 30%`, `· 50% each`). Arithmetic from the settings, never a count. A live overlay always has **Show now** here —
   greyed with `Needs Also on cue` beside it while it is timed only — and, while a cue is on air, `On air · Cricbuzz until
   14:32:10` beside the card's name (`on_air` on the campaign; see *Running an overlay on live*).
 - **Terms** — Deal (a link), Goal, Frequency (spots only — an overlay's schedule and position are on its
-  Schedule card), Streams, Properties, Placed on, Geo, Daypart.
+  Schedule card), Streams, Properties, Placed on (`2 properties · Desktop, Mobile web, AMP, Android app,
+  iOS app` — the inventory's names, the ones the Limits sheet uses), Geo, Daypart. Seconds read `20 s`
+  everywhere, the deal page's schedule line and the Creatives room's lengths included (9 Dec 2026).
 - **Delivery** — lakh with the exact figure on hover, the Campaigns room's bar with its due-by-today
   mark, the daily trend, **New report** (the room's own act — the deal page says the same, 8 Dec 2026,
   UAT polish: one room, one name). Under the bar, each with its micro-label and only where it
@@ -433,14 +440,17 @@ Pause), then two columns. An ended or cancelled campaign keeps only ⋯ (8 Dec 2
   trend's foot says when the counts were read; today's bar is marked so far.
 - **History** — the last card, full width under both columns, initials in a circle beside each name:
   names what moved — `Creative A → B`, `Creative added: X`, `Creative removed: X`, `Rotation Even →
-  Weighted`, `Weight X 50% → 70%` (only beside another creative), `Limits X none → Only Times of
-  India`, `On screen 10 s → 30 s`, `Each for 10 s → 15 s`, `On cue Timed only → Also on cue` (the
+  Weighted`, `Weight X 50% → 70%` (the weight as its row showed it, an even one included; only beside
+  another creative, before and after), `Limits X none → Only Times of India`, `On screen 10 s → 30 s`,
+  `Rotation Weighted → Carousel, each for 5 s` (the turn rides on the rotation's line), `Each for 10 s →
+  15 s` (only between two carousels — 9 Dec 2026: switching to Carousel said `Each for 10 s → 5 s`, a
+  10 s nobody had seen), `On cue Timed only → Also on cue` (the
   controls' own labels and units), `Goal 15L → 20L`, `Properties + Economic Times`, `Days Every day →
   Weekends`, `Shown on cue — Cricbuzz · Special Live`, flights as days.
 
 Every change saves at once through `PATCH /v2/campaigns/:id` and ends on one quiet receipt — the first
 thing that moved, in the history's words, and how many more (`Saved — On screen 20 s → 30 s`,
-`Saved — Weight A even → 70% +1`; walkthrough, 8 Dec 2026: on a live
+`Saved — Weight A 50% → 70% +1`, `Saved — Rotation Weighted → Carousel, each for 5 s`; walkthrough, 8 Dec 2026: on a live
 campaign a change is on air at once, and the history that records it sits below the fold) — the editor's own rules (this ad type, this
 advertiser, something that can still air; status re-derived). The library sheet and the upload sheet are
 one component shared with the editor's Creatives section (`pickCreatives`, `uploadCreatives`).
@@ -692,9 +702,9 @@ handful of consts read at load time.
 | `js/uploader.js` | The uploader itself — reading, checking and saving files (Save approves), the campaign step after saving; laid out as the inline sheet (builder, campaign page: column heads for all, the player beside) and as Replace in a creative's sheet |
 | `js/uploader-page.js` | **Creatives › Upload as a grid** (8 Dec 2026): Advertiser + Add to campaign fields, the per-type specs when empty, the bar (counts, or fill-all for the ticked rows), one row per file, a row's side sheet, and the hand-off to the campaign's Creatives & rotation card |
 | `js/dealform.js` | The deal sheet (insertion-order fields): New deal, and Edit deal with the deal in it (8 Dec 2026) |
-| `js/builder.js` | The campaign editor's core: state `B`, the ways in (new · edit · duplicate · from a creative), the head and its gate, the rail (changes, availability + fit card, player), book/save |
+| `js/builder.js` | The campaign editor's core: state `B`, the ways in (new · edit · duplicate · from a creative), the head and its gate, the rail (changes with Undo changes, availability + fit card, player), book/save |
 | `js/builder-where.js` | The Campaign section (ad type, name, sold as, goal, flight, days) and Targeting (properties, viewing, option gating) |
-| `js/builder-creative.js` | The editor's Schedule (with Undo changes) and Creatives sections (`run.js`'s pieces with the editor's acts, kept until Save), the problems line, the zone's sharing; the library and upload sheets the campaign page shares |
+| `js/builder-creative.js` | The editor's Schedule and Creatives sections (rows: Open · Limits · Swap · Remove) (`run.js`'s pieces with the editor's acts, kept until Save), the problems line, the zone's sharing; the library and upload sheets the campaign page shares |
 | `js/views-campaigns.js` | **The Campaigns room** — the book across every deal, four tabs, attention, New campaign (30 Nov 2026) |
 | `js/views-deals.js` | Deals listing, deal page (⋯ Edit deal · Close deal · Cancel deal, and its history — 8 Dec 2026), deal peek (a sheet) |
 | `js/views-campaign.js` | **The campaign page** (`go('campaign')`): Creatives & rotation managed in place (Add · Open · Limits · Swap · Remove, via `run.js`), Schedule (edited in place, the 30-minute view, Show now, what is on air), a receipt for every in-place save, terms, delivery, history last; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |

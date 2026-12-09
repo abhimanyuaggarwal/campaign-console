@@ -8,6 +8,7 @@ const H_EDIT = {
   rotate: 'setRotation', dial: 'setDial', move: 'moveAttach', weight: 'bWeight', show: 'selectPreview',
   acts: a => `<button class="link" onclick="peekCreative('${a.creative_id}')">Open</button>
     <button class="link" onclick="bLimits('${a.creative_id}')">Limits</button>
+    <button class="link" onclick="bSwap('${a.creative_id}')">Swap</button>
     <button class="link danger" onclick="dropAttach('${a.creative_id}')">Remove</button>`,
 };
 // the campaign as the editor holds it, and its rows carrying their library record — what run.js draws from
@@ -128,13 +129,6 @@ function sharingHtml() {
   </div>`;
 }
 
-/* UNDO CHANGES puts the schedule back to where this edit started — the campaign's saved values, or the
-   house defaults on a new one — and is there only once something moved (walkthrough, 8 Dec 2026: a
-   "Reset" to the house defaults showed on every edit and, pressed, switched a live campaign's cues off). */
-const dialsFrom = () => B.original?.exposure || defaultExposure(B.format) || {};
-const dialsMoved = () => !!B.exposure && dialLines(dialsFrom(), B.exposure).length > 0;
-function undoDials() { B.exposure = { ...dialsFrom() }; afterDelivery(); }
-
 /* The rail's player — big, animated, the selected creative under every current setting. */
 function paintHero() {
   const host = $('heroPrev');
@@ -160,7 +154,7 @@ function paintDeliverySec() {
       </div>`;
     return;
   }
-  el.innerHTML = `<div class="bsh"><h2>Schedule</h2>${dialsMoved() ? '<button class="link" onclick="undoDials()">Undo changes</button>' : ''}</div>
+  el.innerHTML = `<div class="bsh"><h2>Schedule</h2></div>
     ${B.exposure ? onScreenDialsHtml(bCamp(), false, H_EDIT) + timelineHtml(bCamp(), bRows()) : ''}`;
   restorePickers();
 }
@@ -311,6 +305,27 @@ function addAttach(id) {
   closePickers(); afterCreatives();
 }
 
+/* SWAP — one creative for another at the same place, keeping its weight and its limits (the campaign
+   page's Swap; 9 Dec 2026: the editor's rows had no Swap). An upload swaps its first file in and adds
+   any others after it. */
+function bSwap(id) {
+  const into = newId => B.creatives.map(a => (a.creative_id === id ? { ...a, creative_id: newId } : a));
+  const done = list => { B.creatives = list; afterCreatives(); };
+  pickCreatives({
+    format: B.format, advertiser_id: B.agreement.advertiser_id, advertiser: B.agreement.advertiser,
+    attached: B.creatives.map(a => a.creative_id), exposure: B.exposure, single: true,
+    title: `Swap ${S.creatives.find(c => c.id === id)?.name || ''} for…`, cta: () => 'Swap in',
+    onPick: ([newId]) => { B.previewOf = newId; done(into(newId)); },
+    onUpload: () => uploadCreatives({ format: B.format, advertiser_id: B.agreement.advertiser_id, advertiser: B.agreement.advertiser,
+      onSaved: list => {
+        if (!list.length) return;
+        const more = list.slice(1).map(c => c.id).filter(x => !B.creatives.some(a => a.creative_id === x));
+        B.previewOf = list[0].id;
+        done(fitShares([...into(list[0].id), ...more.map(blankAttach)], more));
+      } }),
+  });
+}
+
 function dropAttach(id) { B.creatives = fitShares(B.creatives.filter(a => a.creative_id !== id)); afterCreatives(); }
 
 function setRotation(r) {
@@ -334,6 +349,6 @@ function bLimits(id) {
   const a = B.creatives.find(x => x.creative_id === id);
   const c = S.creatives.find(x => x.id === id);
   if (!a || !c) return;
-  limitsSheet(a, { name: c.name, flight: B.flight, format: B.format, properties: pickedProps(),
+  limitsSheet(a, { name: c.name, flight: B.flight, format: B.format, properties: pickedProps(), platforms: placedOn(B.surfaces),
     onDone: next => { Object.assign(a, next); afterCreatives(); } });
 }

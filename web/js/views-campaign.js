@@ -230,7 +230,7 @@ function campLimits(id) {
   const a = attachmentsOf(CAMP).find(x => x.creative_id === id);
   if (!a) return;
   limitsSheet(a, { name: campFile(id)?.name || '', flight: CAMP.flight, format: CAMP.format,
-    properties: CAMP.targeting?.properties || [],
+    properties: CAMP.targeting?.properties || [], platforms: placedOn(CAMP.surfaces),
     onDone: next => saveCampCreatives(attachmentsOf(CAMP).map(x => (x.creative_id === id ? next : x))) });
 }
 

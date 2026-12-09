@@ -923,10 +923,13 @@ const DIAL_LINE = {
   direction: ['Direction', v => (v === 'ltr' ? 'left to right' : 'right to left')], opacity: ['Backing', v => `${v}%`],
   entry: ['Entry', v => (v === 'none' ? 'cut' : v)],
 };
-function diffExposure(a = {}, b = {}) {
+// `turns`: both sides are carousels — Each for exists only there, so it is said only there (9 Dec 2026:
+// switching to Carousel wrote "Each for 10 s → 5 s", a 10 s nobody had seen); run.js dialLines says the same
+function diffExposure(a = {}, b = {}, turns = false) {
   const out = [];
   // compared as said, so a value that was absent and one at its default never read as a change
   for (const [k, [label, w]] of Object.entries(DIAL_LINE)) {
+    if (k === 'flip_s' && !turns) continue;
     if (w(a[k]) !== w(b[k])) out.push(`${label} ${w(a[k])} → ${w(b[k])}`);
   }
   return out;
@@ -998,7 +1001,16 @@ function creativesDiff(before = [], after = []) {
   if (removed.length) out.push(`Creative removed: ${removed.map(name).join(', ')}`);
   const stayed = now.filter(id => was.includes(id));
   if (stayed.join() !== was.filter(id => now.includes(id)).join()) out.push('Creatives reordered');
-  const pct = v => (v ? `${v}%` : 'even');
+  // a weight as its row showed it — set, or an even part of what the set ones leave (run.js shareMap);
+  // 9 Dec 2026: the row read 50%, the line said "even"
+  const shown = list => {
+    if (list.length < 2) return {};
+    const set = list.filter(a => a.share > 0), unset = list.length - set.length;
+    const rest = Math.max(0, 100 - set.reduce((t, a) => t + a.share, 0));
+    return Object.fromEntries(list.map(a => [a.creative_id, a.share > 0 ? a.share : unset ? Math.round(rest / unset) : 0]));
+  };
+  const sharesBefore = shown(before), sharesAfter = shown(after);
+  const pct = (m, id) => (m[id] ? `${m[id]}%` : 'even');
   const prop = nameIn(PROPERTIES), plat = nameIn(PLATFORMS);
   const limits = a => [
     a.properties?.length ? `Only ${a.properties.map(prop).join(', ')}` : '',
@@ -1007,8 +1019,8 @@ function creativesDiff(before = [], after = []) {
   ].filter(Boolean).join(' · ') || 'none';
   stayed.forEach(id => {
     const a = before.find(x => x.creative_id === id), b = after.find(x => x.creative_id === id);
-    // a weight means something only beside another creative
-    if (after.length > 1 && (a.share || 0) !== (b.share || 0)) out.push(`Weight ${name(id)} ${pct(a.share)} → ${pct(b.share)}`);
+    // a weight means something only beside another creative — on both sides, as the row showed it
+    if (before.length > 1 && after.length > 1 && pct(sharesBefore, id) !== pct(sharesAfter, id)) out.push(`Weight ${name(id)} ${pct(sharesBefore, id)} → ${pct(sharesAfter, id)}`);
     if (limits(a) !== limits(b)) out.push(`Limits ${name(id)} ${limits(a)} → ${limits(b)}`);
   });
   return out;
@@ -1021,9 +1033,11 @@ function diffOf(before, after) {
   if (before.flight.starts !== after.flight.starts || before.flight.ends !== after.flight.ends)
     out.push(`Flight ${dayOf(before.flight.starts)} – ${dayOf(before.flight.ends)} → ${dayOf(after.flight.starts)} – ${dayOf(after.flight.ends)}`);
   out.push(...targetingLines(before.targeting, after.targeting));
-  out.push(...diffExposure(before.exposure, after.exposure));
+  out.push(...diffExposure(before.exposure, after.exposure, before.rotation === 'carousel' && after.rotation === 'carousel'));
   out.push(...creativesDiff(before.creatives, after.creatives));
-  if (before.rotation !== after.rotation) out.push(`Rotation ${rotationName(before.rotation)} → ${rotationName(after.rotation)}`);
+  // a rotation that becomes a carousel carries its turn in the same line (run.js rotationLine)
+  if (before.rotation !== after.rotation) out.push(`Rotation ${rotationName(before.rotation)} → ${rotationName(after.rotation)}${
+    after.rotation === 'carousel' && after.exposure?.flip_s ? `, each for ${secWords(after.exposure.flip_s)}` : ''}`);
   return out;
 }
 

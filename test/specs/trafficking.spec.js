@@ -35,8 +35,9 @@ test({
       exposure: { ...c.exposure, hold_s: 30, flip_s: 15 } });
     expect(ok.status, `carousel: ${JSON.stringify(ok.body).slice(0, 200)}`).toBe(200);
     expect(ok.body.campaign.rotation, 'rotation').toBe('carousel');
-    expect(ok.body.changes, 'the history says it').toContain('Rotation Even → Carousel');
-    expect(ok.body.changes, 'and the turn, in the control’s words').toContain('Each for 10 s → 15 s');
+    // the turn rides on the rotation's line — no Each for from a value nobody saw (9 Dec 2026)
+    expect(ok.body.changes, 'the history says it, with its turn').toEqual(['On screen 10 s → 30 s',
+      'Creative added: Arena banner (animated)', 'Rotation Even → Carousel, each for 15 s']);
 
     const spot = await api.patch('/v2/campaigns/cmp_1024', { rotation: 'carousel' });
     expect(spot.body.error, 'a spot').toBe('ROTATION_NOT_POSSIBLE');
@@ -279,7 +280,7 @@ test({
   title: 'The editor draws the run the way the campaign page does — the Schedule, lettered rows with arrows and Limits, the carousel’s turn beside the rotation, the 30-minute view',
   given: 'The Arena banner with two creatives, in sequence, 30 s on screen, opened in Edit campaign',
   when: 'Carousel is picked, Also on cue switched on, then the time on screen cut to 15 s',
-  then: 'Rows read A, B with ↑↓ and Open · Limits · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; at 15 s the editor says it fits one turn, in the controls’ units',
+  then: 'Rows read A, B with ↑↓ and Open · Limits · Swap · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; at 15 s the editor says it fits one turn, in the controls’ units',
   async run({ ev, expect, wait, api }) {
     const c = (await api.get('/v2/campaigns/cmp_1007')).body;
     await api.patch('/v2/campaigns/cmp_1007', { creatives: TWO, rotation: 'order', exposure: { ...c.exposure, hold_s: 30 } });
@@ -291,7 +292,7 @@ test({
       acts: [...document.querySelectorAll('#secCreatives .cp-row:first-child .cp-act .link')].map(x => x.textContent.trim()),
       head: document.querySelector('#secDelivery h2')?.textContent,
     }));
-    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Remove'], head: 'Schedule' });
+    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Swap', 'Remove'], head: 'Schedule' });
     await ev(() => setRotation('carousel'));
     await wait(300);
     expect(await ev(() => !!document.querySelector('#secCreatives .cp-flip')), 'Each for beside the rotation').toBeTruthy();

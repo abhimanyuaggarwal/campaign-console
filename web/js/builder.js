@@ -24,6 +24,7 @@ const BLANK = () => ({
   creatives: [], rotation: 'even', avail: null, opts: null, checking: false,
   editing: null, dupOf: null, status: null, delivered: 0, wasDraft: false, original: null,
   formatLocked: false, left: false, backTo: null, from: null, previewOf: null, moreOpen: null, shareOpen: false,
+  surfaces: null,
 });
 
 // a stored campaign, as the editor holds it
@@ -66,7 +67,7 @@ async function editCampaign(id, from = null) {
   const { c, ag } = got;
   Object.assign(B, BLANK(), fromCampaign(c), {
     agreement: ag, editing: c.id, status: c.status, from, backTo: c.id,
-    delivered: c.delivered || 0, wasDraft: c.status === 'draft',
+    delivered: c.delivered || 0, wasDraft: c.status === 'draft', surfaces: c.surfaces || null,
   });
   B.original = snapshot();
   enterBuild();
@@ -141,12 +142,27 @@ function changeList() {
   out.push(...targetingLines(a.t, b.t, {
     property: id => invName('properties', id), stream: id => invName('streams', id),
     daypart: id => invName('dayparts', id) }));
-  out.push(...dialLines(a.exposure || {}, b.exposure || {}));
+  out.push(...dialLines(a.exposure || {}, b.exposure || {}, a.rotation === 'carousel' && b.rotation === 'carousel'));
   out.push(...creativeLines(a.creatives, b.creatives, {
     creative: id => S.creatives.find(c => c.id === id)?.name || id,
     property: id => invName('properties', id), platform: id => invName('platforms', id), day: fmtDate }));
-  if (a.rotation !== b.rotation) out.push(`Rotation ${rot(a.rotation)} → ${rot(b.rotation)}`);
+  if (a.rotation !== b.rotation) out.push(rotationLine(a.rotation, b.rotation, b.exposure, rot));
   return out;
+}
+
+/* UNDO CHANGES — on the list of what moved, and it puts all of it back to the campaign as saved (9 Dec
+   2026: it sat on the Schedule and undid only the schedule while the list beside it named three changes).
+   Only an edit has a saved state to go back to, so only an edit has it. */
+function undoChanges() {
+  if (!B.original) return;
+  const o = JSON.parse(JSON.stringify(B.original));
+  Object.assign(B, {
+    name: o.name || '', goal: o.goal || '', placement: o.placement, exposure: o.exposure, t: o.t,
+    flight: o.flight, creatives: o.creatives, rotation: o.rotation,
+    propMode: o.t?.properties?.length ? 'pick' : 'all', previewOf: null,
+  });
+  renderBuild();
+  runAvailability();
 }
 
 function viewBuild() { renderBuild(); }
@@ -270,7 +286,8 @@ function paintRailDiff() {
     warn.push(`Goal is under the ${num(B.delivered)} delivered — it completes on save`);
   if (B.flight.ends < today()) warn.push('Flight ends in the past — it stops on save');
   el.innerHTML = changes.length || warn.length ? `<div class="box chbox">
-      <div class="bh">${changes.length} change${changes.length === 1 ? '' : 's'}</div>
+      <div class="bh">${changes.length} change${changes.length === 1 ? '' : 's'}${changes.length
+        ? '<button class="link" onclick="undoChanges()">Undo changes</button>' : ''}</div>
       ${changes.length ? `<ul class="difflist">${changes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${warn.map(w => `<div class="chwarn">${esc(w)}</div>`).join('')}
     </div>` : '';

@@ -56,7 +56,7 @@ function paintCreatives() {
   paintCount('creatives', rows.length, all.length);
   const kindOf = c => c.file?.text ? 'Text' : c.format === 'spot' ? 'Film'
     : c.file?.kind === 'video' ? 'Clip' : c.file?.kind === 'gif' ? 'GIF' : 'Still';
-  const len = c => c.file?.duration_s ? ` · ${(+c.file.duration_s).toFixed(0)}s` : '';
+  const len = c => c.file?.duration_s ? ` · ${Math.round(+c.file.duration_s)} s` : '';
   /* the status, and under it whatever waits beside it — "Ready · version 2 processing" */
   const stateCell = c => `${statusPill(c.status)}${c.pending
     ? `<div class="smallnote">version ${c.pending.version} ${esc(stateSaid(c.pending.status))}</div>`
@@ -136,7 +136,7 @@ function paintCreative() {
   const isSpot = f?.slot === 'preroll';
   const kindLabel = c.file?.text ? 'Text line' : isSpot ? 'Film with sound'
     : v.file?.kind === 'video' ? 'Muted clip' : v.file?.kind === 'gif' ? 'Animated GIF' : 'Still image';
-  const size = [v.file?.width ? `${v.file.width} × ${v.file.height}` : '', v.file?.duration_s ? `${(+v.file.duration_s).toFixed(1)}s` : '',
+  const size = [v.file?.width ? `${v.file.width} × ${v.file.height}` : '', v.file?.duration_s ? `${(+v.file.duration_s).toFixed(1).replace(/\.0$/, '')} s` : '',
     v.file?.fps ? `${v.file.fps} fps` : '', v.file?.bytes ? kb(v.file.bytes) : ''].filter(Boolean).join(' · ');
 
   /* Every fact wears its name and is said exactly once. */
