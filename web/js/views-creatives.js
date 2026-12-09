@@ -20,7 +20,7 @@ function viewCreatives() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Creatives</h1>
       <button class="btn" onclick="uploadCreative()">Upload</button></div>
-    ${toolbarHtml('creatives', { dates: 'added', rows: () => S.creatives,
+    ${toolbarHtml('creatives', { rows: () => S.creatives,
         hay: c => hay(c.name, advName(c.advertiser_id), c.file?.name, c.file?.text, formatName(c.format), ...(c.labels || [])),
         fields: [
           // archived creatives leave the library until Status asks for them by name

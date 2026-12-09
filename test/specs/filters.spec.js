@@ -265,3 +265,88 @@ test({
     expect(await focused(), 'a period set').toBe('Last 7 days');
   },
 });
+
+test({
+  id: 'FLT-13', journey: J, tags: ['smoke'],
+  title: 'Filters ride in the address: a change rewrites it in place, and a reload or a pasted link opens the list as it was',
+  given: 'The demo world, the Creatives library',
+  when: 'Status is ticked, Ad type set to is not L-band, Last 30 days chosen and "arena" searched; the page is reloaded; then a Deals link is pasted',
+  then: 'The address reads #creatives?q=arena&status=needs+fix&format!=lband&added=d30 with no new Back step; reload keeps every box and the count; the pasted link opens Deals filtered and ignores what Deals has no filter for',
+  async run({ page, ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    const steps = await ev(() => history.length);
+    await ev(() => {
+      fltTick('f-creatives-status', 'needs fix');
+      fltOp('f-creatives-format', 'not'); fltTick('f-creatives-format', 'lband');
+      setDatePreset('creatives', 'd30');
+      $('q-creatives').value = 'arena'; setFilter('creatives', 'q', 'arena');
+    });
+    await wait(300);
+    const at = '#creatives?q=arena&status=needs+fix&format!=lband&added=d30';
+    expect(await ev(() => location.hash), 'the address').toBe(at);
+    expect(await ev(() => history.length), 'no Back step per filter').toBe(steps);
+    const seen = () => ev(() => [$('count-creatives').textContent, $('q-creatives').value,
+      ...['f-creatives-status', 'f-creatives-format', 'd-creatives'].map(id => $(id).querySelector('.lbl').textContent.replace(/\s+/g, ' ').trim())]);
+    const before = await seen();
+    expect(before.slice(1), 'the boxes').toEqual(['arena', 'Needs a fix', 'is not L-band', 'Last 30 days']);
+    await page.reload({ waitUntil: 'networkidle2' }); await wait(1200);
+    expect(await seen(), 'after reload').toEqual(before);
+    expect(await ev(() => location.hash), 'the address after reload').toBe(at);
+    await ev(() => { location.hash = '#deals?status!=cancelled,complete&flight=now&lang=hi'; }); await wait(900);
+    const want = await ev(() => S.agreements.filter(a => !['cancelled', 'complete'].includes(a.status) && a.starts <= today() && a.ends >= today()).length);
+    expect(await ev(() => [S.view, $('f-deals-status').querySelector('.lbl').textContent.replace(/\s+/g, ' ').trim(),
+      $('d-deals').querySelector('.lbl').textContent, document.querySelectorAll('#list-deals tbody tr').length]), 'Deals as linked')
+      .toEqual(['agreements', 'is not Cancelled, Complete', 'Running now', want]);
+    expect(await ev(() => location.hash), 'what Deals cannot filter is dropped').toBe('#deals?status!=cancelled,complete&flight=now');
+  },
+});
+
+test({
+  id: 'FLT-14', journey: J,
+  title: 'The Campaigns room’s tab is part of its address, so a link to the Live tab opens on Live',
+  given: 'The demo world, the Campaigns room',
+  when: 'The Live tab is opened and Advertiser set to Maruti Suzuki; the page is reloaded; then the first tab, then Back',
+  then: 'The address is #campaigns/live?adv=Maruti+Suzuki and survives the reload; the first tab drops the tab from it; Back returns to Live',
+  async run({ page, ev, expect, wait }) {
+    await ev(() => go('campaigns')); await wait(800);
+    await ev(() => { bookTab('live'); fltTick('f-book-adv', 'Maruti Suzuki'); }); await wait(300);
+    expect(await ev(() => location.hash), 'the address').toBe('#campaigns/live?adv=Maruti+Suzuki');
+    const n = await ev(() => $('count-book').textContent);
+    await page.reload({ waitUntil: 'networkidle2' }); await wait(1300);
+    expect(await ev(() => [BOOK.tab, $('rtab-live').classList.contains('on'), $('count-book').textContent]), 'after reload').toEqual(['live', true, n]);
+    await ev(() => bookTab('attention')); await wait(300);
+    expect(await ev(() => location.hash), 'the first tab').toBe('#campaigns?adv=Maruti+Suzuki');
+    await page.goBack(); await wait(900);
+    expect(await ev(() => [BOOK.tab, location.hash]), 'Back').toEqual(['live', '#campaigns/live?adv=Maruti+Suzuki']);
+  },
+});
+
+test({
+  id: 'FLT-15', journey: J,
+  title: 'Each deal’s campaign list opens unfiltered; Back, or the same deal again, finds the filter it was left with',
+  given: 'The demo world, with two drafts added to Freshfizz’s deal so it too has a filter bar',
+  when: 'Arena’s campaigns are filtered to Live, Freshfizz’s deal is opened from Deals, then Back twice; then a campaign is opened and its deal again',
+  then: 'Freshfizz’s list is unfiltered at its full count; Back lands on #deal/ag_1006?status=live with Live in the box; the same deal opened again keeps Live',
+  async run({ api, page, ev, expect, wait }) {
+    for (const n of [1, 2]) {
+      const r = await api.post('/v2/agreements/ag_1004/campaigns', { draft: true, name: `QA draft ${n}`, format: 'band',
+        deal_type: 'impressions', goal: 50000, placement: 'over', targeting: { properties: ['toi'], streams: ['loop'] }, creatives: [] });
+      expect(r.ok, `draft ${n}`).toBe(true);
+    }
+    await ev(() => go('agreement', { id: 'ag_1006' })); await wait(900);
+    await ev(() => fltTick('f-campaigns-status', 'live')); await wait(300);
+    expect(await ev(() => location.hash), 'Arena filtered').toBe('#deal/ag_1006?status=live');
+    const live = await ev(() => $('count-campaigns').textContent);
+    await ev(() => go('agreements')); await wait(500);
+    await ev(() => go('agreement', { id: 'ag_1004' })); await wait(900);
+    expect(await ev(() => [location.hash, $('count-campaigns').textContent, $('f-campaigns-status').querySelector('.lbl').textContent.trim()]),
+      'Freshfizz opens fresh').toEqual(['#deal/ag_1004', '4 campaigns', 'Any value']);
+    await page.goBack(); await wait(600); await page.goBack(); await wait(1000);
+    expect(await ev(() => [location.hash, $('count-campaigns').textContent, $('f-campaigns-status').querySelector('.lbl').textContent.trim()]),
+      'Back to Arena').toEqual(['#deal/ag_1006?status=live', live, 'Live']);
+    await ev(() => document.querySelector('#list-campaigns tbody tr').click()); await wait(900);
+    await ev(() => go('agreement', { id: 'ag_1006' })); await wait(900);
+    expect(await ev(() => [location.hash, $('f-campaigns-status').querySelector('.lbl').textContent.trim()]), 'the same deal again')
+      .toEqual(['#deal/ag_1006?status=live', 'Live']);
+  },
+});

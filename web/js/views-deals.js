@@ -4,7 +4,7 @@ function viewAgreements() {
   $('main').innerHTML = `
     <div class="page-head"><h1>Deals</h1>
       <button class="btn" onclick="newAgreement()">New deal</button></div>
-    ${toolbarHtml('deals', { dates: 'flight', rows: () => S.agreements,
+    ${toolbarHtml('deals', { rows: () => S.agreements,
       hay: a => hay(a.name, a.advertiser, a.agency, a.po_number, a.category, a.owner),
       fields: [
         { k: 'status', name: 'Status', of: a => a.status, options: STATUS_OPTS(['draft', 'live', 'complete', 'cancelled']) },
@@ -87,9 +87,14 @@ async function cancelDeal(id, running) {
 }
 
 async function viewAgreement() {
+  /* Each deal's campaign list starts unfiltered (9 Dec 2026, UAT O10 — one deal's Live used to follow
+     you onto the next). Coming back to the same deal finds it as it was left; Back or a pasted link
+     brings the filter in its address. */
+  if (FL.campaigns.of !== S.params.id) { freshFilters('campaigns'); FL.campaigns.of = S.params.id; }
   const r = await API.deals.get(S.params.id);
   if (!r.ok) { go('agreements'); return; }
   const a = r.body, cs = a.campaign_list;
+  if (cs.length <= 2) freshFilters('campaigns');   // no bar, so nothing may be filtered
   $('main').innerHTML = `
     <div class="ehead">
       <button class="eh-back" onclick="go('agreements')">←</button>
@@ -105,7 +110,7 @@ async function viewAgreement() {
     </div>
     <div class="cpage deal">
       <div class="cp-main">
-        ${cs.length > 2 ? toolbarHtml('campaigns', { dates: 'flight', rows: () => cs,
+        ${cs.length > 2 ? toolbarHtml('campaigns', { rows: () => cs,
           hay: c => hay(c.name, formatName(c.format), readbackOf(c.targeting)),
           fields: [
             { k: 'status', name: 'Status', of: campStatus,

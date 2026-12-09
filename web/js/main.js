@@ -44,10 +44,20 @@ document.querySelectorAll('#nav a').forEach(a => a.onclick = e => {
    campaign, deal or report can be pasted into a ticket. The address is written after every paint
    and read on boot and whenever it changes under us (Back, Forward, a pasted link).
 
-     #campaigns · #deals · #creatives · #creatives/upload · #reports · #reports/new
+     #campaigns · #campaigns/live · #deals · #creatives · #creatives/upload · #reports · #reports/new
      #campaign/cmp_1007 · #deal/ag_1006 · #report/rep_1001
-     #build/ag_1006 (new campaign on a deal) · #edit/cmp_1007 · #copy/cmp_1007                     */
+     #build/ag_1006 (new campaign on a deal) · #edit/cmp_1007 · #copy/cmp_1007
+   A listing's filters ride after its screen (9 Dec 2026, UAT O9 — the grammar is filterQuery's in
+   controls.js): #creatives?status=needs+fix · #deal/ag_1006?status!=ended&flight=now. Changing a
+   filter rewrites the address in place; only a new screen is a step for Back. The Campaigns room's tab
+   is part of the screen, so a link to its Live tab opens on Live. */
+const LIST_ON = { agreements: 'deals', creatives: 'creatives', agreement: 'campaigns', campaigns: 'book' };
+
 function hashNow() {
+  const v = S.view, key = LIST_ON[v];
+  return screenNow() + (key ? filterQuery(key) : '');
+}
+function screenNow() {
   const v = S.view;
   if (v === 'agreements') return '#deals';
   if (v === 'agreement') return `#deal/${S.params.id}`;
@@ -55,30 +65,40 @@ function hashNow() {
   if (v === 'upload') return '#creatives/upload';
   if (v === 'reporting') return RP.page === 'list' ? '#reports' : RP.id ? `#report/${RP.id}` : '#reports/new';
   if (v === 'build') return B.editing ? `#edit/${B.editing}` : B.dupOf ? `#copy/${B.dupOf}` : `#build/${B.agreement?.id}`;
+  if (v === 'campaigns' && BOOK.tab !== BOOK_TABS[0].id) return `#campaigns/${BOOK.tab}`;
   return `#${v || 'campaigns'}`;
 }
+const screenOf = h => h.split('?')[0];
 let routing = false;
 function writeHash(again = false) {
   const h = hashNow();
   if (!again && location.hash === h) return;
-  // a screen reached by following an address replaces it; one reached by a click is a new step for Back
-  if (routing || location.hash === h) history.replaceState(null, '', h); else history.pushState(null, '', h);
+  // a screen reached by following an address replaces it, and so does a filter changed on the same
+  // screen; a new screen reached by a click is a step for Back
+  if (routing || screenOf(location.hash) === screenOf(h)) history.replaceState(null, '', h);
+  else history.pushState(null, '', h);
 }
 
 async function followHash(h = location.hash) {
   if (!h || h === '#' || h === hashNow()) return;
-  const [room, id] = h.replace(/^#\/?/, '').split('/');
+  const [path, query = ''] = h.replace(/^#\/?/, '').split('?');
+  const [room, id] = path.split('/');
   routing = true;
   try {
-    if (room === 'deals') go('agreements');
-    else if (room === 'deal' && id) go('agreement', { id });
+    if (room === 'deals') { filtersFromQuery('deals', query); go('agreements'); }
+    else if (room === 'deal' && id) { filtersFromQuery('campaigns', query); FL.campaigns.of = id; go('agreement', { id }); }
     else if (room === 'campaign' && id) go('campaign', { id });
-    else if (room === 'creatives') id === 'upload' ? uploadCreative() : go('creatives');
+    else if (room === 'creatives' && id === 'upload') uploadCreative();
+    else if (room === 'creatives') { filtersFromQuery('creatives', query); go('creatives'); }
     else if (room === 'reports') { if (id === 'new') newReport(); else { RP.page = 'list'; go('reporting'); } }
     else if (room === 'report' && id) await openSavedById(id);
     else if (room === 'build' && id) await buildCampaign(id);
     else if (room === 'edit' && id) await editCampaign(id);
     else if (room === 'copy' && id) await duplicateCampaign(id);
+    else if (room === 'campaigns') {
+      BOOK.tab = BOOK_TABS.some(t => t.id === id) ? id : BOOK_TABS[0].id;
+      filtersFromQuery('book', query); go('campaigns');
+    }
     else go('campaigns');
   } finally { routing = false; }
 }
@@ -141,7 +161,7 @@ async function refresh() {
 function render() {
   // a new page opens at its top (8 Dec 2026, UAT polish — the campaign page used to open at whatever
   // depth the editor had been scrolled to); the same page painted again keeps where you were
-  const at = hashNow();
+  const at = screenNow();   // a filter is not a new page
   if (at !== render.at) window.scrollTo(0, 0);
   render.at = at;
   // the new screen arrives with a short rise rather than a cut
@@ -176,5 +196,5 @@ async function boot() {
   routing = true;
   render();
   routing = false;
-  if (asked && asked !== '#campaigns') await followHash(asked);
+  if (asked) await followHash(asked);
 }

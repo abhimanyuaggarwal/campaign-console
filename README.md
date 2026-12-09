@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  235 automated cases (npm run test:api for the fast lane)
+    npm test              →  238 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -646,6 +646,17 @@ what it holds (*Status: is not Ready*), since the name over it is only seen; the
 one group at the bar's right, so a full bar wraps them together. `filterHtml` (`web/js/controls.js`) is
 the control; a listing registers its fields with `toolbarHtml` and filters through `filterRows`.
 
+**A listing's filters ride in its address (9 Dec 2026, UAT O9)**, as Looker's do: after the screen, each
+set filter by its field, `!=` for *is not*, values joined by commas, the date as its period or a range —
+`#creatives?q=arena&status=needs+fix&format!=lband&added=d30`, `#deals?status!=cancelled&flight=now`,
+`#deal/ag_1006?flight=2026-12-01..2026-12-31`. A reload, Back, or a link pasted into a ticket opens the
+list as it was seen. Changing a filter rewrites the address in place — only a new screen is a step for
+Back — and the address is the whole filter: what it does not name is *Any value*, and a field the list
+does not have is dropped. The Campaigns room's tab is part of the screen (`#campaigns/live?adv=…`; the
+first tab is plain `#campaigns`). **Each deal's campaign list starts unfiltered (UAT O10)**: one deal's
+*Live* no longer follows you onto the next; the same deal opened again, or reached by Back, keeps what
+it was left with. `filterQuery` / `filtersFromQuery` (`controls.js`) are the grammar.
+
 Since 8 Dec 2026 (UAT S9, S13, S14): **every** state is a dot and a word — Paused, Not placed and No
 creative were filled badges, in tables and page heads alike; the colour says which way it leans (green
 airs, red can't, amber wants a look, blue is with Slike). The console fits **1024 px and 200% zoom**:
@@ -777,7 +788,7 @@ handful of consts read at load time.
 | `js/views-campaign.js` | **The campaign page** (`go('campaign')`): one run card (`runCardHtml`, 9 Dec 2026) — Creatives managed in place (Add · Open · Limits · Swap · Remove, via `run.js`), Rotation, Schedule (edited in place, the 30-minute view under its dials, Show now on the On cue control, what is on air), In the player — a receipt for every in-place save, terms, delivery, history last; back returns where it was opened from; End campaign (or Remove, for one that never delivered) behind ⋯ (30 Nov / 8 Dec 2026) |
 | `js/views-creatives.js` | Creatives listing + the creative sheet (versions, details, Replace, archive) |
 | `js/reports.js` | Report builder, run, result table, save/export |
-| `js/main.js` | Router (`go`) and **addresses** — every screen has one (`#campaign/cmp_1007`, `#deal/ag_1006`, `#report/rep_1001`, `#edit/…`, `#build/…`), written after each paint and followed on boot, Back and a pasted link (UAT P3); the leave guard and `beforeunload`; `refresh`, `render`, `boot` |
+| `js/main.js` | Router (`go`) and **addresses** — every screen has one (`#campaign/cmp_1007`, `#deal/ag_1006`, `#report/rep_1001`, `#edit/…`, `#build/…`, `#campaigns/live`), written after each paint and followed on boot, Back and a pasted link (UAT P3), with a listing's filters after it (`?status=live`, UAT O9 — a filter change replaces the address, a new screen pushes); the leave guard and `beforeunload`; `refresh`, `render`, `boot` |
 | `js/a11y.js` | Kept true after every paint: labels tied to their fields, pressed states on toggles, focus put back when a repaint throws the focused control away (UAT P15) |
 
 Server side, one concern per file too: `server.js` (routes), `store.js` (shape + normalising),

@@ -17,8 +17,9 @@ works by mouse and by keyboard: is / is not, several values, Only, the ✕ on a 
 inside a menu, and the date menu's periods and calendar. A report filter is the same control; an *is not*
 filter is run, exported as `fx_`, saved, and reloaded intact.
 
-Five faults were found and are fixed in this commit (F1–F5), with four UI cases and one changed
-expectation to hold them. Two observations are left open for a call (O9, O10). Neither blocks.
+Five faults were found and are fixed (F1–F5, commit b5d2bc0), with four UI cases and one changed
+expectation to hold them. Two observations were left for a call (O9, O10); the call was "go ahead", and
+both are built (see Open — closed the same evening).
 
 ## The walk
 
@@ -126,7 +127,9 @@ goes on into the calendar. `FLT-12`.
 - **The Campaigns room shows no count of its own until something is filtered,** and a tab with nothing
   left shows no number. The tabs already say how many.
 
-## Open
+## Open — closed the same evening
+
+Both went ahead as recommended (user call, 9 Dec 2026). What was built follows each.
 
 ### O9. Filters do not travel in the address
 Since 8 Dec every screen has an address (UAT P3), but a filter does not. A reload, or a link pasted into
@@ -135,12 +138,27 @@ console. Looker writes its filters into the URL. Recommendation: the hash carrie
 `#creatives?status=needs+fix&adv=…` and `!` for *is not*, read on boot like the rest of the address. It
 is a call because it widens the address scheme every screen shares.
 
+**Built.** Each set filter rides after its screen by its field: `#creatives?q=arena&status=needs+fix&format!=lband&added=d30`.
+`!=` is *is not*, values are joined by commas, and the date is its period (`flight=now`, `added=d30`) or a
+range (`flight=2026-12-01..2026-12-31`). A filter change rewrites the address in place, so filtering
+adds no Back steps. The address is the whole filter: what it does not name is *Any value*, and a field
+the list has no filter for is dropped. The Campaigns room's tab is part of the screen
+(`#campaigns/live?adv=Maruti+Suzuki`), because a link that opens on the wrong tab shows different rows.
+Probed in headless Chrome with real clicks (24 checks: reload, Back, a pasted link in a fresh tab, junk in
+the address, scroll kept), and held by FLT-13 and FLT-14.
+
 ### O10. A deal's campaign filter follows you onto the next deal
 One filter holds the campaign list on every deal page. If you set *Live* on one deal, the next deal you
 open is filtered to *Live* too. The box is tinted and the count says *N of M*, so you can see it, but
 you did not ask for it there. The demo can't show this, because only Arena has more than two campaigns.
 Recommendation: start each deal fresh, and keep its filter when you come back to the same deal with
 Back.
+
+**Built.** Opening a different deal starts its list unfiltered. The same deal opened again keeps what it
+was left with, whether you come back by Back (the address carries the filter) or by the page's own way
+in. A deal with two campaigns or fewer has no bar, so it never carries a filter. Held by FLT-15: two
+drafts were added to Freshfizz's deal so that two deals have a bar. With the fix switched off, the case
+fails: Freshfizz opened at *1 of 4*, filtered to *Live*.
 
 ## Checks run
 
@@ -156,3 +174,6 @@ Back.
   walk had already recorded the old behaviour.
 - `TEST-CASES.md` was regenerated (235 cases). The full suite was run on a spare server (:4177), so the
   console's world stayed put: 234 / 234 in 482 s before F5, then 235 / 235 in 490 s after it.
+- O9 and O10: a 24-check headless-Chrome probe with real clicks, reload, Back, a pasted link in a fresh
+  tab and junk in the address; FLT-13 to FLT-15 added; FLT-15 was shown to fail with the O10 fix
+  switched off. Full suite on :4177: 238 / 238 in 524 s.

@@ -2,7 +2,7 @@
 
 Generated from `test/specs/*.spec.js` — run `npm run test:doc` to refresh. Do not edit by hand.
 
-235 cases across 18 journeys. 109 run over HTTP alone (about half a second for the lot); 126 drive the console in headless Chrome.
+238 cases across 18 journeys. 109 run over HTTP alone (about half a second for the lot); 129 drive the console in headless Chrome.
 
 ## How to run
 
@@ -24,7 +24,7 @@ inherits what the one before it booked.
 
 | Scenario | What it is | Cases |
 |---|---|---|
-| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, CHG-01, CHG-02, CHG-03, CHG-04, CHG-05, CHG-06, CHG-07, CHG-08, CHG-09, CHG-11, CHG-10, CHG-12, CON-01, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, CV-30, CV-31, CV-33, CV-32, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, FLT-01, FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-07, FLT-08, FLT-09, FLT-10, FLT-11, FLT-12, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, POL-01, POL-02, POL-03, POL-04, POL-05, POL-06, POL-07, POL-08, POL-09, RP-01, RP-02, RP-03, RP-05, RP-06, RP-07, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-13, SV-14, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12, TRF-01, TRF-02, TRF-03, TRF-04, TRF-05, TRF-06, TRF-12, TRF-07, TRF-08, TRF-10, TRF-09, TRF-11, TRF-13, TRF-14, TRF-15, TRF-16 |
+| `demo` | Three advertisers, eight campaigns — one for each thing the Campaigns room flags — and the full creative gallery. What the console opens on. | BK-01, BK-02, BK-03, BK-04, BK-05, BK-06, BK-14, BK-17, BK-09, BK-10, BK-11, BK-12, BK-13, BK-15, BK-16, CP-01, CP-02, CP-03, CP-04, CP-05, CP-06, CP-07, CP-08, CP-09, CP-10, CP-11, CP-12, CP-13, CP-14, CP-15, CP-16, CP-17, CP-18, CP-19, CP-20, CHG-01, CHG-02, CHG-03, CHG-04, CHG-05, CHG-06, CHG-07, CHG-08, CHG-09, CHG-11, CHG-10, CHG-12, CON-01, INV-01, INV-02, DEAL-01, DEAL-02, DEAL-03, DEAL-04, DEAL-05, DEAL-06, DEAL-07, AV-09, CAP-02, DEL-01, DEL-03, DEL-05, CR-01, CR-02, CR-03, CR-04, REP-01, REP-02, MOCK-01, MOCK-02, MOCK-03, CV-01, CV-02, CV-03, CV-04, CV-05, CV-06, CV-07, CV-08, CV-09, CV-10, CV-12, CV-13, CV-14, CV-15, CV-16, CV-17, CV-18, CV-19, CV-20, CV-21, CV-22, CV-23, CV-24, CV-25, CV-26, CV-27, CV-28, CV-29, CV-30, CV-31, CV-33, CV-32, DL-01, DL-02, DL-03, DL-05, DL-06, DL-07, DL-08, DL-09, DL-11, FLT-01, FLT-02, FLT-03, FLT-04, FLT-05, FLT-06, FLT-07, FLT-08, FLT-09, FLT-10, FLT-11, FLT-12, FLT-13, FLT-14, FLT-15, PUI-01, PUI-02, PUI-03, PUI-04, PUI-05, PUI-06, PUI-07, PUI-08, PIL-01, PIL-03, PIL-04, PIL-05, PIL-06, PIL-07, PIL-08, PIL-09, PIL-10, PIL-11, PIL-12, PIL-13, PIL-14, PL-01, PL-02, PL-03, PL-04, PL-05, PL-06, POL-01, POL-02, POL-03, POL-04, POL-05, POL-06, POL-07, POL-08, POL-09, RP-01, RP-02, RP-03, RP-05, RP-06, RP-07, SV-01, SV-02, SV-03, SV-04, SV-05, SV-06, SV-07, SV-08, SV-09, SV-10, SV-13, SV-14, SV-11, SV-12, SUI-01, SUI-02, SUI-03, SUI-04, SUI-05, SUI-06, SUI-07, SUI-08, SUI-09, SOON-01, SOON-02, SOON-03, SOON-04, SOON-05, SOON-06, SOON-07, SOON-08, SOON-09, SOON-10, SOON-11, SOON-12, TRF-01, TRF-02, TRF-03, TRF-04, TRF-05, TRF-06, TRF-12, TRF-07, TRF-08, TRF-10, TRF-09, TRF-11, TRF-13, TRF-14, TRF-15, TRF-16 |
 | `empty` | Advertisers and creatives only — no deals, no campaigns, no saved reports, no counted viewing yet. Empty states. | AV-01, DL-04, RP-04 |
 | `exclusive-hold` | One exclusivity campaign owns Special Live on Cricbuzz. Every booking into it must be refused. | AV-02, AV-03, AV-05, AV-08 |
 | `contended` | Non-exclusive campaigns sharing FAST on TOI and ET. Sharing, and how contested turns split by what each is owed. | BK-07, AV-04, AV-06, CAP-01, DEL-02, PIL-02 |
@@ -216,6 +216,9 @@ inherits what the one before it booked.
 | **FLT-10** | Each box tells a screen reader its field and what it holds, not just the name over it | The demo world, the Creatives library | Status is set to is not Ready, and Added to Last 7 days | The boxes are named "Status: is not Ready" and "Added: Last 7 days"; an untouched one, "Ad type: Any value" | `demo` | Console |
 | **FLT-11** | Added’s calendar stops at today; a flight’s runs on into the future | The demo world | The Added menu is opened on Creatives, then the Flight menu on Deals | No day after today can be picked for Added; days after today can be for Flight | `demo` | Console |
 | **FLT-12** | A date menu opens on the period in force, so the arrows walk the periods at once | The demo world, the Creatives library | Added is opened at rest, then again after Last 7 days is chosen | Focus lands on Any time, then on Last 7 days — not on the calendar’s first day | `demo` | Console |
+| **FLT-13** | Filters ride in the address: a change rewrites it in place, and a reload or a pasted link opens the list as it was | The demo world, the Creatives library | Status is ticked, Ad type set to is not L-band, Last 30 days chosen and "arena" searched; the page is reloaded; then a Deals link is pasted | The address reads #creatives?q=arena&status=needs+fix&format!=lband&added=d30 with no new Back step; reload keeps every box and the count; the pasted link opens Deals filtered and ignores what Deals has no filter for | `demo` | Console |
+| **FLT-14** | The Campaigns room’s tab is part of its address, so a link to the Live tab opens on Live | The demo world, the Campaigns room | The Live tab is opened and Advertiser set to Maruti Suzuki; the page is reloaded; then the first tab, then Back | The address is #campaigns/live?adv=Maruti+Suzuki and survives the reload; the first tab drops the tab from it; Back returns to Live | `demo` | Console |
+| **FLT-15** | Each deal’s campaign list opens unfiltered; Back, or the same deal again, finds the filter it was left with | The demo world, with two drafts added to Freshfizz’s deal so it too has a filter bar | Arena’s campaigns are filtered to Live, Freshfizz’s deal is opened from Deals, then Back twice; then a campaign is opened and its deal again | Freshfizz’s list is unfiltered at its full count; Back lands on #deal/ag_1006?status=live with Live in the box; the same deal opened again keeps Live | `demo` | Console |
 
 ## Before pilot — on screen
 
@@ -359,7 +362,7 @@ inherits what the one before it booked.
 
 ## The smoke set
 
-95 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
+96 cases, one per rule that would make a demo embarrassing if it broke. `npm run test:smoke`.
 
 - **BK-01** — A goal is a number and a unit, never a typed shorthand
 - **BK-02** — One page: every section open, the act in the head, targeting is properties then viewing
@@ -412,6 +415,7 @@ inherits what the one before it booked.
 - **FLT-04** — The Campaigns room is filtered by advertiser, deal and ad type, and the tab counts follow
 - **FLT-06** — The date filter is one menu: named periods down the left, the one calendar beside them
 - **FLT-08** — Every menu is as wide as what it holds — a dial keeps its Custom … Set, a select keeps its notes
+- **FLT-13** — Filters ride in the address: a change rewrites it in place, and a reload or a pasted link opens the list as it was
 - **PUI-01** — Every screen has an address: Back works, reload stays, and the head shows the id
 - **PUI-03** — Unsaved edits to a booked campaign are never thrown away without asking
 - **PUI-05** — A double press books once

@@ -239,6 +239,8 @@ const FL = {
   campaigns: { q: '', status: ANY(), format: ANY(), dates: null, cal: null },   // the campaign list on a deal's page
   book: { q: '', adv: ANY(), deal: ANY(), format: ANY() },                     // the Campaigns room
 };
+// what a list's date filter means: a deal or a campaign RUNS over a flight, a creative was ADDED on a day
+const FL_DATES = { deals: 'flight', creatives: 'added', campaigns: 'flight' };
 
 const hay = (...bits) => bits.filter(Boolean).join(' ').toLowerCase();
 
@@ -483,7 +485,7 @@ const I_X = '<svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="c
 
 /* `cfg`: { hay(row), rows(), all?(), fields: [{ k, name, of(row), options?, label?(v), hides? }], dates? } */
 function toolbarHtml(key, cfg) {
-  LIST[key] = { fields: [], ...cfg };
+  LIST[key] = { fields: [], dates: FL_DATES[key], ...cfg };
   LIST[key].fields.forEach(f => fsel(key, f.k));
   return `<div class="tbar">
     <span class="tsearch">
@@ -499,7 +501,7 @@ function toolbarHtml(key, cfg) {
       options: () => fieldOptions(key, f),
       counts: () => fieldCounts(key, f),
     })).join('')}
-    ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
+    ${LIST[key].dates ? dateFilterHtml(key, LIST[key].dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>
     <span class="tcount"><span class="lcount" id="count-${key}"></span>
       <span class="pager" id="pager-${key}" hidden></span></span>
@@ -518,14 +520,65 @@ function setFilter(key, field, value) {
 /* Clear all, in place: the bar is painted once, so its search box is emptied by hand and every box is
    put right by the repaint's paintCount. */
 function clearFilters(key) {
-  const F = FL[key];
-  F.q = ''; F.dates = null; F.cal = null;
-  for (const f of LIST[key]?.fields || []) F[f.k] = ANY();
+  freshFilters(key);
   const q = $(`q-${key}`);
   if (q) q.value = '';
-  PAGE[key] = 0;
   closePickers();
   REPAINT[key]?.();
+}
+
+// a list's filters back to nothing asked — the state only; the bar is put right by whoever paints next
+function freshFilters(key) {
+  const F = FL[key];
+  F.q = ''; F.dates = null; F.cal = null;
+  for (const k of Object.keys(F)) if (F[k]?.vals) F[k] = ANY();
+  PAGE[key] = 0;
+}
+
+/* FILTERS IN THE ADDRESS (9 Dec 2026, UAT O9) — Looker's way: what a list is filtered by rides after
+   its screen, so a reload, Back, or a link pasted into a ticket opens the list as it was seen. A filter
+   is its field; `!=` is "is not"; values are joined by commas; the date is its period or a range.
+     #creatives?status=needs+fix&adv=Freshfizz · #deals?status!=cancelled&flight=now
+     #deal/ag_1006?q=news&flight=2026-12-01..2026-12-31                                          */
+const encQ = v => encodeURIComponent(v).replace(/%20/g, '+');
+const decQ = v => { try { return decodeURIComponent(v.replace(/\+/g, ' ')); } catch { return v; } };
+
+function filterQuery(key) {
+  const F = FL[key], out = [];
+  if (!F) return '';
+  if (F.q) out.push(`q=${encQ(F.q)}`);
+  for (const [k, s] of Object.entries(F)) {
+    if (s?.vals?.length) out.push(`${k}${s.op === 'not' ? '!' : ''}=${s.vals.map(encQ).join(',')}`);
+  }
+  const d = F.dates;
+  if (d && FL_DATES[key]) out.push(`${FL_DATES[key]}=${d.mode === 'range' ? `${d.starts}..${d.ends}` : d.mode}`);
+  return out.length ? `?${out.join('&')}` : '';
+}
+
+// the address is the filter: what it does not name is any value, and what this list has no field for is ignored
+function filtersFromQuery(key, query) {
+  const F = FL[key];
+  if (!F) return;
+  freshFilters(key);
+  for (const part of (query || '').split('&')) {
+    const at = part.indexOf('=');
+    if (at < 1) continue;
+    let k = decQ(part.slice(0, at));
+    const raw = part.slice(at + 1), not = k.endsWith('!');
+    if (not) k = k.slice(0, -1);
+    if (k === 'q') F.q = decQ(raw);
+    else if (k === FL_DATES[key]) F.dates = dateFromQuery(k, raw);
+    else if (F[k]?.vals) {
+      const vals = [...new Set(raw.split(',').map(decQ).filter(Boolean))];
+      F[k] = { op: not && vals.length ? 'not' : 'is', vals };
+    }
+  }
+}
+
+function dateFromQuery(kind, raw) {
+  const r = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(raw);
+  if (r) return r[1] <= r[2] ? { mode: 'range', starts: r[1], ends: r[2] } : null;
+  return (DATE_PRESETS[kind] || []).some(([m]) => m === raw) ? { mode: raw } : null;
 }
 
 /* THE PAGER — the Player Console's, and only once a list passes ten. It lives in the bar (painted
@@ -564,6 +617,7 @@ function paintCount(key, shown, total) {
   syncDateChip(key);
   // an open filter's ticks and counts follow what the others now leave
   fields.forEach(f => { const id = `f-${key}-${f.k}`; if (PICKERS[id]?.open) fltPaint(id); });
+  writeHash();   // and the address says what the list is filtered by (UAT O9)
 }
 
 // a status filter's values, in the order given, each said with a capital
