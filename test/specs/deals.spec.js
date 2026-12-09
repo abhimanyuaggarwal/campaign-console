@@ -14,7 +14,7 @@ test({
     await ev(() => go('agreements')); await wait(400);
     expect(await ev(() => document.querySelectorAll('#list-deals tbody tr').length), 'rows').toBe(3);
     const cols = await ev(() => [...document.querySelectorAll('#list-deals th')].map(t => t.textContent.trim()));
-    expect(cols.join(' '), 'a date column').toContain('Dates');
+    expect(cols.join(' '), 'the flight column — the word the filter over it uses').toContain('Flight');
   },
 });
 

@@ -188,3 +188,80 @@ test({
     expect(await spill('agTerms'), 'payment terms').toEqual({ out: [], cut: [] });
   },
 });
+
+test({
+  id: 'FLT-09', journey: J,
+  title: 'The count and its pager stay together at the right, however full the bar gets',
+  given: 'The demo world, the Creatives library (15, so it pages)',
+  when: 'Status is set to is not Archived, Ended, Processing and all three advertisers are ticked, so the bar wraps',
+  then: 'The pager sits on the count’s line, after it, against the bar’s right edge — never alone at the left',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    await ev(() => {
+      setFilter('creatives', 'status', { op: 'not', vals: ['archived', 'ended', 'processing'] });
+      const advs = fieldOptions('creatives', LIST.creatives.fields.find(f => f.k === 'adv')).map(o => o.value);
+      setFilter('creatives', 'adv', { op: 'is', vals: advs.slice(0, 3) });
+    });
+    await wait(300);
+    const at = await ev(() => {
+      const r = id => document.getElementById(id).getBoundingClientRect(), bar = document.querySelector('.tbar').getBoundingClientRect();
+      const c = r('count-creatives'), p = r('pager-creatives');
+      return { pager: !document.getElementById('pager-creatives').hidden, sameLine: Math.abs(c.top - p.top) < 2, after: p.left > c.right, right: Math.round(bar.right - p.right) };
+    });
+    expect(at, 'count then pager, right-aligned').toEqual({ pager: true, sameLine: true, after: true, right: 0 });
+  },
+});
+
+test({
+  id: 'FLT-10', journey: J, tags: ['a11y'],
+  title: 'Each box tells a screen reader its field and what it holds, not just the name over it',
+  given: 'The demo world, the Creatives library',
+  when: 'Status is set to is not Ready, and Added to Last 7 days',
+  then: 'The boxes are named "Status: is not Ready" and "Added: Last 7 days"; an untouched one, "Ad type: Any value"',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    const name = id => ev(id => document.getElementById(id).getAttribute('aria-label'), id);
+    expect(await name('fb-f-creatives-status'), 'at rest').toBe('Status: Any value');
+    expect(await name('fb-d-creatives'), 'the date at rest').toBe('Added: Any time');
+    await ev(() => { setFilter('creatives', 'status', { op: 'not', vals: ['ready'] }); setDatePreset('creatives', 'd7'); });
+    await wait(300);
+    expect(await name('fb-f-creatives-status'), 'set').toBe('Status: is not Ready');
+    expect(await name('fb-d-creatives'), 'the date set').toBe('Added: Last 7 days');
+    expect(await name('fb-f-creatives-format'), 'untouched').toBe('Ad type: Any value');
+  },
+});
+
+test({
+  id: 'FLT-11', journey: J,
+  title: 'Added’s calendar stops at today; a flight’s runs on into the future',
+  given: 'The demo world',
+  when: 'The Added menu is opened on Creatives, then the Flight menu on Deals',
+  then: 'No day after today can be picked for Added; days after today can be for Flight',
+  async run({ ev, expect, wait }) {
+    const later = id => ev(id => [...document.querySelectorAll(`#${id} .calgrid button:not([disabled])`)]
+      .filter(b => (b.getAttribute('onclick') || '').match(/'(\d{4}-\d\d-\d\d)'\)/)?.[1] > today()).length, id);
+    await ev(() => go('creatives')); await wait(500);
+    await ev(() => togglePicker('d-creatives')); await wait(300);
+    expect(await later('d-creatives'), 'Added').toBe(0);
+    await ev(() => { closePickers(); go('agreements'); }); await wait(500);
+    await ev(() => togglePicker('d-deals')); await wait(300);
+    expect(await later('d-deals'), 'Flight').toBeAtLeast(1);
+  },
+});
+
+test({
+  id: 'FLT-12', journey: J, tags: ['a11y'],
+  title: 'A date menu opens on the period in force, so the arrows walk the periods at once',
+  given: 'The demo world, the Creatives library',
+  when: 'Added is opened at rest, then again after Last 7 days is chosen',
+  then: 'Focus lands on Any time, then on Last 7 days — not on the calendar’s first day',
+  async run({ ev, expect, wait }) {
+    await ev(() => go('creatives')); await wait(500);
+    const focused = () => ev(() => document.activeElement?.textContent.trim());
+    await ev(() => togglePicker('d-creatives')); await wait(300);
+    expect(await focused(), 'at rest').toBe('Any time');
+    await ev(() => setDatePreset('creatives', 'd7')); await wait(200);
+    await ev(() => togglePicker('d-creatives')); await wait(300);
+    expect(await focused(), 'a period set').toBe('Last 7 days');
+  },
+});

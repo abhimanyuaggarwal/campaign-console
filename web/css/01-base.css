@@ -306,7 +306,8 @@ tr.click td:first-child > b, tr.click td:first-child .grow > b { font-weight:600
 .clearall { border:0; background:none; cursor:pointer; font-size:12px; font-weight:650;
   color:var(--ink-soft); padding:0 4px; height:34px; }
 .clearall:hover { color:var(--bad); }
-.lcount { margin-left:auto; font-size:12px; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tcount { margin-left:auto; display:inline-flex; align-items:center; gap:10px; }   /* the count and its pager stay together, at the right, when the bar wraps */
+.lcount { font-size:12px; color:var(--ink-faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .tbar.filtered .lcount { color:var(--accent); font-weight:650; }
 .tbar .lcount, .tbar .pager { height:34px; display:inline-flex; align-items:center; }   /* on the boxes' line */
 .tbar .pager[hidden] { display:none; }

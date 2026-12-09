@@ -81,11 +81,12 @@ function togglePicker(id) {
   pickerState(id).open = willOpen;
   if (willOpen) { pickerState(id).w = 0; PICKER_OPEN[id]?.(); }
   syncPickers();
-  // opened: the search if it has one, else the chosen option (or the first), so arrows work at once
+  // opened: the search if it has one, else the chosen option (a date menu's: the period in force, down
+  // its rail) or the first, so arrows work at once
   if (willOpen) setTimeout(() => {
     positionPicker(id);
     const root = $(id);
-    ($(`q-${id}`) || root?.querySelector('.plist .opt.on:not([disabled])') || root?.querySelector('.plist .opt:not([disabled]), .calgrid button:not([disabled])'))?.focus();
+    ($(`q-${id}`) || root?.querySelector('.drail .opt.on, .plist .opt.on:not([disabled])') || root?.querySelector('.plist .opt:not([disabled]), .calgrid button:not([disabled])'))?.focus();
   }, 0);
 }
 
@@ -305,8 +306,8 @@ function filterHtml(id, spec) {
       ? `<button class="frm" onclick="${spec.remove}" aria-label="Remove ${esc(spec.name)}">${I_X}</button>` : ''}</span>
     <span class="fbox">
       <div class="picker" id="${id}">
-        <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false">
-          <span class="lbl">${fltWords(id)}</span><span class="ch">▾</span></button>
+        <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false"
+          aria-label="${esc(spec.name)}: ${esc(fltSaid(id))}"><span class="lbl">${fltWords(id)}</span><span class="ch">▾</span></button>
         <div class="pickpanel fpanel">
           <div class="fhead"><div class="seg small" role="group" aria-label="Match">${[['is', 'is'], ['not', 'is not']].map(([op, w]) =>
             `<button data-op="${op}" onclick="fltOp('${id}','${op}')">${w}</button>`).join('')}</div></div>
@@ -329,12 +330,20 @@ function fltWords(id) {
   return `${s.op === 'not' ? '<span class="fop">is not</span> ' : ''}${esc(said)}`;
 }
 
+// the same, said in full, for a screen reader: the name over the box is only seen, so it is said first
+function fltSaid(id) {
+  const spec = FLT[id], s = spec.get(), opts = spec.options();
+  return !s.vals.length ? spec.any || 'Any value'
+    : (s.op === 'not' ? 'is not ' : '') + s.vals.map(v => opts.find(o => o.value === v)?.label ?? v).join(', ');
+}
+
 /* the box and its tint follow the filter — the bar is painted once, so this is how it stays true */
 function fltSync(id) {
   const root = $(id), spec = FLT[id];
   if (!root || !spec) return;
   const s = spec.get(), btn = root.querySelector('.pickbtn');
   btn.querySelector('.lbl').innerHTML = fltWords(id);
+  btn.setAttribute('aria-label', `${spec.name}: ${fltSaid(id)}`);
   // the box may say two and "+N", or run out of room: the exact filter is on hover
   if (s.vals.length) { const opts = spec.options();
     btn.title = (s.op === 'not' ? 'is not ' : '') + s.vals.map(v => opts.find(o => o.value === v)?.label ?? v).join(', '); }
@@ -395,9 +404,10 @@ const dateLabel = d => !d ? 'Any time'
     : `${fmtDate(d.starts)} – ${fmtDate(d.ends)}`;
 
 /* a date menu: its periods down the left (drawn as it opens), the one calendar beside them */
-function dateMenuHtml(id, label, ctx) {
+function dateMenuHtml(id, label, ctx, name) {
   return `<div class="picker" id="${id}">
-    <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false">
+    <button class="pickbtn" id="fb-${id}" onclick="togglePicker('${id}')" aria-haspopup="true" aria-expanded="false"
+      ${name ? `aria-label="${esc(name)}: ${esc(label)}"` : ''}>
       <span class="lbl">${esc(label)}</span><span class="ch">▾</span></button>
     <div class="pickpanel dpanel"><div class="drail"></div><div class="plist">${rangeCalHtml(ctx)}</div></div></div>`;
 }
@@ -412,6 +422,7 @@ function dateFilterHtml(key, kind) {
   const ctx = `fl-${key}`, id = `d-${key}`;
   RANGE_CTX[ctx] = {
     id, past: true,
+    max: kind === 'added' ? () => today() : undefined,   // nothing is added tomorrow
     get label() { return dateLabel(FL[key].dates); },
     get: () => FL[key].dates?.mode === 'range' ? FL[key].dates : null,   // a period, or nothing marked
     set: v => { FL[key].dates = { mode: 'range', ...v }; },
@@ -427,7 +438,7 @@ function dateFilterHtml(key, kind) {
   };
   return `<span class="fchip ${FL[key].dates ? 'on' : ''}" id="chip-${key}-dates">
     <span class="flab"><label for="fb-${id}">${DATE_NAME[kind] || 'Dates'}</label></span>
-    <span class="fbox">${dateMenuHtml(id, dateLabel(FL[key].dates), ctx)}<button class="fx" onclick="setDatePreset('${key}','')" aria-label="Clear the dates">${I_X}</button></span>
+    <span class="fbox">${dateMenuHtml(id, dateLabel(FL[key].dates), ctx, DATE_NAME[kind] || 'Dates')}<button class="fx" onclick="setDatePreset('${key}','')" aria-label="Clear the dates">${I_X}</button></span>
   </span>`;
 }
 
@@ -440,8 +451,9 @@ function setDatePreset(key, mode) {
 /* the box has to say, at a glance, whether it is doing anything */
 
 function syncDateChip(key) {
-  const lbl = $(`d-${key}`)?.querySelector('.pickbtn .lbl');
+  const btn = $(`d-${key}`)?.querySelector('.pickbtn'), lbl = btn?.querySelector('.lbl');
   if (lbl) lbl.textContent = dateLabel(FL[key].dates);
+  if (btn) btn.setAttribute('aria-label', `${$(`chip-${key}-dates`)?.querySelector('label')?.textContent}: ${dateLabel(FL[key].dates)}`);
   $(`chip-${key}-dates`)?.classList.toggle('on', !!FL[key].dates);
 }
 /* Does this row fall inside what the filter asked for? A flight is a period and overlaps; an
@@ -489,8 +501,8 @@ function toolbarHtml(key, cfg) {
     })).join('')}
     ${cfg.dates ? dateFilterHtml(key, cfg.dates) : ''}
     <button class="clearall" id="clear-${key}" hidden onclick="clearFilters('${key}')">Clear all</button>
-    <span class="lcount" id="count-${key}"></span>
-    <span class="pager" id="pager-${key}" hidden></span>
+    <span class="tcount"><span class="lcount" id="count-${key}"></span>
+      <span class="pager" id="pager-${key}" hidden></span></span>
   </div>`;
 }
 

@@ -23,7 +23,7 @@ function paintDeals() {
   paintCount('deals', rows.length, all.length);
   $('list-deals').innerHTML = rows.length ? `
       <table>
-        <thead><tr><th>Deal</th><th>Advertiser</th><th>Dates</th><th class="num">Value</th>
+        <thead><tr><th>Deal</th><th>Advertiser</th><th>Flight</th><th class="num">Value</th>
           <th class="num">Delivered</th><th>Status</th></tr></thead>
         <tbody>${pageOf('deals', rows).map(a => `
           <tr class="click" onclick="go('agreement',{id:'${a.id}'})">

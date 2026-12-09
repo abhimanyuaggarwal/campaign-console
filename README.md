@@ -7,7 +7,7 @@ the player asks for ads — and the room through which a deal booked here will r
 again so it holds indirect campaigns too.
 
     npm start             →  http://localhost:4100
-    npm test              →  122 automated cases (npm run test:api for the fast lane)
+    npm test              →  235 automated cases (npm run test:api for the fast lane)
     npm run scenario      →  put the console into a named world
 
 ## The model
@@ -641,8 +641,10 @@ field may keep rows out until asked for by name (the library's archived creative
 Archived). Dates are the same box (*Flight* on deals and campaigns, *Added* on creatives, *Date range*
 on a report) opening Looker's date menu: the named periods down the left (Any time · Running now ·
 Upcoming · Ended, or Last 7/30/90 days) and the one calendar beside them, marking nothing until a range
-is picked. `filterHtml` (`web/js/controls.js`) is the control; a listing registers its fields with
-`toolbarHtml` and filters through `filterRows`.
+is picked — *Added* stops at today, a flight runs on. A box is named for a screen reader by its field and
+what it holds (*Status: is not Ready*), since the name over it is only seen; the count and its pager are
+one group at the bar's right, so a full bar wraps them together. `filterHtml` (`web/js/controls.js`) is
+the control; a listing registers its fields with `toolbarHtml` and filters through `filterRows`.
 
 Since 8 Dec 2026 (UAT S9, S13, S14): **every** state is a dot and a word — Paused, Not placed and No
 creative were filled badges, in tables and page heads alike; the colour says which way it leans (green
