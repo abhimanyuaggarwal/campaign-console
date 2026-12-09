@@ -358,7 +358,8 @@ async function upAttach(id, cid) {
   const before = attachmentList(r.body);
   const fits = u.saved.filter(c => c.format === r.body.format);
   const add = fits.filter(c => !before.some(a => a.creative_id === c.id)).map(c => blankAttach(c.id));
-  const p = await API.campaigns.update(cid, { creatives: [...before, ...add] });
+  // set weights keep coming to 100: the new ones take an even share (run.js fitShares)
+  const p = await API.campaigns.update(cid, { creatives: fitShares([...before, ...add], add.map(a => a.creative_id)) });
   if (!p.ok) { toast(p.body?.hint || 'Could not put them on it', true); return false; }
   const rest = u.saved.length - fits.length;
   delete UPLOADERS[id];

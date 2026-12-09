@@ -1,7 +1,7 @@
 /* ═════ builder.js — the campaign editor core: state (B), the ways in, the head, the rail, availability, book/save. ═════
 
    One page since 2 Dec 2026 (decision 4: ad-ops books campaigns all day, and a four-step wizard is
-   for first-timers). Every section is open at once — Campaign · Targeting · On screen · Creatives
+   for first-timers). Every section is open at once — Campaign · Targeting · Schedule · Creatives
    (builder-where.js, builder-creative.js) — the answer sits beside them in the rail (is the zone
    free, will it fit, what the viewer sees, what this edit changes), and the act is in the sticky head.
    Booking stays control plane: no availability answer, no Book (CLAUDE.md principle 3).
@@ -128,23 +128,24 @@ const snapshot = () => JSON.parse(JSON.stringify({
   creatives: B.creatives, rotation: B.rotation,
 }));
 
-/* Exactly what this edit changes — the server writes the same list into the history on save. */
+/* Exactly what this edit changes, in the words the history will keep: the server writes the same lines
+   on save (server.js diffOf; run.js holds the words both use) — CHG-01 holds them together. */
 function changeList() {
   if (!B.original) return [];
   const a = B.original, b = snapshot(), out = [];
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-  const sorted = l => [...(l || [])].sort();
-  if ((a.name || '').trim() !== (b.name || '').trim()) out.push(`Name → ${b.name.trim()}`);
-  if ((a.goal || 0) !== (b.goal || 0)) out.push(`Goal ${num(a.goal)} → ${num(b.goal)}`);
+  const rot = id => (S.rotations || []).find(r => r.id === id)?.name || id;
+  if ((a.name || '').trim() !== (b.name || '').trim()) out.push(`Renamed to “${b.name.trim() || defaultName()}”`);
+  if ((a.goal || 0) !== (b.goal || 0)) out.push(`Goal ${goalWords(a.goal)} → ${goalWords(b.goal)}`);
   if (a.flight.starts !== b.flight.starts || a.flight.ends !== b.flight.ends)
     out.push(`Flight ${fmtDate(a.flight.starts)} – ${fmtDate(a.flight.ends)} → ${fmtDate(b.flight.starts)} – ${fmtDate(b.flight.ends)}`);
-  if (!same(sorted(a.t.days), sorted(b.t.days))) out.push('Days changed');
-  if (!same(sorted(a.t.properties), sorted(b.t.properties))) out.push('Properties changed');
-  if (!same(sorted(a.t.streams), sorted(b.t.streams))) out.push('Streams changed');
-  if (a.t.daypart !== b.t.daypart || !same(a.t.daypart_by, b.t.daypart_by)) out.push('Daypart changed');
-  if (a.placement !== b.placement || !same(a.exposure, b.exposure)) out.push('On screen changed');
-  if (!same(a.creatives, b.creatives)) out.push('Creatives changed');
-  if (a.rotation !== b.rotation) out.push(`Rotation → ${(S.rotations || []).find(r => r.id === b.rotation)?.name || b.rotation}`);
+  out.push(...targetingLines(a.t, b.t, {
+    property: id => invName('properties', id), stream: id => invName('streams', id),
+    daypart: id => invName('dayparts', id) }));
+  out.push(...dialLines(a.exposure || {}, b.exposure || {}));
+  out.push(...creativeLines(a.creatives, b.creatives, {
+    creative: id => S.creatives.find(c => c.id === id)?.name || id,
+    property: id => invName('properties', id), platform: id => invName('platforms', id), day: fmtDate }));
+  if (a.rotation !== b.rotation) out.push(`Rotation ${rot(a.rotation)} → ${rot(b.rotation)}`);
   return out;
 }
 
@@ -252,6 +253,7 @@ function paintRailPreview() {
   if (!B.format) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="herobox">
       <div class="hero" id="heroPrev"></div>
+      <div class="stage-cap" id="heroCap"></div>
       <div id="sharingBox">${sharingHtml()}</div>
     </div>`;
   paintHero();

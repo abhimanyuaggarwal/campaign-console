@@ -73,7 +73,8 @@ test({
 
     const past = (await api.patch('/v2/campaigns/cmp_1031', { flight: { ends: '2027-01-09' } })).body;
     expect(past.error, 'past the deal').toBe('FLIGHT_OUTSIDE_DEAL');
-    expect(past.hint, 'both sides in words').toBe('The deal runs 27 Nov – 24 Dec — this flight ends 9 Jan');
+    const deal = (await api.get('/v2/agreements/ag_1004')).body; // the demo deal rolls with today
+    expect(past.hint, 'both sides in words').toBe(`The deal runs ${words(deal.starts)} – ${words(deal.ends)} — this flight ends 9 Jan`);
     for (const h of [emptied.hint, cleared.hint, backwards.hint, past.hint]) expect(UNSAID.test(h), h).toBeFalsy();
     expect((await api.get('/v2/campaigns/cmp_1031')).body.flight, 'nothing refused was kept')
       .toEqual({ starts: '2026-12-18', ends: before.ends });

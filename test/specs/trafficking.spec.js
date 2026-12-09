@@ -155,7 +155,7 @@ test({
 
 const onPage = () => ({
   rot: [...document.querySelectorAll('.cp-rotseg button')].map(b => ({ name: b.textContent.trim(), on: b.classList.contains('on'), off: b.disabled, why: b.title })),
-  letters: [...document.querySelectorAll('#campCreatives .cp-let')].map(x => x.textContent),
+  letters: [...document.querySelectorAll('#campCreatives .cp-row .cp-let')].map(x => x.textContent),
   marks: [...document.querySelectorAll('#campOnScreen .tl-mark')].slice(0, 4).map(m => m.textContent),
   foot: document.querySelector('#campOnScreen .tl-foot')?.textContent.trim(),
   flip: !!document.querySelector('.cp-flip'),
@@ -164,10 +164,10 @@ const onPage = () => ({
 
 test({
   id: 'TRF-06', journey: J, tags: ['smoke'],
-  title: 'The campaign page carries the run: rotation on the Creatives card, the clock on an On screen card, edited where they sit',
+  title: 'The campaign page carries the run: rotation on the Creatives card, the clock on a Schedule card, edited where they sit',
   given: 'The Arena banner with its one creative',
   when: 'The campaign is opened, then its time on screen is changed on the page',
-  then: 'Every rotation is greyed with the reason; the On screen card draws the 30-minute view; the rail’s terms no longer repeat a frequency or a position; the new time is saved, redrawn, and the history says it in the control’s words',
+  then: 'Every rotation is greyed with the reason; the Schedule card draws the 30-minute view; the rail’s terms no longer repeat a frequency or a position; the new time is saved, redrawn, said in a receipt, and the history says it in the control’s words',
   async run({ ev, expect, wait, api }) {
     await ev(() => openCampaign('cmp_1007'));
     await wait(1500);
@@ -176,13 +176,15 @@ test({
     expect(one.rot.every(r => r.off && r.why === 'Add a second creative to rotate'), 'greyed where it sits').toBeTruthy();
     expect(one.foot, 'the view').toContain('showings in a 30-minute view');
     expect(one.terms.includes('Frequency'), 'no second frequency in the rail').toBeFalsy();
-    expect(one.terms.includes('Position'), 'the position is on the On screen card').toBeFalsy();
+    expect(one.terms.includes('Position'), 'the position is on the Schedule card').toBeFalsy();
+    expect(await ev(() => document.querySelector('#campOnScreen .eyebrow')?.textContent), 'the card').toBe('Schedule');
     expect(await ev(() => [...document.querySelectorAll('#campOnScreen .os-dial .k')].map(k => k.textContent)), 'the controls')
       .toEqual(['First at', 'On screen', 'Repeats every', 'On cue', 'Position']);
     await ev(() => document.querySelector('#os-hold_s .opt[data-v="30"]').click());
     await wait(1200);
     expect((await api.get('/v2/campaigns/cmp_1007')).body.exposure.hold_s, 'saved').toBe(30);
     expect(await ev(() => document.querySelector('#campOnScreen .tl-mark')?.title), 'redrawn').toContain('on screen 30 s');
+    expect(await ev(() => document.querySelector('.toast')?.textContent || ''), 'the receipt').toBe('Saved — On screen 10 s → 30 s');
     expect((await api.get('/v2/campaigns/cmp_1007')).body.history.at(-1).changes, 'the history').toEqual(['On screen 10 s → 30 s']);
   },
 });
@@ -259,12 +261,13 @@ test({
   title: 'Show now is always on a live overlay’s card — greyed with the reason while it is timed only',
   given: 'The Arena banner — live, timed only',
   when: 'Its page is opened, then Also on cue is switched on',
-  then: 'Show now is there, greyed, saying “Timed only — switch on Also on cue first”; once on cue it is live',
+  then: 'Show now is there, greyed, with “Needs Also on cue” beside it (and the full reason on hover); once on cue it is live',
   async run({ ev, expect, wait }) {
     await ev(() => openCampaign('cmp_1007'));
     await wait(1500);
     const off = await ev(() => { const b = [...document.querySelectorAll('#campOnScreen button')].find(x => x.textContent.trim() === 'Show now'); return b && { off: b.disabled, why: b.title }; });
     expect(off, 'greyed where it sits').toEqual({ off: true, why: 'Timed only — switch on Also on cue first' });
+    expect(await ev(() => document.querySelector('#campOnScreen .cp-why')?.textContent), 'said beside it, not only on hover').toBe('Needs Also on cue');
     await ev(() => [...document.querySelectorAll('#campOnScreen .seg button')].find(b => b.textContent.trim() === 'Also on cue').click());
     await wait(1500);
     expect(await ev(() => !![...document.querySelectorAll('#campOnScreen button:not(:disabled), #campOnScreen .cp-cue .pickbtn')].find(x => /Show now/.test(x.textContent))), 'live').toBeTruthy();
@@ -273,7 +276,7 @@ test({
 
 test({
   id: 'TRF-09', journey: J,
-  title: 'The editor draws the run the way the campaign page does — On screen, lettered rows with arrows and Limits, the carousel’s turn beside the rotation, the 30-minute view',
+  title: 'The editor draws the run the way the campaign page does — the Schedule, lettered rows with arrows and Limits, the carousel’s turn beside the rotation, the 30-minute view',
   given: 'The Arena banner with two creatives, in sequence, 30 s on screen, opened in Edit campaign',
   when: 'Carousel is picked, Also on cue switched on, then the time on screen cut to 15 s',
   then: 'Rows read A, B with ↑↓ and Open · Limits · Remove; Each for sits by the rotation and the view says 3 turns of 10 s; On cue is stored as a yes; at 15 s the editor says it fits one turn, in the controls’ units',
@@ -288,7 +291,7 @@ test({
       acts: [...document.querySelectorAll('#secCreatives .cp-row:first-child .cp-act .link')].map(x => x.textContent.trim()),
       head: document.querySelector('#secDelivery h2')?.textContent,
     }));
-    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Remove'], head: 'On screen' });
+    expect(rows, 'the page’s rows').toEqual({ letters: ['A', 'B'], arrows: 2, acts: ['Open', 'Limits', 'Remove'], head: 'Schedule' });
     await ev(() => setRotation('carousel'));
     await wait(300);
     expect(await ev(() => !!document.querySelector('#secCreatives .cp-flip')), 'Each for beside the rotation').toBeTruthy();

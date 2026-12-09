@@ -112,7 +112,8 @@ function creativesCardHtml(c, list, ended) {
     ${list.length ? `
       <div class="cp-rows ${many ? 'many' : ''}">${list.map((a, i) => creativeRowHtml(c, a, i,
         { many, shares, ended, sel: a.creative_id === campPrev, count: list.length }, H_PAGE)).join('')}</div>
-      <div class="dstage" id="dStage"></div>`
+      <div class="dstage" id="dStage"></div>
+      <div class="stage-cap" id="dStageCap"></div>`
     : `<div class="cp-none"><b>No creative</b>
         ${ended ? '' : '<button class="btn" id="campAdd" onclick="campAdd()">Add creative</button>'}</div>`}`;
 }
@@ -125,8 +126,10 @@ function campShow(id) {
 }
 
 function paintCampStage() {
-  const a = (CAMP?.creatives || []).find(x => x.creative_id === campPrev);
+  const list = (CAMP?.creatives || []).filter(x => x.file);
+  const a = list.find(x => x.creative_id === campPrev);
   if ($('dStage') && a?.file) renderStage($('dStage'), CAMP.format, a.file.url, a.file.file, { bare: true, exposure: CAMP.exposure });
+  if ($('dStageCap')) $('dStageCap').innerHTML = a ? previewCapHtml(list, a.creative_id) : '';
 }
 
 /* ---------- changing what airs, in place ---------- */
@@ -135,12 +138,21 @@ const attachmentsOf = c => (c.creatives || []).map(({ creative_id, share, proper
   ({ creative_id, share, properties, platforms, starts, ends }));
 const campFile = id => (CAMP?.creatives || []).find(a => a.creative_id === id)?.file;
 
-// the page repaints with the result — the row, the status and the history say it, so no toast
+/* SAVED, SAID (walkthrough, 8 Dec 2026): every change here saves the moment it is made — on a live
+   campaign it is on air at once — while the history that records it sits at the foot of the page. So
+   each save ends on one quiet receipt naming what moved, in the history's words — one line, the first
+   change and how many more (a pill is two seconds; the history has the rest). */
+function savedToast(r) {
+  const ch = r.body?.changes || [];
+  if (ch.length) toast(`Saved — ${ch[0]}${ch.length > 1 ? ` +${ch.length - 1}` : ''}`);
+}
+
 async function saveCampCreatives(list) {
   const r = await API.campaigns.update(CAMP.id, { creatives: list });
   if (!r.ok) return toast(r.body?.hint || 'Could not change what airs', true);
   await refresh();
   render();
+  savedToast(r);
 }
 
 function campPickCtx(more) {
@@ -152,7 +164,7 @@ function campPickCtx(more) {
 function campAdd() {
   const x = campPickCtx({
     title: `Add ${anA(formatName(CAMP.format))}`, cta: n => (n ? `Add ${n}` : 'Add'),
-    onPick: ids => { campPrev = ids[0]; saveCampCreatives([...attachmentsOf(CAMP), ...ids.map(blankAttach)]); },
+    onPick: ids => { campPrev = ids[0]; saveCampCreatives(fitShares([...attachmentsOf(CAMP), ...ids.map(blankAttach)], ids)); },
   });
   x.onUpload = () => uploadCreatives({ ...x, onSaved: list => list.length && x.onPick(list.map(c => c.id)) });
   pickCreatives(x);
@@ -168,7 +180,8 @@ function campSwap(id) {
   x.onUpload = () => uploadCreatives({ ...x, onSaved: list => {
     if (!list.length) return;
     campPrev = list[0].id;
-    saveCampCreatives([...into(list[0].id), ...list.slice(1).map(c => blankAttach(c.id))]);
+    const more = list.slice(1).map(c => c.id);
+    saveCampCreatives(fitShares([...into(list[0].id), ...more.map(blankAttach)], more));
   } });
   pickCreatives(x);
 }
@@ -182,7 +195,7 @@ async function campRemove(id) {
     title: rest.length ? 'Remove the last ready creative?' : 'Remove its only creative?', danger: true, confirm: 'Remove it',
     body: 'It goes off air until another is added.',
   })) return;
-  saveCampCreatives(rest);
+  saveCampCreatives(fitShares(rest));
 }
 
 async function campRotation(v) {
@@ -192,7 +205,7 @@ async function campRotation(v) {
   if (turn) body.exposure = turn;
   const r = await API.campaigns.update(CAMP.id, body);
   if (!r.ok) return toast(r.body?.hint || 'Could not change the rotation', true);
-  await refresh(); render();
+  await refresh(); render(); savedToast(r);
 }
 
 // a sequence is reordered on its rows; the letters follow the places
@@ -204,14 +217,12 @@ function campMove(id, dir) {
   saveCampCreatives(list);
 }
 
-// a weight typed on its row (run.js weightEdit); null is Escape — the row as it was
+// a weight typed on its row (run.js weightEdit) wins and the others share the rest; null is Escape
 function campWeight(id, v) {
   if (v === null) return render();
-  const n = Math.round(Number(v));
-  const list = attachmentsOf(CAMP);
-  const no = weightRefusal(list, id, n);
-  if (no) { toast(no, true); return render(); }
-  saveCampCreatives(list.map(a => (a.creative_id === id ? { ...a, share: n } : a)));
+  const r = reweigh(attachmentsOf(CAMP), id, Math.round(Number(v)));
+  if (r.why) { toast(r.why, true); return render(); }
+  saveCampCreatives(r.list);
 }
 
 // where and when one creative may run inside the campaign — the editor opens the same sheet
@@ -223,13 +234,13 @@ function campLimits(id) {
     onDone: next => saveCampCreatives(attachmentsOf(CAMP).map(x => (x.creative_id === id ? next : x))) });
 }
 
-/* ---------- on screen: the clock, edited in place (8 Dec 2026, user call) ----------
+/* ---------- the schedule: the clock, edited in place (8 Dec 2026, user call) ----------
    The controls and the 30-minute view are run.js's (the editor draws the same); this page adds what
    only a live campaign has — Show now, and what is on air. */
 function onScreenCardHtml(c, list, ended) {
   if (!c.exposure) return '';
   const live = c.status === 'live' && !ended;
-  return `<div class="cp-head"><div class="eyebrow">On screen</div>${live ? onAirHtml(c) : ''}<span class="grow"></span>
+  return `<div class="cp-head"><div class="eyebrow">Schedule</div>${live ? onAirHtml(c) : ''}<span class="grow"></span>
       ${live ? showNowHtml(c) : ''}</div>
     ${onScreenDialsHtml(c, ended, H_PAGE)}
     ${timelineHtml(c, list)}`;
@@ -241,7 +252,7 @@ async function campExposure(k, v) {
   if (v === null || CAMP.exposure?.[k] === v) return;
   const r = await API.campaigns.update(CAMP.id, { exposure: { ...CAMP.exposure, [k]: v } });
   if (!r.ok) { toast(r.body?.hint || 'Could not change the schedule', true); return render(); }
-  await refresh(); render();
+  await refresh(); render(); savedToast(r);
 }
 
 /* SHOW NOW — the moment trigger (8 Dec 2026, user call). One place it runs: one button. Several: the
@@ -271,7 +282,9 @@ function cueWheres(c) {
   return props.flatMap(p => (t.streams || []).map(s => ({ property: p, live_kind: s })));
 }
 function showNowHtml(c) {
-  if (!c.exposure.on_cue) return `<button class="btn small" disabled title="Timed only — switch on Also on cue first">Show now</button>`;
+  // the reason in words where it sits (walkthrough, 8 Dec 2026: only a hover said it)
+  if (!c.exposure.on_cue) return `<span class="cp-why">Needs Also on cue</span>
+    <button class="btn small" disabled title="Timed only — switch on Also on cue first">Show now</button>`;
   const busy = w => airing(c).find(x => x.property === w.property && x.live_kind === w.live_kind);
   const why = w => { const b = busy(w); return b ? `${b.campaign ? `${b.campaign} is on air` : 'On air'} until ${IST_CLOCK(b.until)}` : ''; };
   const where = cueWheres(c);

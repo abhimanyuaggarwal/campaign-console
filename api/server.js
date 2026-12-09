@@ -925,10 +925,54 @@ const DIAL_LINE = {
 };
 function diffExposure(a = {}, b = {}) {
   const out = [];
+  // compared as said, so a value that was absent and one at its default never read as a change
   for (const [k, [label, w]] of Object.entries(DIAL_LINE)) {
-    if (a[k] !== b[k]) out.push(`${label} ${w(a[k])} → ${w(b[k])}`);
+    if (w(a[k]) !== w(b[k])) out.push(`${label} ${w(a[k])} → ${w(b[k])}`);
   }
   return out;
+}
+
+/* WHAT MOVED IN THE TARGETING, AND THE GOAL, IN THE WORDS EVERY SCREEN USES (walkthrough, 8 Dec 2026:
+   "Targeting changed" said nothing; a goal read 15,00,000 where every screen says 15L). The editor's
+   list before Save says exactly these lines (web/js/run.js targetingLines) — CHG-01 holds them together. */
+const lakhWords = n => {
+  const v = Math.abs(Number(n) || 0);
+  const one = x => (Math.floor(x * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  return v >= 1e7 ? `${one(v / 1e7)}Cr` : v >= 1e5 ? `${one(v / 1e5)}L` : Math.round(v).toLocaleString('en-IN');
+};
+const goalWords = v => (v ? lakhWords(v) : 'none');
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const nameIn = list => id => list.find(x => x.id === id)?.name || id;
+function setLine(label, a = [], b = [], name) {
+  const add = b.filter(x => !a.includes(x)), drop = a.filter(x => !b.includes(x));
+  if (!add.length && !drop.length) return null;
+  const all = l => (l.length ? l.map(name).join(', ') : 'All');
+  if (!a.length || !b.length) return `${label} ${all(a)} → ${all(b)}`;
+  return `${label}${add.length ? ` + ${add.map(name).join(', ')}` : ''}${drop.length ? ` − ${drop.map(name).join(', ')}` : ''}`;
+}
+const daysWords = d => {
+  const on = WEEK.filter(x => (d || []).includes(x));
+  return !on.length || on.length === 7 ? 'Every day' : on.join() === 'mon,tue,wed,thu,fri' ? 'Weekdays'
+    : on.join() === 'sat,sun' ? 'Weekends' : on.map(x => x[0].toUpperCase() + x.slice(1)).join(', ');
+};
+function daypartLines(a, b, dp, stream) {
+  const kinds = [...new Set([...(a.streams || []), ...(b.streams || [])])].filter(x => x !== 'special');
+  const at = (t, k) => t.daypart_by?.[k] ?? t.daypart ?? 'all';
+  const moved = kinds.filter(k => at(a, k) !== at(b, k));
+  if (!moved.length) return [];
+  const together = kinds.every(k => at(a, k) === at(a, kinds[0]) && at(b, k) === at(b, kinds[0]));
+  return together ? [`Daypart ${dp(at(a, kinds[0]))} → ${dp(at(b, kinds[0]))}`]
+    : moved.map(k => `Daypart on ${stream(k)} ${dp(at(a, k))} → ${dp(at(b, k))}`);
+}
+function targetingLines(a = {}, b = {}) {
+  const stream = nameIn(STREAMS);
+  return [
+    setLine('Properties', a.properties, b.properties, nameIn(PROPERTIES)),
+    setLine('Streams', a.streams, b.streams, stream),
+    ...daypartLines(a, b, nameIn(DAYPARTS), stream),
+    daysWords(a.days) === daysWords(b.days) ? null : `Days ${daysWords(a.days)} → ${daysWords(b.days)}`,
+    setLine('Geo', a.countries, b.countries, x => x),
+  ].filter(Boolean);
 }
 
 /* "19 Nov" — the history reads dates the way every screen does, never as ISO strings; a day that
@@ -938,7 +982,9 @@ const rotationName = id => ROTATIONS.find(r => r.id === id)?.name || id;
 
 /* What moved among the creatives, by name (30 Nov 2026 — the campaign page swaps, adds and removes in
    place, so "Creatives changed" told whoever reads the history nothing). A swap is one creative out
-   and another in at the same place; anything else is named as added and removed. */
+   and another in at the same place; anything else is named as added and removed; then, on the ones
+   that stayed, the weight and the limits (8 Dec 2026: "Where or when a creative runs changed" said
+   nothing). The editor's list says the same (web/js/run.js creativeLines). */
 function creativesDiff(before = [], after = []) {
   const name = id => creative(id)?.name || id;
   const was = before.map(a => a.creative_id), now = after.map(a => a.creative_id);
@@ -950,24 +996,31 @@ function creativesDiff(before = [], after = []) {
   const out = [];
   if (added.length) out.push(`Creative added: ${added.map(name).join(', ')}`);
   if (removed.length) out.push(`Creative removed: ${removed.map(name).join(', ')}`);
-  if (out.length) return out;
-  if (was.join() !== now.join()) return ['Creatives reordered'];
-  // a weight set on the campaign page reads as the weight, not as "something changed" (8 Dec 2026)
-  // (same creatives in the same order here, so place i before is place i after)
+  const stayed = now.filter(id => was.includes(id));
+  if (stayed.join() !== was.filter(id => now.includes(id)).join()) out.push('Creatives reordered');
   const pct = v => (v ? `${v}%` : 'even');
-  const weights = after.map((a, i) => ((a.share || 0) !== (before[i].share || 0)
-    ? `Weight ${name(a.creative_id)} ${pct(before[i].share)} → ${pct(a.share)}` : null)).filter(Boolean);
-  const other = after.some((a, i) => JSON.stringify({ ...a, share: 0 }) !== JSON.stringify({ ...before[i], share: 0 }));
-  return [...weights, ...(other ? ['Where or when a creative runs changed'] : [])];
+  const prop = nameIn(PROPERTIES), plat = nameIn(PLATFORMS);
+  const limits = a => [
+    a.properties?.length ? `Only ${a.properties.map(prop).join(', ')}` : '',
+    a.platforms?.length ? `Only ${a.platforms.map(plat).join(', ')}` : '',
+    a.starts && a.ends ? `${dayOf(a.starts)} – ${dayOf(a.ends)}` : '',
+  ].filter(Boolean).join(' · ') || 'none';
+  stayed.forEach(id => {
+    const a = before.find(x => x.creative_id === id), b = after.find(x => x.creative_id === id);
+    // a weight means something only beside another creative
+    if (after.length > 1 && (a.share || 0) !== (b.share || 0)) out.push(`Weight ${name(id)} ${pct(a.share)} → ${pct(b.share)}`);
+    if (limits(a) !== limits(b)) out.push(`Limits ${name(id)} ${limits(a)} → ${limits(b)}`);
+  });
+  return out;
 }
 
 function diffOf(before, after) {
   const out = [];
   if (before.name !== after.name) out.push(`Renamed to “${after.name}”`);
-  if ((before.goal || 0) !== (after.goal || 0)) out.push(`Goal ${(before.goal || 0).toLocaleString('en-IN')} → ${(after.goal || 0).toLocaleString('en-IN')}`);
+  if ((before.goal || 0) !== (after.goal || 0)) out.push(`Goal ${goalWords(before.goal)} → ${goalWords(after.goal)}`);
   if (before.flight.starts !== after.flight.starts || before.flight.ends !== after.flight.ends)
     out.push(`Flight ${dayOf(before.flight.starts)} – ${dayOf(before.flight.ends)} → ${dayOf(after.flight.starts)} – ${dayOf(after.flight.ends)}`);
-  if (JSON.stringify(before.targeting) !== JSON.stringify(after.targeting)) out.push('Targeting changed');
+  out.push(...targetingLines(before.targeting, after.targeting));
   out.push(...diffExposure(before.exposure, after.exposure));
   out.push(...creativesDiff(before.creatives, after.creatives));
   if (before.rotation !== after.rotation) out.push(`Rotation ${rotationName(before.rotation)} → ${rotationName(after.rotation)}`);

@@ -40,14 +40,14 @@ test({
   title: 'One page: every section open, the act in the head, targeting is properties then viewing',
   given: 'A new campaign on a deal',
   when: 'An ad type is chosen',
-  then: 'Campaign · Targeting · On screen · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams',
+  then: 'Campaign · Targeting · Schedule · Creatives are all on the page, there is no step rail, Book sits in the head, and Targeting has exactly Properties and Streams',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'before: one question').toEqual(['Ad type']);
     await ev(() => setFormat('band'));
     await wait(2400);
     expect(await ev(() => [...document.querySelectorAll('.bsec h2')].map(h => h.textContent)), 'sections')
-      .toEqual(['Campaign', 'Targeting', 'On screen', 'Creatives']);
+      .toEqual(['Campaign', 'Targeting', 'Schedule', 'Creatives']);
     expect(await ev(() => !!document.querySelector('.steprail, .actbar')), 'no wizard').toBeFalsy();
     expect(await ev(() => document.querySelector('.ehead #bookBtn')?.textContent), 'the act').toBe('Book campaign');
     expect(await ev(() => [...document.querySelectorAll('#secWhere .rule > label')].map(x => x.textContent)), 'targeting').toEqual(['Properties', 'Streams']);
@@ -230,15 +230,15 @@ test({
 
 test({
   id: 'BK-10', journey: J,
-  title: 'The first showing is a dial ad-ops sets, and leads On screen',
+  title: 'The first showing is a dial ad-ops sets, and leads the Schedule',
   given: 'A banner campaign',
-  when: 'The On screen section is read',
-  then: 'It is titled On screen (the campaign page’s word); First at is the first control, starts at 30 s, and the 30-minute view counts from it',
+  when: 'The Schedule section is read',
+  then: 'It is titled Schedule (the campaign page’s word); First at is the first control, starts at 30 s, and the 30-minute view counts from it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
     await ev(() => setFormat('band'));
     await wait(900);
-    expect(await ev(() => document.querySelector('#secDelivery h2')?.textContent), 'the page’s word').toBe('On screen');
+    expect(await ev(() => document.querySelector('#secDelivery h2')?.textContent), 'the page’s word').toBe('Schedule');
     const labels = await ev(() => [...document.querySelectorAll('#secDelivery .os-dial > .k')].map(l => l.textContent.trim()));
     expect(labels.slice(0, 3), 'the controls, in the page’s order').toEqual(['First at', 'On screen', 'Repeats every']);
     expect(await ev(() => B.exposure.first_at_s), 'default').toBe(30);
@@ -256,7 +256,7 @@ test({
   id: 'BK-11', journey: J,
   title: 'Where it sits is the player’s layout — a fact, never a dial, shown in the rail’s player',
   given: 'An L-band campaign',
-  when: 'The On screen section and the rail are read',
+  when: 'The Schedule section and the rail are read',
   then: 'A Position fact names L-band 50, no corner or size dial is offered, and the rail’s player draws it',
   async run({ ev, expect, wait }) {
     await openBuilder(ev, wait);
@@ -306,7 +306,7 @@ test({
   title: 'Editing keeps the campaign’s name and lists the changes in the rail before Save',
   given: 'The live Arena banner (cmp_1007)',
   when: 'It is edited — the goal moved and Weekdays chosen — and saved',
-  then: 'The rail lists “Goal 20,00,000 → 25,00,000” and “Days changed”; after Save the name is unchanged and the history names the goal',
+  then: 'The rail lists “Goal 20L → 25L” and “Days Every day → Weekdays”; after Save the name is unchanged and the history keeps the same two lines',
   async run({ api, ev, expect, wait }) {
     await ev(() => editCampaign('cmp_1007'));
     await wait(1800);
@@ -315,14 +315,14 @@ test({
     await ev(() => setDays('weekdays'));
     await wait(600);
     const listed = await ev(() => document.querySelector('#railDiff').innerText);
-    expect(listed, 'goal').toContain('Goal 20,00,000 → 25,00,000');
-    expect(listed, 'days').toContain('Days changed');
+    expect(listed, 'goal').toContain('Goal 20L → 25L');
+    expect(listed, 'days').toContain('Days Every day → Weekdays');
     await wait(1800);   // the zone check answers before Save is live
     await ev(() => document.querySelector('#bookBtn').click());
     await wait(1500);
     const c = (await api.get('/v2/campaigns/cmp_1007')).body;
     expect(c.name, 'name unchanged').toBe('Arena banner — news and business');
-    expect(c.history.map(h => h.changes.join(' · ')).pop(), 'history').toContain('Goal');
+    expect(c.history.at(-1).changes, 'history').toEqual(['Goal 20L → 25L', 'Days Every day → Weekdays']);
   },
 });
 

@@ -87,7 +87,7 @@ function demo() {
   w.creatives.push(...sampleCreatives(w.advertisers));
 
   cmp2.history = [{ at: cmp2.created_at, by: OWNER, changes: ['Campaign booked'] },
-    { at: Date.now() - 36 * 36e5, by: OWNER, changes: ['Goal 15,00,000 → 20,00,000', 'Targeting changed'] }];
+    { at: Date.now() - 36 * 36e5, by: OWNER, changes: ['Goal 15L → 20L', 'Properties + Economic Times'] }];
 
   /* 30 Nov 2026 — the video spot on pre-roll, and two creatives a colleague added since: a Tata
      L-band saved this morning, and a Hindi cut of the Punch spot that Slike could not encode — the

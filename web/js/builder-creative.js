@@ -1,4 +1,4 @@
-/* ═════ builder-creative.js — the editor's On screen and Creatives sections; the library and upload sheets the campaign page shares. ═════
+/* ═════ builder-creative.js — the editor's Schedule and Creatives sections; the library and upload sheets the campaign page shares. ═════
    8 Dec 2026 (walkthrough, user call "fix all of them"): both sections draw run.js's pieces — the same
    rotation, rows (letters, ↑↓, weights, Limits), On screen controls and 30-minute view as the campaign
    page — with the editor's acts, which are kept until Save changes. */
@@ -128,7 +128,12 @@ function sharingHtml() {
   </div>`;
 }
 
-function resetDials() { B.exposure = { ...defaultExposure(B.format) }; afterDelivery(); }
+/* UNDO CHANGES puts the schedule back to where this edit started — the campaign's saved values, or the
+   house defaults on a new one — and is there only once something moved (walkthrough, 8 Dec 2026: a
+   "Reset" to the house defaults showed on every edit and, pressed, switched a live campaign's cues off). */
+const dialsFrom = () => B.original?.exposure || defaultExposure(B.format) || {};
+const dialsMoved = () => !!B.exposure && dialLines(dialsFrom(), B.exposure).length > 0;
+function undoDials() { B.exposure = { ...dialsFrom() }; afterDelivery(); }
 
 /* The rail's player — big, animated, the selected creative under every current setting. */
 function paintHero() {
@@ -137,9 +142,10 @@ function paintHero() {
   const chosen = B.creatives.find(a => a.creative_id === (B.previewOf || B.creatives[0]?.creative_id));
   const c = chosen && S.creatives.find(x => x.id === chosen.creative_id);
   renderStage(host, B.format, c?.url, c?.file, { bare: true, exposure: B.exposure });
+  if ($('heroCap')) $('heroCap').innerHTML = chosen ? previewCapHtml(bRows(), chosen.creative_id) : '';
 }
 
-/* ---------- On screen ----------
+/* ---------- Schedule ----------
    An overlay has no natural start, so somebody says when it appears and how often it comes back. The
    campaign page's controls and 30-minute view, with the editor's acts. A spot has no clock of its own:
    it plays once, as the viewer arrives. */
@@ -154,8 +160,7 @@ function paintDeliverySec() {
       </div>`;
     return;
   }
-  const moved = (S.dials || []).some(d => B.exposure && d.id in B.exposure && B.exposure[d.id] !== (defaultExposure(B.format) || {})[d.id]);
-  el.innerHTML = `<div class="bsh"><h2>On screen</h2>${moved ? '<button class="link" onclick="resetDials()">Reset</button>' : ''}</div>
+  el.innerHTML = `<div class="bsh"><h2>Schedule</h2>${dialsMoved() ? '<button class="link" onclick="undoDials()">Undo changes</button>' : ''}</div>
     ${B.exposure ? onScreenDialsHtml(bCamp(), false, H_EDIT) + timelineHtml(bCamp(), bRows()) : ''}`;
   restorePickers();
 }
@@ -206,7 +211,8 @@ function chooseCreative() {
     attached: B.creatives.map(a => a.creative_id), exposure: B.exposure,
     title: `Choose ${anA(f.name)}`, cta: n => (n ? `Add ${n}` : 'Add'),
     onPick: ids => {
-      ids.forEach(id => { if (!B.creatives.some(a => a.creative_id === id)) B.creatives.push(blankAttach(id)); });
+      const fresh = ids.filter(id => !B.creatives.some(a => a.creative_id === id));
+      B.creatives = fitShares([...B.creatives, ...fresh.map(blankAttach)], fresh);
       afterCreatives();
     },
     onUpload: addNewCreative,
@@ -300,12 +306,12 @@ function moveAttach(id, dir) {
 }
 
 function addAttach(id) {
-  if (!B.creatives.some(a => a.creative_id === id)) B.creatives.push(blankAttach(id));
+  if (!B.creatives.some(a => a.creative_id === id)) B.creatives = fitShares([...B.creatives, blankAttach(id)], [id]);
   B.previewOf = id;      // show what was just added
   closePickers(); afterCreatives();
 }
 
-function dropAttach(id) { B.creatives = B.creatives.filter(a => a.creative_id !== id); afterCreatives(); }
+function dropAttach(id) { B.creatives = fitShares(B.creatives.filter(a => a.creative_id !== id)); afterCreatives(); }
 
 function setRotation(r) {
   if (r === B.rotation) return;
@@ -314,13 +320,12 @@ function setRotation(r) {
   if (turn) { B.exposure = turn; afterDelivery(); } else afterCreatives();
 }
 
-// a weight typed on its row (run.js weightEdit); null is Escape — the row as it was
+// a weight typed on its row (run.js weightEdit) wins, the others share the rest; null is Escape
 function bWeight(id, v) {
   if (v === null) return paintAttached();
-  const n = Math.round(Number(v));
-  const no = weightRefusal(B.creatives, id, n);
-  if (no) { toast(no, true); return paintAttached(); }
-  B.creatives = B.creatives.map(a => (a.creative_id === id ? { ...a, share: n } : a));
+  const r = reweigh(B.creatives, id, Math.round(Number(v)));
+  if (r.why) { toast(r.why, true); return paintAttached(); }
+  B.creatives = r.list;
   afterCreatives();
 }
 

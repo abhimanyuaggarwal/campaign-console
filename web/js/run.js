@@ -6,9 +6,10 @@
    timeline — and the history said it a third way. Now both draw these pieces, with these words:
      · the rotation (a segmented control, greyed where it would be refused) and a carousel's Each for;
      · one row per creative — letter, picture, name, its facts, its weight, ↑↓, its links;
-     · On screen — First at · On screen · Repeats every · Motion · On cue · Position;
+     · the Schedule — First at · On screen · Repeats every · Motion · On cue · Position;
      · the 30-minute view, drawn from those numbers;
-     · a weight typed on its row, and a creative's limits in one sheet.
+     · a weight typed on its row (the others share the rest), and a creative's limits in one sheet;
+     · the words a change is said in, for the editor's list — the server's history says the same.
    Each place passes `h`, the NAMES of its own acts (inline handlers need names):
      h.rotate(id) · h.dial(k, v) · h.move(id, dir) · h.weight(id, n | null) · h.show(id) · h.acts(a, ended)
    The campaign page saves each act at once; the editor keeps it until Save changes.            */
@@ -90,7 +91,7 @@ function creativeRowHtml(c, a, i, { many, shares, ended, sel, count }, h) {
 }
 
 /* A weight is edited where it is read: the percentage turns into a field; Enter keeps it, Escape puts
-   it back (the place's handler is told null). The others share what is left (shareMap). */
+   it back (the place's handler is told null). The others then share what is left (reweigh). */
 function weightEdit(id, now, save) {
   const b = $(`sh-${id}`);
   if (!b) return;
@@ -100,16 +101,62 @@ function weightEdit(id, now, save) {
   const inp = $(`si-${id}`);
   inp.focus(); inp.select();
 }
-// one rule for both places: 1–99 %, and the set weights never past 100
-function weightRefusal(list, id, n) {
-  if (!(n >= 1 && n <= 99)) return 'A weight is 1–99%';
-  const total = list.reduce((t, a) => t + (a.creative_id === id ? n : a.share > 0 ? a.share : 0), 0);
-  return total > 100 ? 'Weights come to more than 100% — lower another first' : '';
+/* THE WEIGHT YOU TYPE WINS (walkthrough, 8 Dec 2026: with A at 70%, typing 50% on B was refused until A
+   was lowered first). The others share what is left in the proportions they had, each keeping at
+   least 1%, and the weights always come to 100. One rule for both places.
+   → { list } with every share set, or { why } when the number cannot be a weight here. */
+function reweigh(list, id, n) {
+  const others = list.filter(a => a.creative_id !== id);
+  const max = 100 - others.length;
+  if (!(n >= 1 && n <= max)) return { why: `A weight is 1–${max}%${others.length > 1 ? ` with ${list.length} creatives` : ''}` };
+  const now = shareMap(list).map;
+  const got = spread(others.map(a => [a.creative_id, now[a.creative_id] || 0]), 100 - n);
+  return { list: list.map(a => ({ ...a, share: a.creative_id === id ? n : got[a.creative_id] })) };
 }
 
-/* ---------- on screen ----------
-   When it first shows, how long it stays, how often it comes back, whether live ops may also show it on
-   cue, and where the player draws it — the same controls, the same words, wherever they are set. */
+// whole percentages, at least 1 each, coming to `total`: in proportion to `weights` ([[id, w]]), what
+// rounding leaves over handed out by the largest remainder and taken back from the largest
+function spread(weights, total) {
+  const sum = weights.reduce((t, [, w]) => t + w, 0);
+  const parts = weights.map(([id, w]) => {
+    const v = sum ? (total * w) / sum : total / weights.length;
+    return { id, v, f: Math.max(1, Math.floor(v)) };
+  });
+  if (!parts.length) return {};
+  let left = total - parts.reduce((t, p) => t + p.f, 0);
+  const byRemainder = [...parts].sort((p, q) => (q.v - Math.floor(q.v)) - (p.v - Math.floor(p.v)));
+  for (let i = 0; left > 0; i++, left--) byRemainder[i % byRemainder.length].f++;
+  while (left < 0) { parts.reduce((m, p) => (p.f > m.f ? p : m)).f--; left++; }
+  return Object.fromEntries(parts.map(p => [p.id, p.f]));
+}
+
+/* Set weights keep coming to 100 when the list changes: what was added takes an even share and the rest
+   keep their proportions; after a removal the rest are scaled back up. A list on even shares is left
+   alone (no weight was ever set). `added` = the ids just put on. */
+function fitShares(list, added = []) {
+  if (list.length < 2) return list.map(a => ({ ...a, share: null }));   // one creative has no weight
+  const old = list.filter(a => !added.includes(a.creative_id));
+  if (!old.some(a => a.share > 0)) return list;
+  const now = shareMap(old).map;
+  const each = added.length ? Math.max(1, Math.floor(100 / list.length)) : 0;
+  const got = { ...spread(old.map(a => [a.creative_id, now[a.creative_id] || 0]), 100 - each * added.length),
+    ...Object.fromEntries(added.map(id => [id, each])) };
+  return list.map(a => ({ ...a, share: got[a.creative_id] }));
+}
+
+/* What the player under the rows is showing — named, so the highlighted row reads as "the one in the
+   preview", not "the one that is running" (walkthrough, 8 Dec 2026). Only with two or more. */
+const previewCapHtml = (list, id) => {
+  const i = list.findIndex(a => a.creative_id === id);
+  return list.length > 1 && i >= 0
+    ? `<span class="k">Preview</span><span class="cp-let">${LETTER(i)}</span><span class="ell">${esc(list[i].file?.name || '')}</span>` : '';
+};
+
+/* ---------- the schedule ----------
+   When it first shows, how long it stays on screen, how often it comes back, whether live ops may also
+   show it on cue, and where the player draws it — the same controls, the same words, wherever they are
+   set. The card is "Schedule" (walkthrough, 8 Dec 2026: a card called On screen held a control called
+   On screen); each control keeps its own name. */
 const DIAL_SHOW = { first_at_s: secShort, hold_s: secShort, gap_s: secShort, flip_s: secShort };
 
 // a number dial: the offered values, and Custom for one nobody thought to offer (inside its bounds)
@@ -237,3 +284,90 @@ function limDone() {
   closeSheet();
   LIM.ctx.onDone(next);
 }
+
+/* ---------- the words a change is said in ----------
+   The editor lists what an edit changes before Save; the server writes the history when it is saved
+   (server.js diffOf). Both say every change with the control's own label and values — `On screen 20 s →
+   15 s`, `Properties + Economic Times`, `Goal 20L → 25L`, `Limits X none → Only Times of India` — so the
+   list you read before Save is the line the history keeps (walkthrough, 8 Dec 2026: the list said
+   "Properties changed", the history "Targeting changed"). CHG-01 holds the two to the same words. */
+const CHANGE_DIALS = [
+  ['first_at_s', 'First at', secShort], ['hold_s', 'On screen', secShort], ['gap_s', 'Repeats every', secShort],
+  ['on_cue', 'On cue', v => (v ? 'Also on cue' : 'Timed only')], ['flip_s', 'Each for', secShort],
+  ['motion', 'Motion', v => (v === 'flip' ? 'Flip' : 'Crawl')],
+];
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+function dialLines(a = {}, b = {}) {
+  return CHANGE_DIALS.filter(([k, , w]) => w(a[k]) !== w(b[k])).map(([k, label, w]) => `${label} ${w(a[k])} → ${w(b[k])}`);
+}
+
+// a list that grew or shrank says what joined and what left; to or from "all" it says both sides
+function setLine(label, a = [], b = [], name) {
+  const add = b.filter(x => !a.includes(x)), drop = a.filter(x => !b.includes(x));
+  if (!add.length && !drop.length) return null;
+  const all = l => (l.length ? l.map(name).join(', ') : 'All');
+  if (!a.length || !b.length) return `${label} ${all(a)} → ${all(b)}`;
+  return `${label}${add.length ? ` + ${add.map(name).join(', ')}` : ''}${drop.length ? ` − ${drop.map(name).join(', ')}` : ''}`;
+}
+
+const daysWords = d => {
+  const on = WEEK.filter(x => (d || []).includes(x));
+  return !on.length || on.length === 7 ? 'Every day' : on.join() === 'mon,tue,wed,thu,fri' ? 'Weekdays'
+    : on.join() === 'sat,sun' ? 'Weekends' : on.map(x => x[0].toUpperCase() + x.slice(1)).join(', ');
+};
+
+// one line when every kind of live moved together; else one per kind (Special Live has no daypart)
+function daypartLines(a, b, dp, stream) {
+  const kinds = [...new Set([...(a.streams || []), ...(b.streams || [])])].filter(x => x !== 'special');
+  const at = (t, k) => t.daypart_by?.[k] ?? t.daypart ?? 'all';
+  const moved = kinds.filter(k => at(a, k) !== at(b, k));
+  if (!moved.length) return [];
+  const together = kinds.every(k => at(a, k) === at(a, kinds[0]) && at(b, k) === at(b, kinds[0]));
+  return together ? [`Daypart ${dp(at(a, kinds[0]))} → ${dp(at(b, kinds[0]))}`]
+    : moved.map(k => `Daypart on ${stream(k)} ${dp(at(a, k))} → ${dp(at(b, k))}`);
+}
+
+// `n`: { property, stream, daypart } — id to name
+function targetingLines(a = {}, b = {}, n) {
+  return [
+    setLine('Properties', a.properties, b.properties, n.property),
+    setLine('Streams', a.streams, b.streams, n.stream),
+    ...daypartLines(a, b, n.daypart, n.stream),
+    daysWords(a.days) === daysWords(b.days) ? null : `Days ${daysWords(a.days)} → ${daysWords(b.days)}`,
+    setLine('Geo', a.countries, b.countries, x => x),
+  ].filter(Boolean);
+}
+
+// `n`: { creative, property, platform, day } — id/date to words
+function creativeLines(before = [], after = [], n) {
+  const was = before.map(a => a.creative_id), now = after.map(a => a.creative_id);
+  if (was.length === now.length) {
+    const moved = was.map((id, i) => (id !== now[i] ? i : -1)).filter(i => i >= 0);
+    if (moved.length === 1 && !was.includes(now[moved[0]])) return [`Creative ${n.creative(was[moved[0]])} → ${n.creative(now[moved[0]])}`];
+  }
+  const added = now.filter(id => !was.includes(id)), removed = was.filter(id => !now.includes(id));
+  const out = [];
+  if (added.length) out.push(`Creative added: ${added.map(n.creative).join(', ')}`);
+  if (removed.length) out.push(`Creative removed: ${removed.map(n.creative).join(', ')}`);
+  const stayed = now.filter(id => was.includes(id));
+  if (stayed.join() !== was.filter(id => now.includes(id)).join()) out.push('Creatives reordered');
+  // on the ones that stayed: the weight, and where and when it may run
+  const pct = v => (v ? `${v}%` : 'even');
+  const limits = a => [
+    a.properties?.length ? `Only ${a.properties.map(n.property).join(', ')}` : '',
+    a.platforms?.length ? `Only ${a.platforms.map(n.platform).join(', ')}` : '',
+    a.starts && a.ends ? `${n.day(a.starts)} – ${n.day(a.ends)}` : '',
+  ].filter(Boolean).join(' · ') || 'none';
+  stayed.forEach(id => {
+    const a = before.find(x => x.creative_id === id), b = after.find(x => x.creative_id === id);
+    // a weight means something only beside another creative
+    if (after.length > 1 && (a.share || 0) !== (b.share || 0)) out.push(`Weight ${n.creative(id)} ${pct(a.share)} → ${pct(b.share)}`);
+    if (limits(a) !== limits(b)) out.push(`Limits ${n.creative(id)} ${limits(a)} → ${limits(b)}`);
+  });
+  return out;
+}
+
+// big numbers the way every screen says them — lakh and crore, one decimal, rounded down (util.js lk)
+const goalWords = v => (v ? lk(v) : 'none');
+
